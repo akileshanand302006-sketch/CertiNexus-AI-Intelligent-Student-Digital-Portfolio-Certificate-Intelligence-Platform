@@ -13,9 +13,10 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const projectRoot = path.resolve(__dirname, '..')
 
-// Find python executable in venv
+// Find python executable in venv or environment
 function getPythonPath() {
   const candidates = [
+    'C:\\Users\\HP\\AppData\\Local\\Programs\\Python\\Python314\\python.exe',
     path.join(projectRoot, 'venv', 'Scripts', 'python.exe'),
     path.join(__dirname, 'venv', 'Scripts', 'python.exe'),
     path.join(projectRoot, 'venv', 'bin', 'python'),
@@ -119,13 +120,14 @@ async function main() {
     }
   }
 
-  // Start Vite frontend
+  // Start Vite frontend cleanly via npm run dev:vite
   console.log('\x1b[35mℹ [Vite]\x1b[0m Starting React frontend...\n')
-  const viteCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx'
-  frontendProcess = spawn(viteCmd, ['vite'], {
+  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+
+  frontendProcess = spawn(npmCmd, ['run', 'dev:vite'], {
     cwd: __dirname,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
+    shell: true,
   })
 
   frontendProcess.on('exit', (code) => {

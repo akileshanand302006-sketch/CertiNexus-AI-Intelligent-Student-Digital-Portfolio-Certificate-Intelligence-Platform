@@ -38,6 +38,7 @@ function autoBackendPlugin() {
         console.log('\x1b[36mℹ [Vite Auto-Backend]\x1b[0m Starting FastAPI backend on http://127.0.0.1:8000...')
         const projectRoot = path.resolve(__dirname, '..')
         const candidates = [
+          'C:\\Users\\HP\\AppData\\Local\\Programs\\Python\\Python314\\python.exe',
           path.join(projectRoot, 'venv', 'Scripts', 'python.exe'),
           path.join(__dirname, 'venv', 'Scripts', 'python.exe'),
           path.join(projectRoot, 'venv', 'bin', 'python'),
@@ -89,6 +90,9 @@ export default defineConfig({
   plugins: [react(), autoBackendPlugin()],
   server: {
     port: 5173,
+    watch: {
+      ignored: ['**/public/videos/**', '**/node_modules/**', '**/.git/**'],
+    },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',
