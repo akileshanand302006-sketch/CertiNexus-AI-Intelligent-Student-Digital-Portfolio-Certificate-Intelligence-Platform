@@ -3,91 +3,95 @@
     "model": "LogisticRegression",
     "feature_set": "tfidf_word",
     "best_params": {
-      "C": 0.1,
-      "class_weight": "balanced"
+      "C": 5.0,
+      "class_weight": null,
+      "solver": "lbfgs"
     },
-    "cv_score": 0.9953823953823953,
+    "cv_score": 1.0,
     "val_accuracy": 1.0,
     "val_macro_f1": 1.0,
     "val_weighted_f1": 1.0,
-    "train_time": 8.734595775604248
+    "train_time": 9.313185214996338
   },
   "LinearSVM__tfidf_word": {
     "model": "LinearSVM",
     "feature_set": "tfidf_word",
     "best_params": {
-      "C": 0.1,
+      "C": 2.0,
       "class_weight": null
     },
-    "cv_score": 0.9953823953823953,
+    "cv_score": 1.0,
     "val_accuracy": 1.0,
     "val_macro_f1": 1.0,
     "val_weighted_f1": 1.0,
-    "train_time": 0.4259934425354004
+    "train_time": 2.578676700592041
   },
   "MultinomialNB_tuned__tfidf_word": {
     "model": "MultinomialNB_tuned",
     "feature_set": "tfidf_word",
     "best_params": {
-      "alpha": 0.01
+      "alpha": 0.001,
+      "fit_prior": true
     },
-    "cv_score": 0.9929581529581529,
+    "cv_score": 1.0,
     "val_accuracy": 1.0,
     "val_macro_f1": 1.0,
     "val_weighted_f1": 1.0,
-    "train_time": 0.11704039573669434
+    "train_time": 0.42973995208740234
   },
   "LogisticRegression__tfidf_word_char": {
     "model": "LogisticRegression",
     "feature_set": "tfidf_word_char",
     "best_params": {
-      "C": 10.0,
-      "class_weight": null
+      "C": 5.0,
+      "class_weight": null,
+      "solver": "lbfgs"
     },
     "cv_score": 1.0,
     "val_accuracy": 1.0,
     "val_macro_f1": 1.0,
     "val_weighted_f1": 1.0,
-    "train_time": 3.8470306396484375
+    "train_time": 13.81301498413086
   },
   "LinearSVM__tfidf_word_char": {
     "model": "LinearSVM",
     "feature_set": "tfidf_word_char",
     "best_params": {
-      "C": 1.0,
+      "C": 2.0,
       "class_weight": null
     },
     "cv_score": 1.0,
     "val_accuracy": 1.0,
     "val_macro_f1": 1.0,
     "val_weighted_f1": 1.0,
-    "train_time": 1.640310287475586
+    "train_time": 13.676158666610718
   },
   "LogisticRegression__tfidf_enriched": {
     "model": "LogisticRegression",
     "feature_set": "tfidf_enriched",
     "best_params": {
-      "C": 10.0,
-      "class_weight": null
+      "C": 5.0,
+      "class_weight": null,
+      "solver": "lbfgs"
     },
     "cv_score": 1.0,
     "val_accuracy": 1.0,
     "val_macro_f1": 1.0,
     "val_weighted_f1": 1.0,
-    "train_time": 2.44195556640625
+    "train_time": 7.835172176361084
   },
   "LinearSVM__tfidf_enriched": {
     "model": "LinearSVM",
     "feature_set": "tfidf_enriched",
     "best_params": {
-      "C": 1.0,
+      "C": 2.0,
       "class_weight": null
     },
     "cv_score": 1.0,
     "val_accuracy": 1.0,
     "val_macro_f1": 1.0,
     "val_weighted_f1": 1.0,
-    "train_time": 1.4682271480560303
+    "train_time": 9.657185792922974
   },
   "MultinomialNB_baseline__tfidf_word": {
     "model": "MultinomialNB_baseline",

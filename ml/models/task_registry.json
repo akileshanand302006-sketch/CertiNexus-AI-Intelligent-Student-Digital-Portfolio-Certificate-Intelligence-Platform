@@ -1,0 +1,136 @@
+{
+  "models": [
+    {
+      "task": "layout_detection",
+      "model_name": "task_layout_classifier",
+      "model_version": "2.0.0",
+      "architecture": "HistGradientBoostingClassifier on [x0,y0,x1,y1,w,h,area,aspect,cx,cy]",
+      "datasets": [
+        "docling-project/DocLayNet-v1.2",
+        "creative-graphic-design/PubLayNet"
+      ],
+      "status": "Evaluation completed",
+      "artifact_path": "ml/models/production/task_layout_classifier.joblib",
+      "metrics": {
+        "train_blocks": 637,
+        "eval_blocks": 222,
+        "baseline_geometric": {
+          "accuracy": 0.4459,
+          "macro_f1": 0.3103
+        },
+        "tuned_hist_gb": {
+          "accuracy": 0.6126,
+          "macro_precision": 0.4351,
+          "macro_recall": 0.44,
+          "macro_f1": 0.4309
+        },
+        "object_detection_nn_status": "Blocked by hardware (CPU-only PyTorch; Colab GPU guide provided for LayoutLMv3/YOLO)"
+      },
+      "updated_at": "2026-12-10T10:17:50Z"
+    },
+    {
+      "task": "table_structure_recognition",
+      "model_name": "hybrid_layout_table_marksheet_extractor",
+      "model_version": "2.0.0",
+      "architecture": "PyMuPDF find_tables + Spatial Grid Clustering + LayoutMarksheetExtractor",
+      "datasets": [
+        "docling-project/PubTables-1M_OTSL-v1.1",
+        "apoidea/pubtabnet-html",
+        "CertiNexus-Synthetic-Indian-Corpus-v2"
+      ],
+      "status": "Baseline evaluated",
+      "metrics": {
+        "public_tables_parsed": 153,
+        "public_tables_with_valid_grid": 153,
+        "synthetic_test_marksheet_docs": 12,
+        "synthetic_test_subject_rows": 63,
+        "subject_code_accuracy": 1.0,
+        "subject_to_marks_association_accuracy": 1.0,
+        "table_transformer_finetuning_status": "Blocked by hardware (CPU-only PyTorch; Colab GPU path in COLAB_TRAINING_GUIDE.md)"
+      },
+      "updated_at": "2026-12-10T10:17:55Z"
+    },
+    {
+      "task": "document_classification",
+      "model_name": "rvl_visual_and_certinexus_24_classifier",
+      "model_version": "2.0.0",
+      "architecture": "HOG/Projection Visual LR Baseline (RVL-CDIP) + Calibrated LinearSVC Layout+Text (CertiNexus)",
+      "datasets": [
+        "hadasBublil/rvl_cdip-small-200",
+        "CertiNexus-Synthetic-Indian-Corpus-v2"
+      ],
+      "status": "Evaluation completed",
+      "metrics": {
+        "rvl_cdip_visual": {
+          "status": "Evaluation completed",
+          "train_samples": 313,
+          "eval_samples": 77,
+          "accuracy": 0.8701,
+          "macro_f1": 0.8701,
+          "note": "RVL-CDIP 16-class visual benchmark evaluated independently from CertiNexus 24-category taxonomy."
+        },
+        "synthetic_indian_app": {
+          "status": "Evaluation completed",
+          "test_samples": 42,
+          "baseline_heuristic_accuracy": 0.619,
+          "baseline_heuristic_macro_f1": 0.4976,
+          "tuned_hybrid_accuracy": 0.619,
+          "tuned_hybrid_macro_f1": 0.4976
+        }
+      },
+      "updated_at": "2026-12-10T10:18:11Z"
+    },
+    {
+      "task": "forms_and_structured_kie",
+      "model_name": "form_spatial_kv_tagger",
+      "model_version": "2.0.0",
+      "architecture": "Spatial+Morphology Token Classifier (FUNSD+XFUND) + Receipt KIE Validation (CORD+SROIE)",
+      "datasets": [
+        "nielsr/funsd-layoutlmv3",
+        "nnul/xfund-multilingual-normalized-layoutlmv3",
+        "naver-clova-ix/cord-v2",
+        "jsdnrs/ICDAR2019-SROIE"
+      ],
+      "status": "Evaluation completed",
+      "artifact_path": "ml/models/production/form_spatial_kv_tagger.joblib",
+      "metrics": {
+        "form_docs": 304,
+        "train_tokens": 24355,
+        "eval_tokens": 8552,
+        "receipt_kie_docs_validated": 184,
+        "baseline_heuristic_macro_f1": 0.1142,
+        "tuned_spatial_kv_accuracy": 0.3996,
+        "tuned_spatial_kv_macro_f1": 0.3903,
+        "transformer_kie_status": "Blocked by hardware (CPU-only PyTorch; Colab GPU script provided for LayoutLMv3/NuExtract)"
+      },
+      "updated_at": "2026-12-10T10:18:12Z"
+    },
+    {
+      "task": "resume_ner",
+      "model_name": "resume_extractor_and_section_tagger",
+      "model_version": "2.0.0",
+      "architecture": "Section-Aware ResumeExtractor Baseline + TF-IDF LR Section Tagger",
+      "datasets": [
+        "yashpwr/resume-ner-training-data",
+        "CertiNexus-Synthetic-Indian-Corpus-v2"
+      ],
+      "status": "Evaluation completed",
+      "metrics": {
+        "public_resume_ner_samples": 300,
+        "skill_baseline_precision": null,
+        "skill_baseline_recall": null,
+        "skill_baseline_f1": null,
+        "synthetic_test_resumes": 3,
+        "synthetic_critical_field_accuracy": 1.0,
+        "section_tagger": {
+          "status": "Evaluation completed",
+          "eval_accuracy": 0.8537,
+          "eval_macro_f1": 0.8352
+        },
+        "neural_gliner_finetune": "Blocked by hardware (CPU-only PyTorch; Colab GPU script provided)"
+      },
+      "updated_at": "2026-12-10T10:18:14Z"
+    }
+  ],
+  "updated_at": "2026-12-10T10:18:14Z"
+}

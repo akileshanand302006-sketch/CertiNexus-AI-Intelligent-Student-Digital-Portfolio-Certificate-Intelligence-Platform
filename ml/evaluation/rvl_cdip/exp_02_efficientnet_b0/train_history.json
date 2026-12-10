@@ -1,0 +1,90 @@
+{
+  "experiment_id": "exp_02_efficientnet_b0",
+  "architecture": "efficientnet_b0",
+  "device_used": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+  "amp_enabled": true,
+  "seed": 42,
+  "hyperparameters": {
+    "image_size": 224,
+    "batch_size": 16,
+    "grad_accum_steps": 2,
+    "effective_batch_size": 32,
+    "epochs_planned": 6,
+    "epochs_ran": 6,
+    "lr": 0.0004,
+    "backbone_lr_mult": 0.25,
+    "weight_decay": 0.0001,
+    "scheduler": "cosine",
+    "label_smoothing": 0.08,
+    "unfreeze_epoch": 1,
+    "aug_strength": "mild",
+    "use_class_weights": false
+  },
+  "train_samples": 4000,
+  "val_samples": 800,
+  "param_count": 4028044,
+  "checkpoint_path": "ml/models/rvl_cdip/exp_02_efficientnet_b0/best_model.pt",
+  "checkpoint_size_mb": 15.65,
+  "peak_vram_mb": 783.74,
+  "training_duration_sec": 624.84,
+  "best_epoch": 5,
+  "best_val_accuracy": 0.6462,
+  "best_val_macro_f1": 0.636,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 2.5733,
+      "train_accuracy": 0.2177,
+      "val_loss": 2.4229,
+      "val_accuracy": 0.34,
+      "val_macro_f1": 0.3049,
+      "lr_head": 0.00037320508075688776
+    },
+    {
+      "epoch": 2,
+      "train_loss": 2.0489,
+      "train_accuracy": 0.4203,
+      "val_loss": 1.7312,
+      "val_accuracy": 0.5238,
+      "val_macro_f1": 0.5096,
+      "lr_head": 0.00030000000000000003
+    },
+    {
+      "epoch": 3,
+      "train_loss": 1.6855,
+      "train_accuracy": 0.5517,
+      "val_loss": 1.56,
+      "val_accuracy": 0.5938,
+      "val_macro_f1": 0.5822,
+      "lr_head": 0.0002
+    },
+    {
+      "epoch": 4,
+      "train_loss": 1.5647,
+      "train_accuracy": 0.594,
+      "val_loss": 1.4841,
+      "val_accuracy": 0.6088,
+      "val_macro_f1": 0.5982,
+      "lr_head": 0.00010000000000000005
+    },
+    {
+      "epoch": 5,
+      "train_loss": 1.4746,
+      "train_accuracy": 0.6265,
+      "val_loss": 1.4522,
+      "val_accuracy": 0.6462,
+      "val_macro_f1": 0.636,
+      "lr_head": 2.679491924311226e-05
+    },
+    {
+      "epoch": 6,
+      "train_loss": 1.4252,
+      "train_accuracy": 0.6577,
+      "val_loss": 1.4487,
+      "val_accuracy": 0.6362,
+      "val_macro_f1": 0.6239,
+      "lr_head": 0.0
+    }
+  ]
+}

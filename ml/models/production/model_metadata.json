@@ -4,7 +4,7 @@
   "version": "1.0",
   "dataset_version": "synthetic_v1",
   "feature_version": "tfidf_word",
-  "training_date": "2026-09-16T05:54:16.313204",
+  "training_date": "2026-10-16T11:32:06.239181",
   "algorithm": "LogisticRegression",
   "metrics": {
     "accuracy": 1.0,

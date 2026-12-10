@@ -11,16 +11,18 @@ from typing import List
 from dotenv import load_dotenv
 
 # Load root .env
-_backend_dir = Path(__file__).resolve().parent.parent
+_app_dir = Path(__file__).resolve().parent.parent
+_backend_dir = _app_dir.parent
 _project_root = _backend_dir.parent
 env_paths = [
     _project_root / ".env",
     _backend_dir / ".env",
+    _app_dir / ".env",
     Path(".env"),
 ]
 for p in env_paths:
     if p.exists():
-        load_dotenv(dotenv_path=p, override=False)
+        load_dotenv(dotenv_path=p, override=True)
         break
 
 

@@ -13,12 +13,26 @@ Trains and evaluates the document type routing model across:
 import json
 import os
 import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 import numpy as np
 from sklearn.metrics import classification_report, confusion_matrix, accuracy_score, f1_score
 from ml.classifiers.document_router import DocumentTypeRouter
 
 # Sample test documents covering all Indian categories and noise
 BENCHMARK_CORPUS = [
+    # Voter ID samples
+    ("ELECTION COMMISSION OF INDIA ELECTOR PHOTO IDENTITY CARD EPIC NO ABC1234567 Name Ananya Sharma Father Name Suresh Sharma Gender Female", "voter_id"),
+    ("भारत निर्वाचन आयोग ELECTION COMMISSION OF INDIA मतदाता पहचान पत्र WXYZ987654 Date of Birth 10/10/1997 Male", "voter_id"),
+
     # Aadhaar samples
     ("GOVERNMENT OF INDIA UNIQUE IDENTIFICATION AUTHORITY OF INDIA UIDAI Mera Aadhaar Meri Pehchan 1234 5678 9012 DOB 15/08/1998 Male Address New Delhi 110001", "aadhaar"),
     ("भारत सरकार UNIQUE IDENTIFICATION AUTHORITY OF INDIA Help 1947 VID 9876 5432 1098 7654 4433 2211 0099 DOB 01/01/1995 Female", "aadhaar"),

@@ -1,0 +1,809 @@
+{
+  "experiment_id": "exp_03_convnext_tiny",
+  "split": "validation",
+  "architecture": "convnext_tiny",
+  "device_used": "cuda",
+  "samples_evaluated": 800,
+  "loss": 0.9171,
+  "accuracy": 0.715,
+  "balanced_accuracy": 0.715,
+  "macro_precision": 0.7152,
+  "macro_recall": 0.715,
+  "macro_f1": 0.7124,
+  "weighted_f1": 0.7124,
+  "averaging": "macro and support-weighted across all 16 classes",
+  "top2_accuracy": 0.8287,
+  "top3_accuracy": 0.8888,
+  "expected_calibration_error": 0.0495,
+  "generalization_gap": 0.0917,
+  "inference_ms_per_image": 14.58,
+  "images_per_second": 68.6,
+  "classes": [
+    "advertisement",
+    "budget",
+    "email",
+    "file folder",
+    "form",
+    "handwritten",
+    "invoice",
+    "letter",
+    "memo",
+    "news article",
+    "presentation",
+    "questionnaire",
+    "resume",
+    "scientific publication",
+    "scientific report",
+    "specification"
+  ],
+  "confusion_matrix": [
+    [
+      41,
+      1,
+      0,
+      2,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      31,
+      0,
+      1,
+      5,
+      0,
+      5,
+      0,
+      0,
+      0,
+      4,
+      1,
+      0,
+      0,
+      3,
+      0
+    ],
+    [
+      0,
+      1,
+      43,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      2,
+      1
+    ],
+    [
+      1,
+      0,
+      0,
+      45,
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      5,
+      0,
+      0,
+      23,
+      0,
+      5,
+      1,
+      5,
+      0,
+      0,
+      2,
+      0,
+      0,
+      3,
+      6
+    ],
+    [
+      1,
+      0,
+      0,
+      0,
+      0,
+      45,
+      2,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      5,
+      0,
+      0,
+      4,
+      0,
+      32,
+      3,
+      1,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1,
+      2
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      42,
+      6,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      1,
+      0,
+      0,
+      2,
+      1,
+      8,
+      29,
+      0,
+      3,
+      3,
+      0,
+      0,
+      2,
+      1
+    ],
+    [
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      37,
+      3,
+      0,
+      0,
+      5,
+      0,
+      0
+    ],
+    [
+      3,
+      1,
+      0,
+      1,
+      1,
+      0,
+      0,
+      4,
+      0,
+      0,
+      36,
+      0,
+      0,
+      0,
+      4,
+      0
+    ],
+    [
+      1,
+      2,
+      0,
+      1,
+      4,
+      0,
+      0,
+      3,
+      2,
+      0,
+      3,
+      31,
+      0,
+      0,
+      2,
+      1
+    ],
+    [
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      1,
+      2,
+      0,
+      41,
+      0,
+      2,
+      1
+    ],
+    [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      2,
+      0,
+      0,
+      43,
+      2,
+      0
+    ],
+    [
+      0,
+      4,
+      2,
+      3,
+      4,
+      1,
+      1,
+      0,
+      1,
+      3,
+      4,
+      4,
+      0,
+      4,
+      14,
+      5
+    ],
+    [
+      0,
+      6,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      39
+    ]
+  ],
+  "per_class": {
+    "advertisement": {
+      "precision": 0.8039,
+      "recall": 0.82,
+      "f1": 0.8119,
+      "support": 50,
+      "error_rate": 0.18
+    },
+    "budget": {
+      "precision": 0.5439,
+      "recall": 0.62,
+      "f1": 0.5794,
+      "support": 50,
+      "error_rate": 0.38
+    },
+    "email": {
+      "precision": 0.9348,
+      "recall": 0.86,
+      "f1": 0.8958,
+      "support": 50,
+      "error_rate": 0.14
+    },
+    "file folder": {
+      "precision": 0.8491,
+      "recall": 0.9,
+      "f1": 0.8738,
+      "support": 50,
+      "error_rate": 0.1
+    },
+    "form": {
+      "precision": 0.5227,
+      "recall": 0.46,
+      "f1": 0.4894,
+      "support": 50,
+      "error_rate": 0.54
+    },
+    "handwritten": {
+      "precision": 0.8824,
+      "recall": 0.9,
+      "f1": 0.8911,
+      "support": 50,
+      "error_rate": 0.1
+    },
+    "invoice": {
+      "precision": 0.6531,
+      "recall": 0.64,
+      "f1": 0.6465,
+      "support": 50,
+      "error_rate": 0.36
+    },
+    "letter": {
+      "precision": 0.6667,
+      "recall": 0.84,
+      "f1": 0.7434,
+      "support": 50,
+      "error_rate": 0.16
+    },
+    "memo": {
+      "precision": 0.6042,
+      "recall": 0.58,
+      "f1": 0.5918,
+      "support": 50,
+      "error_rate": 0.42
+    },
+    "news article": {
+      "precision": 0.8409,
+      "recall": 0.74,
+      "f1": 0.7872,
+      "support": 50,
+      "error_rate": 0.26
+    },
+    "presentation": {
+      "precision": 0.6,
+      "recall": 0.72,
+      "f1": 0.6545,
+      "support": 50,
+      "error_rate": 0.28
+    },
+    "questionnaire": {
+      "precision": 0.6739,
+      "recall": 0.62,
+      "f1": 0.6458,
+      "support": 50,
+      "error_rate": 0.38
+    },
+    "resume": {
+      "precision": 0.9762,
+      "recall": 0.82,
+      "f1": 0.8913,
+      "support": 50,
+      "error_rate": 0.18
+    },
+    "scientific publication": {
+      "precision": 0.8269,
+      "recall": 0.86,
+      "f1": 0.8431,
+      "support": 50,
+      "error_rate": 0.14
+    },
+    "scientific report": {
+      "precision": 0.3684,
+      "recall": 0.28,
+      "f1": 0.3182,
+      "support": 50,
+      "error_rate": 0.72
+    },
+    "specification": {
+      "precision": 0.6964,
+      "recall": 0.78,
+      "f1": 0.7358,
+      "support": 50,
+      "error_rate": 0.22
+    }
+  },
+  "top_confused_pairs": [
+    {
+      "true_class": "memo",
+      "predicted_class": "letter",
+      "count": 8
+    },
+    {
+      "true_class": "form",
+      "predicted_class": "specification",
+      "count": 6
+    },
+    {
+      "true_class": "letter",
+      "predicted_class": "memo",
+      "count": 6
+    },
+    {
+      "true_class": "specification",
+      "predicted_class": "budget",
+      "count": 6
+    },
+    {
+      "true_class": "budget",
+      "predicted_class": "form",
+      "count": 5
+    },
+    {
+      "true_class": "budget",
+      "predicted_class": "invoice",
+      "count": 5
+    },
+    {
+      "true_class": "form",
+      "predicted_class": "budget",
+      "count": 5
+    },
+    {
+      "true_class": "form",
+      "predicted_class": "invoice",
+      "count": 5
+    },
+    {
+      "true_class": "form",
+      "predicted_class": "memo",
+      "count": 5
+    },
+    {
+      "true_class": "invoice",
+      "predicted_class": "budget",
+      "count": 5
+    },
+    {
+      "true_class": "news article",
+      "predicted_class": "scientific publication",
+      "count": 5
+    },
+    {
+      "true_class": "scientific report",
+      "predicted_class": "specification",
+      "count": 5
+    }
+  ],
+  "misclassified_count": 228,
+  "misclassified_samples": [
+    {
+      "sample_id": "rvl_validation_scientific_report_00008",
+      "true_class": "scientific report",
+      "predicted_class": "handwritten",
+      "confidence": 0.9249,
+      "image_path": "datasets/rvl_cdip/extracted/validation/scientific_report/rvl_validation_scientific_report_00008.png"
+    },
+    {
+      "sample_id": "rvl_validation_handwritten_00032",
+      "true_class": "handwritten",
+      "predicted_class": "advertisement",
+      "confidence": 0.9221,
+      "image_path": "datasets/rvl_cdip/extracted/validation/handwritten/rvl_validation_handwritten_00032.png"
+    },
+    {
+      "sample_id": "rvl_validation_memo_00039",
+      "true_class": "memo",
+      "predicted_class": "letter",
+      "confidence": 0.9096,
+      "image_path": "datasets/rvl_cdip/extracted/validation/memo/rvl_validation_memo_00039.png"
+    },
+    {
+      "sample_id": "rvl_validation_news_article_00010",
+      "true_class": "news article",
+      "predicted_class": "scientific publication",
+      "confidence": 0.9091,
+      "image_path": "datasets/rvl_cdip/extracted/validation/news_article/rvl_validation_news_article_00010.png"
+    },
+    {
+      "sample_id": "rvl_validation_form_00026",
+      "true_class": "form",
+      "predicted_class": "letter",
+      "confidence": 0.8653,
+      "image_path": "datasets/rvl_cdip/extracted/validation/form/rvl_validation_form_00026.png"
+    },
+    {
+      "sample_id": "rvl_validation_questionnaire_00022",
+      "true_class": "questionnaire",
+      "predicted_class": "presentation",
+      "confidence": 0.8627,
+      "image_path": "datasets/rvl_cdip/extracted/validation/questionnaire/rvl_validation_questionnaire_00022.png"
+    },
+    {
+      "sample_id": "rvl_validation_form_00022",
+      "true_class": "form",
+      "predicted_class": "specification",
+      "confidence": 0.862,
+      "image_path": "datasets/rvl_cdip/extracted/validation/form/rvl_validation_form_00022.png"
+    },
+    {
+      "sample_id": "rvl_validation_scientific_report_00036",
+      "true_class": "scientific report",
+      "predicted_class": "news article",
+      "confidence": 0.8187,
+      "image_path": "datasets/rvl_cdip/extracted/validation/scientific_report/rvl_validation_scientific_report_00036.png"
+    },
+    {
+      "sample_id": "rvl_validation_scientific_report_00005",
+      "true_class": "scientific report",
+      "predicted_class": "scientific publication",
+      "confidence": 0.8067,
+      "image_path": "datasets/rvl_cdip/extracted/validation/scientific_report/rvl_validation_scientific_report_00005.png"
+    },
+    {
+      "sample_id": "rvl_validation_advertisement_00014",
+      "true_class": "advertisement",
+      "predicted_class": "news article",
+      "confidence": 0.8053,
+      "image_path": "datasets/rvl_cdip/extracted/validation/advertisement/rvl_validation_advertisement_00014.png"
+    },
+    {
+      "sample_id": "rvl_validation_news_article_00035",
+      "true_class": "news article",
+      "predicted_class": "scientific publication",
+      "confidence": 0.7909,
+      "image_path": "datasets/rvl_cdip/extracted/validation/news_article/rvl_validation_news_article_00035.png"
+    },
+    {
+      "sample_id": "rvl_validation_invoice_00024",
+      "true_class": "invoice",
+      "predicted_class": "letter",
+      "confidence": 0.7734,
+      "image_path": "datasets/rvl_cdip/extracted/validation/invoice/rvl_validation_invoice_00024.png"
+    },
+    {
+      "sample_id": "rvl_validation_budget_00028",
+      "true_class": "budget",
+      "predicted_class": "form",
+      "confidence": 0.7662,
+      "image_path": "datasets/rvl_cdip/extracted/validation/budget/rvl_validation_budget_00028.png"
+    },
+    {
+      "sample_id": "rvl_validation_memo_00049",
+      "true_class": "memo",
+      "predicted_class": "handwritten",
+      "confidence": 0.7615,
+      "image_path": "datasets/rvl_cdip/extracted/validation/memo/rvl_validation_memo_00049.png"
+    },
+    {
+      "sample_id": "rvl_validation_news_article_00030",
+      "true_class": "news article",
+      "predicted_class": "advertisement",
+      "confidence": 0.7604,
+      "image_path": "datasets/rvl_cdip/extracted/validation/news_article/rvl_validation_news_article_00030.png"
+    },
+    {
+      "sample_id": "rvl_validation_presentation_00017",
+      "true_class": "presentation",
+      "predicted_class": "advertisement",
+      "confidence": 0.7526,
+      "image_path": "datasets/rvl_cdip/extracted/validation/presentation/rvl_validation_presentation_00017.png"
+    },
+    {
+      "sample_id": "rvl_validation_form_00042",
+      "true_class": "form",
+      "predicted_class": "scientific report",
+      "confidence": 0.7455,
+      "image_path": "datasets/rvl_cdip/extracted/validation/form/rvl_validation_form_00042.png"
+    },
+    {
+      "sample_id": "rvl_validation_scientific_report_00046",
+      "true_class": "scientific report",
+      "predicted_class": "scientific publication",
+      "confidence": 0.7377,
+      "image_path": "datasets/rvl_cdip/extracted/validation/scientific_report/rvl_validation_scientific_report_00046.png"
+    },
+    {
+      "sample_id": "rvl_validation_scientific_report_00048",
+      "true_class": "scientific report",
+      "predicted_class": "presentation",
+      "confidence": 0.7356,
+      "image_path": "datasets/rvl_cdip/extracted/validation/scientific_report/rvl_validation_scientific_report_00048.png"
+    },
+    {
+      "sample_id": "rvl_validation_resume_00039",
+      "true_class": "resume",
+      "predicted_class": "letter",
+      "confidence": 0.7338,
+      "image_path": "datasets/rvl_cdip/extracted/validation/resume/rvl_validation_resume_00039.png"
+    },
+    {
+      "sample_id": "rvl_validation_memo_00035",
+      "true_class": "memo",
+      "predicted_class": "handwritten",
+      "confidence": 0.7022,
+      "image_path": "datasets/rvl_cdip/extracted/validation/memo/rvl_validation_memo_00035.png"
+    },
+    {
+      "sample_id": "rvl_validation_email_00048",
+      "true_class": "email",
+      "predicted_class": "specification",
+      "confidence": 0.6959,
+      "image_path": "datasets/rvl_cdip/extracted/validation/email/rvl_validation_email_00048.png"
+    },
+    {
+      "sample_id": "rvl_validation_memo_00005",
+      "true_class": "memo",
+      "predicted_class": "letter",
+      "confidence": 0.6958,
+      "image_path": "datasets/rvl_cdip/extracted/validation/memo/rvl_validation_memo_00005.png"
+    },
+    {
+      "sample_id": "rvl_validation_letter_00000",
+      "true_class": "letter",
+      "predicted_class": "memo",
+      "confidence": 0.6947,
+      "image_path": "datasets/rvl_cdip/extracted/validation/letter/rvl_validation_letter_00000.png"
+    },
+    {
+      "sample_id": "rvl_validation_invoice_00016",
+      "true_class": "invoice",
+      "predicted_class": "budget",
+      "confidence": 0.6842,
+      "image_path": "datasets/rvl_cdip/extracted/validation/invoice/rvl_validation_invoice_00016.png"
+    },
+    {
+      "sample_id": "rvl_validation_questionnaire_00046",
+      "true_class": "questionnaire",
+      "predicted_class": "budget",
+      "confidence": 0.6674,
+      "image_path": "datasets/rvl_cdip/extracted/validation/questionnaire/rvl_validation_questionnaire_00046.png"
+    },
+    {
+      "sample_id": "rvl_validation_scientific_publication_00042",
+      "true_class": "scientific publication",
+      "predicted_class": "scientific report",
+      "confidence": 0.6647,
+      "image_path": "datasets/rvl_cdip/extracted/validation/scientific_publication/rvl_validation_scientific_publication_00042.png"
+    },
+    {
+      "sample_id": "rvl_validation_budget_00043",
+      "true_class": "budget",
+      "predicted_class": "presentation",
+      "confidence": 0.6611,
+      "image_path": "datasets/rvl_cdip/extracted/validation/budget/rvl_validation_budget_00043.png"
+    },
+    {
+      "sample_id": "rvl_validation_invoice_00002",
+      "true_class": "invoice",
+      "predicted_class": "letter",
+      "confidence": 0.6574,
+      "image_path": "datasets/rvl_cdip/extracted/validation/invoice/rvl_validation_invoice_00002.png"
+    },
+    {
+      "sample_id": "rvl_validation_scientific_report_00033",
+      "true_class": "scientific report",
+      "predicted_class": "presentation",
+      "confidence": 0.6552,
+      "image_path": "datasets/rvl_cdip/extracted/validation/scientific_report/rvl_validation_scientific_report_00033.png"
+    }
+  ],
+  "diagnosis": {
+    "meets_initial_targets": false,
+    "weak_classes_below_0_80": [
+      {
+        "class": "scientific report",
+        "precision": 0.3684,
+        "recall": 0.28,
+        "f1": 0.3182,
+        "support": 50,
+        "error_rate": 0.72
+      },
+      {
+        "class": "form",
+        "precision": 0.5227,
+        "recall": 0.46,
+        "f1": 0.4894,
+        "support": 50,
+        "error_rate": 0.54
+      },
+      {
+        "class": "budget",
+        "precision": 0.5439,
+        "recall": 0.62,
+        "f1": 0.5794,
+        "support": 50,
+        "error_rate": 0.38
+      },
+      {
+        "class": "memo",
+        "precision": 0.6042,
+        "recall": 0.58,
+        "f1": 0.5918,
+        "support": 50,
+        "error_rate": 0.42
+      },
+      {
+        "class": "questionnaire",
+        "precision": 0.6739,
+        "recall": 0.62,
+        "f1": 0.6458,
+        "support": 50,
+        "error_rate": 0.38
+      },
+      {
+        "class": "invoice",
+        "precision": 0.6531,
+        "recall": 0.64,
+        "f1": 0.6465,
+        "support": 50,
+        "error_rate": 0.36
+      },
+      {
+        "class": "presentation",
+        "precision": 0.6,
+        "recall": 0.72,
+        "f1": 0.6545,
+        "support": 50,
+        "error_rate": 0.28
+      },
+      {
+        "class": "specification",
+        "precision": 0.6964,
+        "recall": 0.78,
+        "f1": 0.7358,
+        "support": 50,
+        "error_rate": 0.22
+      },
+      {
+        "class": "letter",
+        "precision": 0.6667,
+        "recall": 0.84,
+        "f1": 0.7434,
+        "support": 50,
+        "error_rate": 0.16
+      },
+      {
+        "class": "news article",
+        "precision": 0.8409,
+        "recall": 0.74,
+        "f1": 0.7872,
+        "support": 50,
+        "error_rate": 0.26
+      }
+    ],
+    "identified_issues": [
+      "10 classes below 0.80 F1 target (weakest: scientific report, form, budget, memo, questionnaire)."
+    ],
+    "recommended_actions": [
+      "Inspect top confused pairs and run controlled training-split expansion for weak & overall balanced classes."
+    ]
+  }
+}

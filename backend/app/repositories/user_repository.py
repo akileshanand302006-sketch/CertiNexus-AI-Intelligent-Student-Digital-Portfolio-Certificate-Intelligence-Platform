@@ -59,7 +59,8 @@ class UserRepository:
 
         if self.col is not None:
             try:
-                self.col.update_one({"_id": doc["_id"]}, {"$set": doc}, upsert=True)
+                update_data = {k: v for k, v in doc.items() if k != "_id"}
+                self.col.update_one({"_id": doc["_id"]}, {"$set": update_data, "$setOnInsert": {"_id": doc["_id"]}}, upsert=True)
             except Exception:
                 pass
         return doc

@@ -6,9 +6,10 @@ Exposes endpoints for active models, benchmark logs, and experiments under /api/
 import csv
 import json
 import os
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 
 from app.api.auth import get_current_user_dep
 from app.models.user import User
@@ -145,3 +146,164 @@ async def get_benchmark_report(user: User = Depends(get_current_user_dep)):
         content = f.read()
 
     return {"report_markdown": content}
+
+
+@router.get("/evaluation-overview")
+async def get_evaluation_overview(user: User = Depends(get_current_user_dep)):
+    """
+    Serve actual measured ML evaluation metrics (classification, OCR CER/WER,
+    field extraction, marksheet extraction, end-to-end latency, datasets, storage audit,
+    task-specific baselines/tuned models, and model registry).
+    Never returns hardcoded sample results.
+    """
+    from ml.datasets.reports.dataset_report import generate_all_dataset_reports
+    from ml.datasets.reports.evaluation_report import get_task_evaluation_report
+    from ml.datasets.reports.training_report import get_task_training_summary
+
+    comp_path = os.path.join(EVAL_DIR, "comprehensive_evaluation.json")
+    cls24_path = os.path.join(EVAL_DIR, "classification_24_report.json")
+    registry_path = os.path.join(ML_DIR, "models", "registry.json")
+    pub_manifest_path = os.path.join(PROJECT_ROOT, "dataset", "public_normalized", "public_manifest.json")
+    syn_manifest_path = os.path.join(PROJECT_ROOT, "dataset", "synthetic_visual", "manifest.json")
+    managed_report_path = os.path.join(PROJECT_ROOT, "dataset", "managed", "dataset_quality_report.json")
+
+    def _read_json(p: str):
+        if os.path.exists(p):
+            with open(p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        return None
+
+    comp = _read_json(comp_path)
+    cls24 = _read_json(cls24_path)
+    reg = _read_json(registry_path)
+    pub = _read_json(pub_manifest_path)
+    syn = _read_json(syn_manifest_path)
+    managed_rep = _read_json(managed_report_path) or generate_all_dataset_reports(PROJECT_ROOT)
+    task_eval = get_task_evaluation_report(PROJECT_ROOT)
+    task_reg = get_task_training_summary(PROJECT_ROOT)
+
+    return {
+        "comprehensive_evaluation": comp,
+        "classification_24": cls24,
+        "model_registry": reg.get("models", []) if reg else [],
+        "public_datasets": {
+            "total_records": pub.get("total_normalized_records", 0) if pub else 0,
+            "storage_audit": pub.get("storage_audit") if pub else None,
+            "candidates": pub.get("candidates", []) if pub else [],
+        },
+        "synthetic_visual_dataset": {
+            "dataset_name": syn.get("dataset_name") if syn else None,
+            "total_samples": syn.get("total_samples", 0) if syn else 0,
+            "splits": syn.get("splits", {}) if syn else {},
+            "template_split_policy": syn.get("template_split_policy", {}) if syn else {},
+        },
+        "dataset_storage_report": managed_rep,
+        "task_evaluations": task_eval,
+        "task_registry": task_reg.get("models", []) if task_reg else [],
+    }
+
+
+@router.get("/dataset-storage")
+async def get_dataset_storage_dashboard(user: User = Depends(get_current_user_dep)):
+    """Return live 35 GB target / 40 GB hard-limit dataset storage audit, verification, and split manifest."""
+    from ml.datasets.reports.dataset_report import generate_all_dataset_reports
+    return generate_all_dataset_reports(PROJECT_ROOT)
+
+
+@router.get("/task-evaluations")
+async def get_task_evaluations(user: User = Depends(get_current_user_dep)):
+    """Return task-specific baseline vs tuned evaluation results and model registry."""
+    from ml.datasets.reports.evaluation_report import get_task_evaluation_report
+    from ml.datasets.reports.training_report import get_task_training_summary
+    return {
+        "evaluations": get_task_evaluation_report(PROJECT_ROOT),
+        "task_registry": get_task_training_summary(PROJECT_ROOT).get("models", []),
+    }
+
+
+@router.post("/cleanup")
+async def cleanup_temporary_dataset_caches(
+    include_rebuildable_cache: bool = False,
+    user: User = Depends(get_current_user_dep),
+):
+    """
+    Safely clean temporary download shards and optional rebuildable caches.
+    Strictly protects original datasets, annotations, user uploads, and trained checkpoints.
+    """
+    from ml.datasets.manager.cleanup import run_safe_cleanup
+    return run_safe_cleanup(
+        root_dir=PROJECT_ROOT,
+        include_rebuildable_cache=include_rebuildable_cache,
+        purge_raw_archives_only=False,
+    )
+
+
+_RVL_CLASSIFIER = None
+
+
+def _get_rvl_classifier():
+    global _RVL_CLASSIFIER
+    if _RVL_CLASSIFIER is None:
+        from ml.rvl_cdip.inference import RVLCDIPVisualClassifier
+        _RVL_CLASSIFIER = RVLCDIPVisualClassifier(root_dir=PROJECT_ROOT)
+    return _RVL_CLASSIFIER
+
+
+@router.get("/rvl-cdip/overview")
+async def get_rvl_cdip_overview(user: User = Depends(get_current_user_dep)):
+    """Serve live RVL-CDIP manifest, quality audit, experiments table, final test eval, and production meta."""
+    from ml.datasets.manager.manifest import load_json_safe
+
+    rvl_base = os.path.join(PROJECT_ROOT, "datasets", "rvl_cdip")
+    eval_base = os.path.join(ML_DIR, "evaluation", "rvl_cdip")
+    prod_meta_p = os.path.join(ML_DIR, "models", "rvl_cdip", "production", "production_meta.json")
+
+    return {
+        "dataset_manifest": load_json_safe(os.path.join(rvl_base, "manifest.json"), None),
+        "quality_audit": load_json_safe(os.path.join(rvl_base, "metadata", "audit_report.json"), None),
+        "experiments_comparison": load_json_safe(os.path.join(eval_base, "experiments_comparison.json"), None),
+        "final_report": load_json_safe(os.path.join(eval_base, "final_rvl_report.json"), None),
+        "production_meta": load_json_safe(prod_meta_p, None),
+    }
+
+
+@router.get("/rvl-cdip/chart")
+async def get_rvl_cdip_chart(
+    scope: str = Query("dataset"),
+    name: str = Query("class_distribution.png"),
+):
+    """Safely serve generated RVL-CDIP diagnostic PNG charts for the ML Research dashboard."""
+    safe_name = os.path.basename(name)
+    if not safe_name.endswith(".png") or safe_name != name:
+        raise HTTPException(400, "Invalid chart filename")
+    if scope == "dataset":
+        target = os.path.join(PROJECT_ROOT, "datasets", "rvl_cdip", "reports", safe_name)
+    else:
+        safe_scope = os.path.basename(scope)
+        if safe_scope != scope:
+            raise HTTPException(400, "Invalid experiment scope")
+        target = os.path.join(ML_DIR, "evaluation", "rvl_cdip", safe_scope, safe_name)
+    if not os.path.isfile(target):
+        raise HTTPException(404, "Chart not generated yet")
+    return FileResponse(target, media_type="image/png")
+
+
+@router.post("/rvl-cdip/predict")
+async def predict_rvl_cdip_document(
+    file: UploadFile = File(...),
+    top_k: int = Query(3, ge=1, le=16),
+    user: User = Depends(get_current_user_dep),
+):
+    """Classify an uploaded document image or PDF page 1 across the 16 RVL-CDIP categories."""
+    clf = _get_rvl_classifier()
+    if not clf.is_available():
+        raise HTTPException(503, "RVL-CDIP production visual classifier has not been trained/promoted yet.")
+
+    content = await file.read()
+    if not content or len(content) < 32:
+        raise HTTPException(400, "Empty or invalid uploaded file.")
+
+    try:
+        return clf.predict(raw_bytes=content, top_k=top_k)
+    except Exception as e:
+        raise HTTPException(400, f"Could not process document image for RVL-CDIP inference: {e}")

@@ -1,0 +1,100 @@
+{
+  "models": [
+    {
+      "model_name": "document_classifier_24",
+      "model_version": "2.0.0",
+      "architecture": "TF-IDF (1,2) + 18D Layout Features + Calibrated LinearSVC",
+      "training_datasets": [
+        "CertiNexus-Synthetic-Visual-Indian-Docs-v1 (train)",
+        "CAPCC-v1 (train)"
+      ],
+      "hyperparameters": {
+        "C": 2.0,
+        "cv_calibration_folds": 3,
+        "ngram_range": [
+          1,
+          2
+        ],
+        "seed": 42
+      },
+      "metrics": {
+        "accuracy": 0.9524,
+        "macro_precision": 0.8832,
+        "macro_recall": 0.8881,
+        "macro_f1": 0.8844,
+        "weighted_f1": 0.9521,
+        "val_macro_f1": 0.9153,
+        "synthetic_visual_test_accuracy": 0.7778,
+        "capcc_test_accuracy": 1.0
+      },
+      "artifact_location": "ml\\models\\production\\document_classifier_24.joblib",
+      "training_timestamp": "2026-12-10T07:01:33Z",
+      "evaluation_status": "evaluated",
+      "notes": "Evaluated separately on template-disjoint synthetic visual test split and CAPCC test split."
+    },
+    {
+      "model_name": "layoutlmv3_document_classifier",
+      "model_version": "2.0.0-baseline-untrained",
+      "architecture": "microsoft/layoutlmv3-base (LayoutLMv3ForSequenceClassification)",
+      "training_datasets": [
+        "CertiNexus-Synthetic-Visual-Indian-Docs-v1",
+        "nielsr/funsd-layoutlmv3"
+      ],
+      "hyperparameters": {
+        "epochs": 2,
+        "max_seq_len": 512,
+        "device": "cpu"
+      },
+      "metrics": {
+        "accuracy": null,
+        "macro_f1": null
+      },
+      "artifact_location": "ml\\models\\layoutlmv3",
+      "training_timestamp": "2026-12-10T07:05:36Z",
+      "evaluation_status": "not_evaluated_offline_weights",
+      "notes": "microsoft/layoutlmv3-base is not cached locally and environment runs CPU-only PyTorch; registered adapter & training pipeline without downloading 500MB+ weights during automated run."
+    },
+    {
+      "model_name": "rvl_cdip_visual_classifier",
+      "model_version": "rvl-cdip-exp_04_convnext_tiny_expanded_ft_res288",
+      "architecture": "convnext_tiny",
+      "training_datasets": [
+        "chainyo/rvl-cdip (9141 stratified samples)"
+      ],
+      "hyperparameters": {
+        "image_size": 288,
+        "batch_size": 12,
+        "grad_accum_steps": 3,
+        "effective_batch_size": 36,
+        "epochs_planned": 7,
+        "epochs_ran": 7,
+        "lr": 0.00015,
+        "backbone_lr_mult": 0.25,
+        "weight_decay": 0.0001,
+        "scheduler": "cosine",
+        "label_smoothing": 0.05,
+        "unfreeze_epoch": 0,
+        "aug_strength": "mild",
+        "use_class_weights": true
+      },
+      "metrics": {
+        "accuracy": 0.8163,
+        "balanced_accuracy": 0.8162,
+        "macro_precision": 0.8253,
+        "macro_recall": 0.8162,
+        "macro_f1": 0.8181,
+        "weighted_f1": 0.8181,
+        "top2_accuracy": 0.895,
+        "top3_accuracy": 0.925,
+        "expected_calibration_error": 0.037,
+        "inference_ms_per_image": 23.1,
+        "images_per_second": 43.28
+      },
+      "artifact_location": "ml/models/rvl_cdip/production/best_model.pt",
+      "training_timestamp": "2026-12-10T15:35:04Z",
+      "evaluation_status": "evaluated",
+      "notes": "Untouched official test split (n=800) using NVIDIA GeForce RTX 3050 6GB Laptop GPU"
+    }
+  ],
+  "updated_at": "2026-12-10T15:35:04Z"
+}

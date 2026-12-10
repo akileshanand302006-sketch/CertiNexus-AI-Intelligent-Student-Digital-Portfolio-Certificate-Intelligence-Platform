@@ -8,3 +8,38 @@ EXP-006,2026-09-16 05:54,synthetic_v1,v1,tfidf_word_char,LinearSVM,"{""C"": 1.0,
 EXP-007,2026-09-16 05:54,synthetic_v1,v1,tfidf_enriched,LogisticRegression,"{""C"": 10.0, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,2.4420,0.0008,Best CV score: 1.0000
 EXP-008,2026-09-16 05:54,synthetic_v1,v1,tfidf_enriched,LinearSVM,"{""C"": 1.0, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,1.4682,0.0007,Best CV score: 1.0000
 EXP-009,2026-09-16 05:54,synthetic_v1,v1,final,LogisticRegression__tfidf_word,"{""note"": ""FINAL TEST EVALUATION""}",1.0000,1.0000,1.0000,1.0000,1.0000,0,0.0140,FINAL HELD-OUT TEST SET EVALUATION
+EXP-001,2026-10-16 08:56,synthetic_v1,v1,tfidf_word,MultinomialNB,"{""alpha"": 1.0}",1.0000,1.0000,1.0000,1.0000,1.0000,0.0019,0.0004,Baseline model with default parameters
+EXP-002,2026-10-16 08:56,synthetic_v1,v1,tfidf_word,LogisticRegression,"{""C"": 0.01, ""class_weight"": ""balanced"", ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,5.0330,0.0003,Best CV score: 0.9954
+EXP-003,2026-10-16 08:56,synthetic_v1,v1,tfidf_word,LinearSVM,"{""C"": 0.01, ""class_weight"": ""balanced""}",1.0000,1.0000,1.0000,1.0000,1.0000,0.1868,0.0005,Best CV score: 0.9954
+EXP-004,2026-10-16 08:56,synthetic_v1,v1,tfidf_word,MultinomialNB_tuned,"{""alpha"": 0.001, ""fit_prior"": true}",1.0000,1.0000,1.0000,1.0000,1.0000,0.0921,0.0002,Best CV score: 0.9930
+EXP-005,2026-10-16 08:56,synthetic_v1,v1,tfidf_word_char,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,2.8437,0.0005,Best CV score: 1.0000
+EXP-006,2026-10-16 08:56,synthetic_v1,v1,tfidf_word_char,LinearSVM,"{""C"": 0.5, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,1.1226,0.0005,Best CV score: 1.0000
+EXP-007,2026-10-16 08:56,synthetic_v1,v1,tfidf_enriched,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,2.3036,0.0005,Best CV score: 1.0000
+EXP-008,2026-10-16 08:56,synthetic_v1,v1,tfidf_enriched,LinearSVM,"{""C"": 0.5, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,1.0762,0.0005,Best CV score: 1.0000
+EXP-001,2026-10-16 08:58,synthetic_v1,v1,tfidf_word,MultinomialNB,"{""alpha"": 1.0}",1.0000,1.0000,1.0000,1.0000,1.0000,0.0017,0.0003,Baseline model with default parameters
+EXP-002,2026-10-16 08:58,synthetic_v1,v1,tfidf_word,LogisticRegression,"{""C"": 0.01, ""class_weight"": ""balanced"", ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,4.8169,0.0006,Best CV score: 0.9954
+EXP-003,2026-10-16 08:58,synthetic_v1,v1,tfidf_word,LinearSVM,"{""C"": 0.01, ""class_weight"": ""balanced""}",1.0000,1.0000,1.0000,1.0000,1.0000,0.1739,0.0002,Best CV score: 0.9954
+EXP-004,2026-10-16 08:58,synthetic_v1,v1,tfidf_word,MultinomialNB_tuned,"{""alpha"": 0.001, ""fit_prior"": true}",1.0000,1.0000,1.0000,1.0000,1.0000,0.0988,0.0002,Best CV score: 0.9930
+EXP-005,2026-10-16 08:58,synthetic_v1,v1,tfidf_word_char,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,2.9736,0.0008,Best CV score: 1.0000
+EXP-006,2026-10-16 08:58,synthetic_v1,v1,tfidf_word_char,LinearSVM,"{""C"": 0.5, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,1.1210,0.0010,Best CV score: 1.0000
+EXP-007,2026-10-16 08:58,synthetic_v1,v1,tfidf_enriched,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,2.2957,0.0006,Best CV score: 1.0000
+EXP-008,2026-10-16 08:58,synthetic_v1,v1,tfidf_enriched,LinearSVM,"{""C"": 0.5, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,0.9661,0.0004,Best CV score: 1.0000
+EXP-009,2026-10-16 08:58,synthetic_v1,v1,final,LogisticRegression__tfidf_word,"{""note"": ""FINAL TEST EVALUATION""}",1.0000,1.0000,1.0000,1.0000,1.0000,0,0.0042,FINAL HELD-OUT TEST SET EVALUATION
+EXP-001,2026-10-16 09:05,synthetic_v1,v1,tfidf_word,MultinomialNB,"{""alpha"": 1.0}",1.0000,1.0000,1.0000,1.0000,1.0000,0.0015,0.0002,Baseline model with default parameters
+EXP-002,2026-10-16 09:05,synthetic_v1,v1,tfidf_word,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,4.7665,0.0003,Best CV score: 0.9954
+EXP-003,2026-10-16 09:05,synthetic_v1,v1,tfidf_word,LinearSVM,"{""C"": 2.0, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,0.2204,0.0010,Best CV score: 0.9954
+EXP-004,2026-10-16 09:05,synthetic_v1,v1,tfidf_word,MultinomialNB_tuned,"{""alpha"": 0.001, ""fit_prior"": true}",1.0000,1.0000,1.0000,1.0000,1.0000,0.1060,0.0002,Best CV score: 0.9930
+EXP-005,2026-10-16 09:05,synthetic_v1,v1,tfidf_word_char,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,3.1732,0.0005,Best CV score: 1.0000
+EXP-006,2026-10-16 09:05,synthetic_v1,v1,tfidf_word_char,LinearSVM,"{""C"": 2.0, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,1.1898,0.0006,Best CV score: 1.0000
+EXP-007,2026-10-16 09:05,synthetic_v1,v1,tfidf_enriched,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,2.5135,0.0009,Best CV score: 1.0000
+EXP-008,2026-10-16 09:05,synthetic_v1,v1,tfidf_enriched,LinearSVM,"{""C"": 2.0, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,1.0415,0.0005,Best CV score: 1.0000
+EXP-009,2026-10-16 09:05,synthetic_v1,v1,final,LogisticRegression__tfidf_word,"{""note"": ""FINAL TEST EVALUATION""}",1.0000,1.0000,1.0000,1.0000,1.0000,0,0.0060,FINAL HELD-OUT TEST SET EVALUATION
+EXP-001,2026-10-16 11:31,synthetic_v1,v1,tfidf_word,MultinomialNB,"{""alpha"": 1.0}",1.0000,1.0000,1.0000,1.0000,1.0000,0.0040,0.0011,Baseline model with default parameters
+EXP-002,2026-10-16 11:31,synthetic_v1,v1,tfidf_word,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,9.3132,0.0014,Best CV score: 1.0000
+EXP-003,2026-10-16 11:31,synthetic_v1,v1,tfidf_word,LinearSVM,"{""C"": 2.0, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,2.5787,0.0008,Best CV score: 1.0000
+EXP-004,2026-10-16 11:31,synthetic_v1,v1,tfidf_word,MultinomialNB_tuned,"{""alpha"": 0.001, ""fit_prior"": true}",1.0000,1.0000,1.0000,1.0000,1.0000,0.4297,0.0006,Best CV score: 1.0000
+EXP-005,2026-10-16 11:31,synthetic_v1,v1,tfidf_word_char,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,13.8130,0.0042,Best CV score: 1.0000
+EXP-006,2026-10-16 11:31,synthetic_v1,v1,tfidf_word_char,LinearSVM,"{""C"": 2.0, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,13.6762,0.0051,Best CV score: 1.0000
+EXP-007,2026-10-16 11:31,synthetic_v1,v1,tfidf_enriched,LogisticRegression,"{""C"": 5.0, ""class_weight"": null, ""solver"": ""lbfgs""}",1.0000,1.0000,1.0000,1.0000,1.0000,7.8352,0.0023,Best CV score: 1.0000
+EXP-008,2026-10-16 11:32,synthetic_v1,v1,tfidf_enriched,LinearSVM,"{""C"": 2.0, ""class_weight"": null}",1.0000,1.0000,1.0000,1.0000,1.0000,9.6572,0.0013,Best CV score: 1.0000
+EXP-009,2026-10-16 11:32,synthetic_v1,v1,final,LogisticRegression__tfidf_word,"{""note"": ""FINAL TEST EVALUATION""}",1.0000,1.0000,1.0000,1.0000,1.0000,0,0.0236,FINAL HELD-OUT TEST SET EVALUATION

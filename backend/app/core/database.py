@@ -19,14 +19,10 @@ from app.core.config import settings
 # Configure reliable DNS resolver fallback for MongoDB Atlas SRV resolution
 try:
     import dns.resolver
-    _resolver = dns.resolver.Resolver()
-    default_ns = list(_resolver.nameservers)
-    for ns in ["1.1.1.1", "8.8.8.8", "8.8.4.4"]:
-        if ns not in default_ns:
-            default_ns.append(ns)
-    _resolver.nameservers = default_ns
-    _resolver.timeout = 10.0
-    _resolver.lifetime = 20.0
+    _resolver = dns.resolver.Resolver(configure=False)
+    _resolver.nameservers = ["1.1.1.1", "8.8.8.8", "8.8.4.4"]
+    _resolver.timeout = 4.0
+    _resolver.lifetime = 8.0
     dns.resolver.default_resolver = _resolver
 except Exception:
     pass
@@ -75,15 +71,24 @@ class MongoDBManager:
         try:
             logger.info("Connecting to MongoDB Atlas cluster...")
             server_api = ServerApi("1")
+            client_kwargs = {
+                "server_api": server_api,
+                "maxPoolSize": settings.MONGODB_MAX_POOL_SIZE,
+                "minPoolSize": settings.MONGODB_MIN_POOL_SIZE,
+                "serverSelectionTimeoutMS": settings.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
+                "connectTimeoutMS": 5000,
+                "socketTimeoutMS": 10000,
+                "appname": "CertiNexusCluster",
+            }
+            try:
+                import certifi
+                client_kwargs["tlsCAFile"] = certifi.where()
+            except Exception:
+                pass
+
             self._client = MongoClient(
                 settings.MONGODB_URI,
-                server_api=server_api,
-                maxPoolSize=settings.MONGODB_MAX_POOL_SIZE,
-                minPoolSize=settings.MONGODB_MIN_POOL_SIZE,
-                serverSelectionTimeoutMS=settings.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
-                connectTimeoutMS=5000,
-                socketTimeoutMS=10000,
-                appname="CertiNexusCluster",
+                **client_kwargs,
             )
 
             # Test connection with ping
@@ -255,6 +260,11 @@ def get_database() -> Optional[Database]:
 def get_collection(name: str) -> Optional[Collection]:
     """Helper: get a MongoDB collection by name."""
     return db_manager.get_collection(name)
+
+
+def is_mongo_connected() -> bool:
+    """Helper: return True if MongoDB Atlas is currently connected."""
+    return db_manager.is_connected
 
 
 def check_mongodb_health() -> Dict[str, Any]:

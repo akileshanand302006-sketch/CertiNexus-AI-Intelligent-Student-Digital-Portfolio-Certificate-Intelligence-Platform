@@ -297,37 +297,55 @@ class RuleBasedNER:
         entities = []
         text_lower = text.lower()
 
-        for ctx in self.NAME_CONTEXTS:
-            idx = text_lower.find(ctx)
-            if idx == -1:
-                continue
+        invalid_name_words = {
+            "passionate", "about", "solving", "real", "strong", "foundation", "experience",
+            "student", "profile", "summary", "skills", "hands", "developing", "application",
+            "learning", "working", "seeking", "motivated", "enthusiastic", "completed", "certified",
+            "successful", "successfully", "completion", "participation", "organized", "awarded",
+            "conducted", "attended", "university", "institute", "college", "school", "board"
+        }
 
-            # Look for capitalized words after the context keyword
-            after_ctx = text[idx + len(ctx):].strip()
-            # Match 2-4 capitalized words (typical full name)
-            name_match = re.match(
-                r"\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})",
-                after_ctx
-            )
-            if name_match:
-                name = name_match.group(1).strip()
-                name_lower = name.lower()
-                invalid_name_words = {
-                    "passionate", "about", "solving", "real", "strong", "foundation", "experience",
-                    "student", "profile", "summary", "skills", "hands", "developing", "application",
-                    "learning", "working", "seeking", "motivated", "enthusiastic", "completed", "certified"
-                }
-                if not any(w in name_lower.split() for w in invalid_name_words):
-                    abs_start = idx + len(ctx) + name_match.start(1)
-                    entities.append(Entity(
-                        text=name,
-                        entity_type="PERSON_NAME",
-                        start=abs_start,
-                        end=abs_start + len(name),
-                        confidence=0.75,
-                        source="contextual",
-                        metadata={"context": ctx},
-                    ))
+        for ctx in self.NAME_CONTEXTS:
+            start_pos = 0
+            while True:
+                idx = text_lower.find(ctx, start_pos)
+                if idx == -1:
+                    break
+                start_pos = idx + len(ctx)
+
+                # Look for name after context keyword
+                after_ctx = text[idx + len(ctx):].lstrip(": \t\r\n")
+                first_lines = after_ctx.splitlines()
+                if not first_lines:
+                    continue
+
+                first_line = first_lines[0].strip()
+                # If first line is a common greeting or empty, try second line
+                if first_line.lower() in ("mr.", "ms.", "mrs.", "dr.", "prof.") and len(first_lines) > 1:
+                    first_line = f"{first_line} {first_lines[1].strip()}"
+
+                # Match 1-5 word names (supports Title Case, UPPERCASE, and initials like AKILESH A or A. Akilesh)
+                name_match = re.match(
+                    r"^([A-Z][A-Za-z0-9._\'-]*(?:\s+[A-Z][A-Za-z0-9._\'-]*){0,4})",
+                    first_line
+                )
+                if name_match:
+                    raw_name = name_match.group(1).strip(" ._-:")
+                    clean_tokens = [t.capitalize() if len(t) > 1 else t.upper() for t in raw_name.replace('.', ' ').split() if t]
+                    if clean_tokens and 1 <= len(clean_tokens) <= 4:
+                        name_str = " ".join(clean_tokens)
+                        name_lower = name_str.lower()
+                        if not any(w in name_lower.split() for w in invalid_name_words) and len(name_str) >= 3:
+                            abs_start = idx + len(ctx) + text[idx + len(ctx):].find(first_line)
+                            entities.append(Entity(
+                                text=name_str,
+                                entity_type="PERSON_NAME",
+                                start=abs_start,
+                                end=abs_start + len(name_str),
+                                confidence=0.88,
+                                source="contextual",
+                                metadata={"context": ctx},
+                            ))
 
         return entities
 

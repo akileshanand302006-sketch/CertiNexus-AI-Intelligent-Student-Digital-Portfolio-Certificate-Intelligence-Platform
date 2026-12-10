@@ -1,6 +1,63 @@
 {
-  "cer": 0.0,
-  "wer": 0.0,
-  "num_test_samples": 4,
-  "engine": "EasyOCR + PyMuPDF Hybrid Raster"
+  "engine": "rapidocr_ppocrv4",
+  "avg_cer": 0.0684,
+  "avg_wer": 0.2257,
+  "samples_evaluated": 36,
+  "per_document_type": {
+    "academic_marksheet": {
+      "avg_cer": 0.0458,
+      "avg_wer": 0.2093,
+      "count": 4
+    },
+    "semester_result": {
+      "avg_cer": 0.0423,
+      "avg_wer": 0.1509,
+      "count": 4
+    },
+    "transcript": {
+      "avg_cer": 0.0496,
+      "avg_wer": 0.1755,
+      "count": 4
+    },
+    "course_certificate": {
+      "avg_cer": 0.1226,
+      "avg_wer": 0.3764,
+      "count": 3
+    },
+    "internship_certificate": {
+      "avg_cer": 0.0999,
+      "avg_wer": 0.2854,
+      "count": 3
+    },
+    "workshop_certificate": {
+      "avg_cer": 0.1835,
+      "avg_wer": 0.3049,
+      "count": 3
+    },
+    "hackathon_certificate": {
+      "avg_cer": 0.1127,
+      "avg_wer": 0.2232,
+      "count": 3
+    },
+    "achievement_participation_certificate": {
+      "avg_cer": 0.0262,
+      "avg_wer": 0.1753,
+      "count": 3
+    },
+    "resume": {
+      "avg_cer": 0.0097,
+      "avg_wer": 0.0638,
+      "count": 3
+    },
+    "timetable": {
+      "avg_cer": 0.0694,
+      "avg_wer": 0.4292,
+      "count": 3
+    },
+    "fee_receipt": {
+      "avg_cer": 0.0132,
+      "avg_wer": 0.1354,
+      "count": 3
+    }
+  }
 }

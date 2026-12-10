@@ -551,6 +551,7 @@ def gen_conference():
     }
 
 
+
 def gen_sports():
     name = random_name()
     sport = random.choice(SPORTS)

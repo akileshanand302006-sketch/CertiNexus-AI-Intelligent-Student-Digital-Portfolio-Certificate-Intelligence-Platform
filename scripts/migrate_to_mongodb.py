@@ -134,7 +134,8 @@ def migrate_users(sqlite_conn: sqlite3.Connection, mongo_db, user_id_map: Dict[s
         }
 
         if not dry_run and users_col is not None:
-            users_col.update_one({"_id": user_id}, {"$set": doc}, upsert=True)
+            update_data = {k: v for k, v in doc.items() if k != "_id"}
+            users_col.update_one({"_id": user_id}, {"$set": update_data, "$setOnInsert": {"_id": user_id}}, upsert=True)
         count += 1
 
     return count
@@ -256,15 +257,16 @@ def migrate_certificates(sqlite_conn: sqlite3.Connection, mongo_db, user_id_map:
         }
 
         if not dry_run and certs_col is not None:
+            update_data = {k: v for k, v in doc.items() if k != "_id"}
             # Check if certificate exists with same duplicate hash for this user
             dup_hash = doc.get("duplicate_hash")
             if dup_hash:
                 existing_cert = certs_col.find_one({"user_id": mapped_user_id, "duplicate_hash": dup_hash})
                 if existing_cert:
-                    certs_col.update_one({"_id": existing_cert["_id"]}, {"$set": doc})
+                    certs_col.update_one({"_id": existing_cert["_id"]}, {"$set": update_data})
                     count += 1
                     continue
-            certs_col.update_one({"_id": cert_id}, {"$set": doc}, upsert=True)
+            certs_col.update_one({"_id": cert_id}, {"$set": update_data, "$setOnInsert": {"_id": cert_id}}, upsert=True)
         count += 1
 
     return count
@@ -313,7 +315,8 @@ def migrate_skills(sqlite_conn: sqlite3.Connection, mongo_db, user_id_map: Dict[
                     }
                 )
             else:
-                skills_col.update_one({"_id": skill_id}, {"$set": doc}, upsert=True)
+                update_data = {k: v for k, v in doc.items() if k != "_id"}
+                skills_col.update_one({"_id": skill_id}, {"$set": update_data, "$setOnInsert": {"_id": skill_id}}, upsert=True)
         count += 1
 
     return count
@@ -353,7 +356,8 @@ def migrate_experiments(sqlite_conn: sqlite3.Connection, mongo_db, dry_run: bool
                 "created_at": d.get("date") or datetime.now(timezone.utc).isoformat(),
             }
             if not dry_run and exp_col is not None:
-                exp_col.update_one({"experiment_id": exp_id}, {"$set": doc}, upsert=True)
+                update_data = {k: v for k, v in doc.items() if k != "_id"}
+                exp_col.update_one({"experiment_id": exp_id}, {"$set": update_data, "$setOnInsert": {"_id": doc["_id"]}}, upsert=True)
             count += 1
     except sqlite3.OperationalError:
         pass
@@ -388,7 +392,8 @@ def migrate_experiments(sqlite_conn: sqlite3.Connection, mongo_db, dry_run: bool
                         "created_at": datetime.now(timezone.utc).isoformat(),
                     }
                     if not dry_run and exp_col is not None:
-                        exp_col.update_one({"experiment_id": exp_id}, {"$set": doc}, upsert=True)
+                        update_data = {k: v for k, v in doc.items() if k != "_id"}
+                        exp_col.update_one({"experiment_id": exp_id}, {"$set": update_data, "$setOnInsert": {"_id": exp_id}}, upsert=True)
                     count += 1
         except Exception as e:
             print(f"Notice importing benchmark_results.json: {e}")

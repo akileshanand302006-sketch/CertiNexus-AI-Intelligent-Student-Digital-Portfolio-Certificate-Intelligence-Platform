@@ -1,4 +1,4 @@
-﻿# Environment & Secrets
+# Environment & Secrets
 .env
 .env.*
 !.env.example
@@ -69,12 +69,28 @@ lerna-debug.log*
 
 # Public & heavy ML datasets / artifacts
 dataset/public/
+dataset/public_normalized/
+dataset/synthetic_visual/
+dataset/managed/
+datasets/rvl_cdip/raw/
+datasets/rvl_cdip/extracted/
+datasets/rvl_cdip/processed/
+datasets/rvl_cdip/splits/
+ml/models/rvl_cdip/**/*.pt
+ml/models/rvl_cdip/**/*.pth
 dataset/raw/
 dataset/processed/
+ml/models/layoutlmv3/
+scratch/
+*.pt
+*.pth
+*.bin
+*.ckpt
 *.pkl
 *.joblib
 *.h5
 *.onnx
+*.safetensors
 
 # Editor directories and files
 .vscode/*

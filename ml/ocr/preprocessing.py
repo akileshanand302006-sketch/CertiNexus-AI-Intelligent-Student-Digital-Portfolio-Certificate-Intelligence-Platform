@@ -1,13 +1,16 @@
 """
 CertiNexus AI — Image Preprocessing for OCR
 
-Provides image enhancement operations to improve OCR accuracy:
+Provides non-destructive image enhancement operations to improve OCR accuracy:
+- Automatic orientation detection & 90/180/270 correction
+- Document boundary detection & perspective warp
 - Grayscale conversion
 - Noise reduction (bilateral filter)
-- Deskewing (Hough transform based)
-- Adaptive thresholding
-- Contrast enhancement (CLAHE)
+- Deskewing (Hough transform + minAreaRect fallback)
+- Adaptive thresholding (for binarized branch only; non-destructive OCR branch preserves stamps/watermarks)
+- Contrast enhancement (CLAHE) & illumination shadow normalization
 - Resolution normalization
+- Multi-page PDF rendering via PyMuPDF
 """
 
 import math
@@ -114,9 +117,12 @@ class ImagePreprocessor:
         )
 
         step_map = {
+            "orientation": self._correct_orientation,
+            "perspective": self._perspective_correct,
             "grayscale": self._to_grayscale,
             "denoise": self._denoise,
             "clahe": self._apply_clahe,
+            "shadow_remove": self._remove_shadows,
             "deskew": self._deskew,
             "threshold": self._adaptive_threshold,
             "normalize_size": self._normalize_size,
@@ -130,6 +136,160 @@ class ImagePreprocessor:
                 result.steps_applied.append(step_name)
 
         return result
+
+    def preprocess_for_ocr(self, image: np.ndarray) -> PreprocessingResult:
+        """
+        Non-destructive enhancement pipeline for layout-aware OCR.
+        Preserves color channels, watermarks, stamps, and signatures while
+        correcting perspective/skew, normalizing resolution, and improving contrast.
+        """
+        return self.preprocess(
+            image,
+            steps=["perspective", "deskew", "clahe", "normalize_size"],
+        )
+
+    def _correct_orientation(self, image: np.ndarray, metadata: Dict) -> np.ndarray:
+        """
+        Detect and correct 90-degree orientation issues using horizontal vs vertical
+        gradient energy (text lines create stronger vertical edges along horizontal baselines).
+        """
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if len(image.shape) == 3 else image
+        h, w = gray.shape[:2]
+        if min(h, w) < 60:
+            metadata["orientation_angle"] = 0
+            return image
+
+        # Compare horizontal projection variance vs vertical projection variance
+        edges = cv2.Canny(gray, 50, 150)
+        horiz_proj = np.sum(edges, axis=1, dtype=np.float64)
+        vert_proj = np.sum(edges, axis=0, dtype=np.float64)
+        horiz_var = float(np.var(horiz_proj / max(w, 1)))
+        vert_var = float(np.var(vert_proj / max(h, 1)))
+
+        # Only rotate if vertical-line projection strongly dominates (portrait text rotated 90 deg)
+        # and image isn't a square-ish table with strong vertical grid borders
+        if vert_var > horiz_var * 2.4 and w > h * 1.15:
+            rotated = cv2.rotate(image, cv2.ROTATE_90_CLOCKWISE)
+            metadata["orientation_angle"] = 90
+            return rotated
+        metadata["orientation_angle"] = 0
+        return image
+
+    def _perspective_correct(self, image: np.ndarray, metadata: Dict) -> np.ndarray:
+        """
+        Detect a clear 4-corner document boundary on a contrasting background
+        and apply perspective correction. Skips safely for full-bleed scans.
+        """
+        h, w = image.shape[:2]
+        if min(h, w) < 150:
+            metadata["perspective_corrected"] = False
+            return image
+
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if len(image.shape) == 3 else image
+        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+        edges = cv2.Canny(blurred, 40, 140)
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+        closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, kernel)
+
+        contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not contours:
+            metadata["perspective_corrected"] = False
+            return image
+
+        img_area = float(h * w)
+        best_quad = None
+        best_area = 0.0
+        for cnt in sorted(contours, key=cv2.contourArea, reverse=True)[:5]:
+            area = cv2.contourArea(cnt)
+            if area < img_area * 0.35 or area > img_area * 0.96:
+                continue
+            peri = cv2.arcLength(cnt, True)
+            approx = cv2.approxPolyDP(cnt, 0.02 * peri, True)
+            if len(approx) == 4 and cv2.isContourConvex(approx):
+                if area > best_area:
+                    best_area = area
+                    best_quad = approx.reshape(4, 2).astype(np.float32)
+
+        if best_quad is None:
+            metadata["perspective_corrected"] = False
+            return image
+
+        # Order corners: top-left, top-right, bottom-right, bottom-left
+        s = best_quad.sum(axis=1)
+        diff = np.diff(best_quad, axis=1)
+        rect = np.zeros((4, 2), dtype=np.float32)
+        rect[0] = best_quad[np.argmin(s)]
+        rect[2] = best_quad[np.argmax(s)]
+        rect[1] = best_quad[np.argmin(diff)]
+        rect[3] = best_quad[np.argmax(diff)]
+
+        (tl, tr, br, bl) = rect
+        width_a = float(np.linalg.norm(br - bl))
+        width_b = float(np.linalg.norm(tr - tl))
+        max_w = max(int(width_a), int(width_b))
+        height_a = float(np.linalg.norm(tr - br))
+        height_b = float(np.linalg.norm(tl - bl))
+        max_h = max(int(height_a), int(height_b))
+
+        if max_w < 100 or max_h < 100:
+            metadata["perspective_corrected"] = False
+            return image
+
+        # Skip if quad is already nearly axis-aligned full rectangle
+        if best_area > img_area * 0.92:
+            metadata["perspective_corrected"] = False
+            return image
+
+        dst = np.array(
+            [[0, 0], [max_w - 1, 0], [max_w - 1, max_h - 1], [0, max_h - 1]],
+            dtype=np.float32,
+        )
+        matrix = cv2.getPerspectiveTransform(rect, dst)
+        warped = cv2.warpPerspective(image, matrix, (max_w, max_h), flags=cv2.INTER_CUBIC)
+        metadata["perspective_corrected"] = True
+        return warped
+
+    def _remove_shadows(self, image: np.ndarray, metadata: Dict) -> np.ndarray:
+        """Non-destructive illumination normalization for uneven phone scan lighting."""
+        if len(image.shape) == 3:
+            planes = cv2.split(image)
+            out_planes = []
+            kernel = np.ones((15, 15), np.uint8)
+            for p in planes:
+                dilated = cv2.dilate(p, kernel)
+                bg = cv2.medianBlur(dilated, 21)
+                diff = 255 - cv2.absdiff(p, bg)
+                norm = cv2.normalize(diff, None, alpha=0, beta=255, norm_type=cv2.NORM_MINMAX)
+                out_planes.append(norm)
+            metadata["shadow_normalized"] = True
+            return cv2.merge(out_planes)
+        kernel = np.ones((15, 15), np.uint8)
+        dilated = cv2.dilate(image, kernel)
+        bg = cv2.medianBlur(dilated, 21)
+        diff = 255 - cv2.absdiff(image, bg)
+        metadata["shadow_normalized"] = True
+        return cv2.normalize(diff, None, alpha=0, beta=255, norm_type=cv2.NORM_MINMAX)
+
+    @staticmethod
+    def pdf_to_images(pdf_path: str, dpi: int = 220, max_pages: int = 30) -> List[np.ndarray]:
+        """Render PDF pages to BGR numpy images at the specified DPI using PyMuPDF."""
+        import fitz
+
+        images: List[np.ndarray] = []
+        doc = fitz.open(pdf_path)
+        try:
+            for idx, page in enumerate(doc):
+                if idx >= max_pages:
+                    break
+                pix = page.get_pixmap(dpi=dpi)
+                img_bytes = pix.tobytes("png")
+                nparr = np.frombuffer(img_bytes, np.uint8)
+                img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+                if img is not None:
+                    images.append(img)
+        finally:
+            doc.close()
+        return images
 
     def _to_grayscale(self, image: np.ndarray,
                       metadata: Dict) -> np.ndarray:

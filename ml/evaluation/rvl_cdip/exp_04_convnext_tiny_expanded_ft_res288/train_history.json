@@ -1,0 +1,99 @@
+{
+  "experiment_id": "exp_04_convnext_tiny_expanded_ft_res288",
+  "architecture": "convnext_tiny",
+  "device_used": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+  "amp_enabled": true,
+  "seed": 42,
+  "hyperparameters": {
+    "image_size": 288,
+    "batch_size": 12,
+    "grad_accum_steps": 3,
+    "effective_batch_size": 36,
+    "epochs_planned": 7,
+    "epochs_ran": 7,
+    "lr": 0.00015,
+    "backbone_lr_mult": 0.25,
+    "weight_decay": 0.0001,
+    "scheduler": "cosine",
+    "label_smoothing": 0.05,
+    "unfreeze_epoch": 0,
+    "aug_strength": "mild",
+    "use_class_weights": true
+  },
+  "train_samples": 7541,
+  "val_samples": 800,
+  "param_count": 27832432,
+  "checkpoint_path": "ml/models/rvl_cdip/exp_04_convnext_tiny_expanded_ft_res288/best_model.pt",
+  "checkpoint_size_mb": 106.24,
+  "peak_vram_mb": 1694.46,
+  "training_duration_sec": 1423.06,
+  "best_epoch": 6,
+  "best_val_accuracy": 0.8,
+  "best_val_macro_f1": 0.8032,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 1.0874,
+      "train_accuracy": 0.7373,
+      "val_loss": 1.0929,
+      "val_accuracy": 0.7262,
+      "val_macro_f1": 0.7232,
+      "lr_head": 0.0001425726650926814
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.9492,
+      "train_accuracy": 0.7857,
+      "val_loss": 1.0299,
+      "val_accuracy": 0.7512,
+      "val_macro_f1": 0.747,
+      "lr_head": 0.000121761735139405
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.853,
+      "train_accuracy": 0.8227,
+      "val_loss": 1.0112,
+      "val_accuracy": 0.76,
+      "val_macro_f1": 0.7587,
+      "lr_head": 9.168907004672357e-05
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.7581,
+      "train_accuracy": 0.8604,
+      "val_loss": 0.9861,
+      "val_accuracy": 0.7738,
+      "val_macro_f1": 0.7746,
+      "lr_head": 5.831092995327642e-05
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.6848,
+      "train_accuracy": 0.8856,
+      "val_loss": 0.9696,
+      "val_accuracy": 0.78,
+      "val_macro_f1": 0.7812,
+      "lr_head": 2.8238264860594987e-05
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.646,
+      "train_accuracy": 0.9027,
+      "val_loss": 0.9666,
+      "val_accuracy": 0.8,
+      "val_macro_f1": 0.8032,
+      "lr_head": 7.427334907318571e-06
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.615,
+      "train_accuracy": 0.9171,
+      "val_loss": 0.9555,
+      "val_accuracy": 0.8013,
+      "val_macro_f1": 0.802,
+      "lr_head": 0.0
+    }
+  ]
+}

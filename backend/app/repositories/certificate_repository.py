@@ -159,7 +159,8 @@ class CertificateRepository:
         """Insert or upsert a certificate document in MongoDB."""
         doc = self._normalize_doc(cert_data)
         if self.col is not None:
-            self.col.update_one({"_id": doc["_id"]}, {"$set": doc}, upsert=True)
+            update_data = {k: v for k, v in doc.items() if k != "_id"}
+            self.col.update_one({"_id": doc["_id"]}, {"$set": update_data, "$setOnInsert": {"_id": doc["_id"]}}, upsert=True)
         return doc
 
     def find_by_id(self, cert_id: str) -> Optional[Dict[str, Any]]:

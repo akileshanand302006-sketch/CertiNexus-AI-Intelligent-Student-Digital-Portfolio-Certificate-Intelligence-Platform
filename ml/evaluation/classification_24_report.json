@@ -1,0 +1,315 @@
+{
+  "model_name": "LayoutTextDocumentClassifier (TF-IDF + 2D Layout Features + Calibrated LinearSVC)",
+  "model_version": "2.0.0",
+  "evaluated_at": "2026-12-10T07:01:33Z",
+  "training_time_sec": 44.79,
+  "dataset_splits": {
+    "train": 676,
+    "val": 156,
+    "test": 168
+  },
+  "class_distribution_test": {
+    "academic_marksheet": 4,
+    "semester_result": 4,
+    "transcript": 4,
+    "course_certificate": 21,
+    "internship_certificate": 9,
+    "workshop_certificate": 16,
+    "hackathon_certificate": 20,
+    "achievement_participation_certificate": 66,
+    "resume": 3,
+    "timetable": 3,
+    "fee_receipt": 3,
+    "seminar_conference_certificate": 15
+  },
+  "hyperparameters": {
+    "C": 2.0,
+    "cv_calibration_folds": 3,
+    "ngram_range": [
+      1,
+      2
+    ],
+    "seed": 42
+  },
+  "metrics": {
+    "accuracy": 0.9524,
+    "macro_precision": 0.8832,
+    "macro_recall": 0.8881,
+    "macro_f1": 0.8844,
+    "weighted_f1": 0.9521,
+    "val_macro_f1": 0.9153,
+    "synthetic_visual_test_accuracy": 0.7778,
+    "capcc_test_accuracy": 1.0
+  },
+  "classes": [
+    "academic_marksheet",
+    "achievement_participation_certificate",
+    "course_certificate",
+    "fee_receipt",
+    "hackathon_certificate",
+    "internship_certificate",
+    "resume",
+    "semester_result",
+    "seminar_conference_certificate",
+    "timetable",
+    "transcript",
+    "workshop_certificate"
+  ],
+  "confusion_matrix": [
+    [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0
+    ],
+    [
+      0,
+      64,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      21,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      20,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      9,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      15,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0
+    ],
+    [
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      15
+    ]
+  ],
+  "per_class_report": {
+    "academic_marksheet": {
+      "precision": 0.4,
+      "recall": 0.5,
+      "f1-score": 0.4444444444444444,
+      "support": 4.0
+    },
+    "achievement_participation_certificate": {
+      "precision": 1.0,
+      "recall": 0.9696969696969697,
+      "f1-score": 0.9846153846153847,
+      "support": 66.0
+    },
+    "course_certificate": {
+      "precision": 0.9130434782608695,
+      "recall": 1.0,
+      "f1-score": 0.9545454545454546,
+      "support": 21.0
+    },
+    "fee_receipt": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "hackathon_certificate": {
+      "precision": 0.9523809523809523,
+      "recall": 1.0,
+      "f1-score": 0.975609756097561,
+      "support": 20.0
+    },
+    "internship_certificate": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 9.0
+    },
+    "resume": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "semester_result": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 4.0
+    },
+    "seminar_conference_certificate": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 15.0
+    },
+    "timetable": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "transcript": {
+      "precision": 0.3333333333333333,
+      "recall": 0.25,
+      "f1-score": 0.2857142857142857,
+      "support": 4.0
+    },
+    "workshop_certificate": {
+      "precision": 1.0,
+      "recall": 0.9375,
+      "f1-score": 0.967741935483871,
+      "support": 16.0
+    },
+    "accuracy": 0.9523809523809523,
+    "macro avg": {
+      "precision": 0.8832298136645963,
+      "recall": 0.8880997474747474,
+      "f1-score": 0.8843892717417502,
+      "support": 168.0
+    },
+    "weighted avg": {
+      "precision": 0.9533027703835157,
+      "recall": 0.9523809523809523,
+      "f1-score": 0.9520641127404642,
+      "support": 168.0
+    }
+  }
+}

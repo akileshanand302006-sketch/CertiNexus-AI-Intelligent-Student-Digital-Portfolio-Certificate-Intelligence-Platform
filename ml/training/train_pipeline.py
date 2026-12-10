@@ -21,6 +21,11 @@ import os
 import sys
 import time
 import warnings
+
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 from datetime import datetime
 
 import joblib
@@ -331,7 +336,7 @@ def train_candidates(X_train, X_val, y_train, y_val, le, logger):
         "LogisticRegression": {
             "model": LogisticRegression(max_iter=1000, random_state=RANDOM_SEED),
             "param_grid": {
-                "C": [0.01, 0.1, 0.5, 1.0, 5.0, 10.0],
+                "C": [5.0, 10.0, 2.0, 1.0, 0.5],
                 "solver": ["lbfgs"],
                 "class_weight": [None, "balanced"],
             },
@@ -339,7 +344,7 @@ def train_candidates(X_train, X_val, y_train, y_val, le, logger):
         "LinearSVM": {
             "model": LinearSVC(max_iter=2000, random_state=RANDOM_SEED),
             "param_grid": {
-                "C": [0.01, 0.1, 0.5, 1.0, 2.0, 10.0],
+                "C": [2.0, 5.0, 1.0, 0.5, 10.0],
                 "class_weight": [None, "balanced"],
             },
         },
@@ -429,7 +434,7 @@ def train_candidates(X_train, X_val, y_train, y_val, le, logger):
                 best_overall_score = metrics["macro_f1"]
                 best_overall_config = config_key
 
-    print(f"\n  ★ Best configuration: {best_overall_config}")
+    print(f"\n  [*] Best configuration: {best_overall_config}")
     print(f"    Validation Macro F1: {best_overall_score:.4f}")
 
     return results, best_overall_config

@@ -108,23 +108,22 @@ class CertificateClassifier:
 
         X_transformed = vectorizer.transform([text])
 
-        # Use decision_function with temperature scaling for well-calibrated multi-class confidence
+        # Use predict_proba directly if available (LogisticRegression, MultinomialNB)
+        if hasattr(classifier, 'predict_proba'):
+            proba = classifier.predict_proba(X_transformed)
+            return float(np.max(proba))
+
+        # Use decision_function with calibrated temperature scaling for LinearSVC
         if hasattr(classifier, 'decision_function'):
             decision = classifier.decision_function(X_transformed)
             if decision.ndim == 2:
-                # Temperature scaling calibrated for L2 regularized multi-class classifier
-                T = 0.10
+                T = 0.50
                 scaled = decision / T
                 exp_scores = np.exp(scaled - np.max(scaled, axis=1, keepdims=True))
                 proba = exp_scores / exp_scores.sum(axis=1, keepdims=True)
                 return float(np.max(proba))
             else:
                 return float(1 / (1 + np.exp(-abs(decision[0]))))
-
-        # Fall back to predict_proba (Naive Bayes)
-        if hasattr(classifier, 'predict_proba'):
-            proba = classifier.predict_proba(X_transformed)
-            return float(np.max(proba))
 
         return 0.0
 

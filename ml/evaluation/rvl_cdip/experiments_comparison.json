@@ -1,0 +1,502 @@
+{
+  "updated_at": "2026-12-10T15:35:04Z",
+  "selected_experiment": "exp_04_convnext_tiny_expanded_ft_res288",
+  "experiments": [
+    {
+      "experiment_id": "exp_01_resnet50_baseline",
+      "dataset_version": "rvl_v1_stratified",
+      "train_images": 4000,
+      "val_images": 800,
+      "architecture": "resnet50",
+      "device": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "hyperparameters": {
+        "image_size": 224,
+        "batch_size": 16,
+        "grad_accum_steps": 2,
+        "effective_batch_size": 32,
+        "epochs_planned": 6,
+        "epochs_ran": 6,
+        "lr": 0.0003,
+        "backbone_lr_mult": 0.25,
+        "weight_decay": 0.0001,
+        "scheduler": "cosine",
+        "label_smoothing": 0.08,
+        "unfreeze_epoch": 1,
+        "aug_strength": "mild",
+        "use_class_weights": false
+      },
+      "best_val_accuracy": 0.675,
+      "val_balanced_accuracy": 0.675,
+      "val_macro_f1": 0.6652,
+      "val_weighted_f1": 0.6652,
+      "val_top2_accuracy": 0.7987,
+      "training_duration_sec": 663.39,
+      "inference_ms_per_image": 11.62,
+      "checkpoint_size_mb": 90.11,
+      "peak_vram_mb": 1121.45,
+      "checkpoint_path": "ml/models/rvl_cdip/exp_01_resnet50_baseline/best_model.pt",
+      "seed": 42,
+      "diagnosis": {
+        "meets_initial_targets": false,
+        "weak_classes_below_0_80": [
+          {
+            "class": "scientific report",
+            "precision": 0.2609,
+            "recall": 0.12,
+            "f1": 0.1644,
+            "support": 50,
+            "error_rate": 0.88
+          },
+          {
+            "class": "form",
+            "precision": 0.5116,
+            "recall": 0.44,
+            "f1": 0.4731,
+            "support": 50,
+            "error_rate": 0.56
+          },
+          {
+            "class": "memo",
+            "precision": 0.4561,
+            "recall": 0.52,
+            "f1": 0.486,
+            "support": 50,
+            "error_rate": 0.48
+          },
+          {
+            "class": "invoice",
+            "precision": 0.5946,
+            "recall": 0.44,
+            "f1": 0.5057,
+            "support": 50,
+            "error_rate": 0.56
+          },
+          {
+            "class": "budget",
+            "precision": 0.4828,
+            "recall": 0.56,
+            "f1": 0.5185,
+            "support": 50,
+            "error_rate": 0.44
+          },
+          {
+            "class": "presentation",
+            "precision": 0.5484,
+            "recall": 0.68,
+            "f1": 0.6071,
+            "support": 50,
+            "error_rate": 0.32
+          },
+          {
+            "class": "questionnaire",
+            "precision": 0.7368,
+            "recall": 0.56,
+            "f1": 0.6364,
+            "support": 50,
+            "error_rate": 0.44
+          },
+          {
+            "class": "letter",
+            "precision": 0.5714,
+            "recall": 0.8,
+            "f1": 0.6667,
+            "support": 50,
+            "error_rate": 0.2
+          },
+          {
+            "class": "news article",
+            "precision": 0.8095,
+            "recall": 0.68,
+            "f1": 0.7391,
+            "support": 50,
+            "error_rate": 0.32
+          },
+          {
+            "class": "specification",
+            "precision": 0.7193,
+            "recall": 0.82,
+            "f1": 0.7664,
+            "support": 50,
+            "error_rate": 0.18
+          },
+          {
+            "class": "advertisement",
+            "precision": 0.7736,
+            "recall": 0.82,
+            "f1": 0.7961,
+            "support": 50,
+            "error_rate": 0.18
+          }
+        ],
+        "identified_issues": [
+          "Underfitting / limited visual feature separation at current resolution or epochs.",
+          "11 classes below 0.80 F1 target (weakest: scientific report, form, memo, invoice, budget).",
+          "Confidence calibration ECE=0.0801 > 0.08."
+        ],
+        "recommended_actions": [
+          "Increase resolution (e.g. 224->320/384), train longer, or unfreeze stronger backbone (ConvNeXt-Tiny).",
+          "Inspect top confused pairs and run controlled training-split expansion for weak & overall balanced classes.",
+          "Adjust label smoothing or temperature scaling."
+        ]
+      }
+    },
+    {
+      "experiment_id": "exp_02_efficientnet_b0",
+      "dataset_version": "rvl_v1_stratified",
+      "train_images": 4000,
+      "val_images": 800,
+      "architecture": "efficientnet_b0",
+      "device": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "hyperparameters": {
+        "image_size": 224,
+        "batch_size": 16,
+        "grad_accum_steps": 2,
+        "effective_batch_size": 32,
+        "epochs_planned": 6,
+        "epochs_ran": 6,
+        "lr": 0.0004,
+        "backbone_lr_mult": 0.25,
+        "weight_decay": 0.0001,
+        "scheduler": "cosine",
+        "label_smoothing": 0.08,
+        "unfreeze_epoch": 1,
+        "aug_strength": "mild",
+        "use_class_weights": false
+      },
+      "best_val_accuracy": 0.645,
+      "val_balanced_accuracy": 0.645,
+      "val_macro_f1": 0.6366,
+      "val_weighted_f1": 0.6366,
+      "val_top2_accuracy": 0.77,
+      "training_duration_sec": 624.84,
+      "inference_ms_per_image": 10.14,
+      "checkpoint_size_mb": 15.65,
+      "peak_vram_mb": 783.74,
+      "checkpoint_path": "ml/models/rvl_cdip/exp_02_efficientnet_b0/best_model.pt",
+      "seed": 42,
+      "diagnosis": {
+        "meets_initial_targets": false,
+        "weak_classes_below_0_80": [
+          {
+            "class": "scientific report",
+            "precision": 0.2105,
+            "recall": 0.16,
+            "f1": 0.1818,
+            "support": 50,
+            "error_rate": 0.84
+          },
+          {
+            "class": "memo",
+            "precision": 0.4848,
+            "recall": 0.32,
+            "f1": 0.3855,
+            "support": 50,
+            "error_rate": 0.68
+          },
+          {
+            "class": "form",
+            "precision": 0.4681,
+            "recall": 0.44,
+            "f1": 0.4536,
+            "support": 50,
+            "error_rate": 0.56
+          },
+          {
+            "class": "budget",
+            "precision": 0.5455,
+            "recall": 0.48,
+            "f1": 0.5106,
+            "support": 50,
+            "error_rate": 0.52
+          },
+          {
+            "class": "presentation",
+            "precision": 0.4595,
+            "recall": 0.68,
+            "f1": 0.5484,
+            "support": 50,
+            "error_rate": 0.32
+          },
+          {
+            "class": "questionnaire",
+            "precision": 0.7059,
+            "recall": 0.48,
+            "f1": 0.5714,
+            "support": 50,
+            "error_rate": 0.52
+          },
+          {
+            "class": "invoice",
+            "precision": 0.6429,
+            "recall": 0.54,
+            "f1": 0.587,
+            "support": 50,
+            "error_rate": 0.46
+          },
+          {
+            "class": "letter",
+            "precision": 0.5325,
+            "recall": 0.82,
+            "f1": 0.6457,
+            "support": 50,
+            "error_rate": 0.18
+          },
+          {
+            "class": "news article",
+            "precision": 0.7949,
+            "recall": 0.62,
+            "f1": 0.6966,
+            "support": 50,
+            "error_rate": 0.38
+          },
+          {
+            "class": "specification",
+            "precision": 0.6981,
+            "recall": 0.74,
+            "f1": 0.7184,
+            "support": 50,
+            "error_rate": 0.26
+          },
+          {
+            "class": "advertisement",
+            "precision": 0.7358,
+            "recall": 0.78,
+            "f1": 0.7573,
+            "support": 50,
+            "error_rate": 0.22
+          },
+          {
+            "class": "resume",
+            "precision": 0.7358,
+            "recall": 0.78,
+            "f1": 0.7573,
+            "support": 50,
+            "error_rate": 0.22
+          }
+        ],
+        "identified_issues": [
+          "Underfitting / limited visual feature separation at current resolution or epochs.",
+          "12 classes below 0.80 F1 target (weakest: scientific report, memo, form, budget, presentation).",
+          "Confidence calibration ECE=0.1055 > 0.08."
+        ],
+        "recommended_actions": [
+          "Increase resolution (e.g. 224->320/384), train longer, or unfreeze stronger backbone (ConvNeXt-Tiny).",
+          "Inspect top confused pairs and run controlled training-split expansion for weak & overall balanced classes.",
+          "Adjust label smoothing or temperature scaling."
+        ]
+      }
+    },
+    {
+      "experiment_id": "exp_03_convnext_tiny",
+      "dataset_version": "rvl_v1_stratified",
+      "train_images": 4000,
+      "val_images": 800,
+      "architecture": "convnext_tiny",
+      "device": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "hyperparameters": {
+        "image_size": 224,
+        "batch_size": 16,
+        "grad_accum_steps": 2,
+        "effective_batch_size": 32,
+        "epochs_planned": 6,
+        "epochs_ran": 6,
+        "lr": 0.0002,
+        "backbone_lr_mult": 0.25,
+        "weight_decay": 0.0001,
+        "scheduler": "cosine",
+        "label_smoothing": 0.08,
+        "unfreeze_epoch": 0,
+        "aug_strength": "mild",
+        "use_class_weights": false
+      },
+      "best_val_accuracy": 0.715,
+      "val_balanced_accuracy": 0.715,
+      "val_macro_f1": 0.7124,
+      "val_weighted_f1": 0.7124,
+      "val_top2_accuracy": 0.8287,
+      "training_duration_sec": 591.28,
+      "inference_ms_per_image": 14.58,
+      "checkpoint_size_mb": 106.24,
+      "peak_vram_mb": 1464.18,
+      "checkpoint_path": "ml/models/rvl_cdip/exp_03_convnext_tiny/best_model.pt",
+      "seed": 42,
+      "diagnosis": {
+        "meets_initial_targets": false,
+        "weak_classes_below_0_80": [
+          {
+            "class": "scientific report",
+            "precision": 0.3684,
+            "recall": 0.28,
+            "f1": 0.3182,
+            "support": 50,
+            "error_rate": 0.72
+          },
+          {
+            "class": "form",
+            "precision": 0.5227,
+            "recall": 0.46,
+            "f1": 0.4894,
+            "support": 50,
+            "error_rate": 0.54
+          },
+          {
+            "class": "budget",
+            "precision": 0.5439,
+            "recall": 0.62,
+            "f1": 0.5794,
+            "support": 50,
+            "error_rate": 0.38
+          },
+          {
+            "class": "memo",
+            "precision": 0.6042,
+            "recall": 0.58,
+            "f1": 0.5918,
+            "support": 50,
+            "error_rate": 0.42
+          },
+          {
+            "class": "questionnaire",
+            "precision": 0.6739,
+            "recall": 0.62,
+            "f1": 0.6458,
+            "support": 50,
+            "error_rate": 0.38
+          },
+          {
+            "class": "invoice",
+            "precision": 0.6531,
+            "recall": 0.64,
+            "f1": 0.6465,
+            "support": 50,
+            "error_rate": 0.36
+          },
+          {
+            "class": "presentation",
+            "precision": 0.6,
+            "recall": 0.72,
+            "f1": 0.6545,
+            "support": 50,
+            "error_rate": 0.28
+          },
+          {
+            "class": "specification",
+            "precision": 0.6964,
+            "recall": 0.78,
+            "f1": 0.7358,
+            "support": 50,
+            "error_rate": 0.22
+          },
+          {
+            "class": "letter",
+            "precision": 0.6667,
+            "recall": 0.84,
+            "f1": 0.7434,
+            "support": 50,
+            "error_rate": 0.16
+          },
+          {
+            "class": "news article",
+            "precision": 0.8409,
+            "recall": 0.74,
+            "f1": 0.7872,
+            "support": 50,
+            "error_rate": 0.26
+          }
+        ],
+        "identified_issues": [
+          "10 classes below 0.80 F1 target (weakest: scientific report, form, budget, memo, questionnaire)."
+        ],
+        "recommended_actions": [
+          "Inspect top confused pairs and run controlled training-split expansion for weak & overall balanced classes."
+        ]
+      }
+    },
+    {
+      "experiment_id": "exp_04_convnext_tiny_expanded_ft_res288",
+      "dataset_version": "rvl_v2_expanded_train",
+      "train_images": 7541,
+      "val_images": 800,
+      "architecture": "convnext_tiny",
+      "device": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "hyperparameters": {
+        "image_size": 288,
+        "batch_size": 12,
+        "grad_accum_steps": 3,
+        "effective_batch_size": 36,
+        "epochs_planned": 7,
+        "epochs_ran": 7,
+        "lr": 0.00015,
+        "backbone_lr_mult": 0.25,
+        "weight_decay": 0.0001,
+        "scheduler": "cosine",
+        "label_smoothing": 0.05,
+        "unfreeze_epoch": 0,
+        "aug_strength": "mild",
+        "use_class_weights": true
+      },
+      "best_val_accuracy": 0.8,
+      "val_balanced_accuracy": 0.8,
+      "val_macro_f1": 0.8032,
+      "val_weighted_f1": 0.8032,
+      "val_top2_accuracy": 0.895,
+      "training_duration_sec": 1423.06,
+      "inference_ms_per_image": 23.51,
+      "checkpoint_size_mb": 106.24,
+      "peak_vram_mb": 1694.46,
+      "checkpoint_path": "ml/models/rvl_cdip/exp_04_convnext_tiny_expanded_ft_res288/best_model.pt",
+      "seed": 42,
+      "diagnosis": {
+        "meets_initial_targets": false,
+        "weak_classes_below_0_80": [
+          {
+            "class": "scientific report",
+            "precision": 0.4746,
+            "recall": 0.56,
+            "f1": 0.5138,
+            "support": 50,
+            "error_rate": 0.44
+          },
+          {
+            "class": "presentation",
+            "precision": 0.5781,
+            "recall": 0.74,
+            "f1": 0.6491,
+            "support": 50,
+            "error_rate": 0.26
+          },
+          {
+            "class": "budget",
+            "precision": 0.66,
+            "recall": 0.66,
+            "f1": 0.66,
+            "support": 50,
+            "error_rate": 0.34
+          },
+          {
+            "class": "form",
+            "precision": 0.6957,
+            "recall": 0.64,
+            "f1": 0.6667,
+            "support": 50,
+            "error_rate": 0.36
+          },
+          {
+            "class": "news article",
+            "precision": 0.9189,
+            "recall": 0.68,
+            "f1": 0.7816,
+            "support": 50,
+            "error_rate": 0.32
+          }
+        ],
+        "identified_issues": [
+          "5 classes below 0.80 F1 target (weakest: scientific report, presentation, budget, form, news article)."
+        ],
+        "recommended_actions": [
+          "Inspect top confused pairs and run controlled training-split expansion for weak & overall balanced classes."
+        ]
+      }
+    }
+  ]
+}

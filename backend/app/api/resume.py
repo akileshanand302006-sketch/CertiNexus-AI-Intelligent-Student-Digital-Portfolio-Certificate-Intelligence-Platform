@@ -6,7 +6,8 @@ into structured resume formats for preview, customization, and export.
 """
 
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -15,6 +16,13 @@ from app.database.connection import get_db
 from app.models.certificate import Certificate, StudentSkill
 from app.models.user import User
 from app.schemas.schemas import CertificateResponse, SkillResponse, UserProfile
+from app.services.academic_reconciliation_service import build_academic_trajectory
+from app.services.ats_resume_service import (
+    compile_ats_resume,
+    render_ats_resume_docx,
+    render_ats_resume_pdf,
+)
+from app.services.skill_graph_service import build_skill_graph
 
 router = APIRouter()
 
@@ -232,4 +240,62 @@ async def save_resume_to_portfolio(
             "certificate_id": new_resume.id,
             "title": new_resume.title,
         }
+
+
+class ATSCompileRequest(BaseModel):
+    focus: str = "sde"  # "sde" | "data_ml"
+    custom_summary: Optional[str] = None
+    custom_payload: Optional[Dict[str, Any]] = None
+
+
+@router.post("/ats-compile")
+async def ats_compile_resume(
+    req: ATSCompileRequest,
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Compile an evidence-grounded single-column ATS resume (SDE or Data/ML focus)."""
+    certs = db.query(Certificate).filter(Certificate.user_id == user.id).all()
+    skill_graph = build_skill_graph(user.id, user.full_name or user.username, certs)
+    academic = build_academic_trajectory(certs)
+    compiled = compile_ats_resume(user, certs, skill_graph, academic, focus=req.focus)
+    if req.custom_summary:
+        compiled["summary"] = req.custom_summary
+        compiled["summary_source"] = "user_manual_edit"
+    return compiled
+
+
+@router.post("/ats-export")
+async def ats_export_resume(
+    req: ATSCompileRequest,
+    format: str = Query("pdf", pattern="^(pdf|docx)$"),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Export single-column ATS-friendly resume as PDF or DOCX."""
+    if req.custom_payload:
+        compiled = req.custom_payload
+    else:
+        certs = db.query(Certificate).filter(Certificate.user_id == user.id).all()
+        skill_graph = build_skill_graph(user.id, user.full_name or user.username, certs)
+        academic = build_academic_trajectory(certs)
+        compiled = compile_ats_resume(user, certs, skill_graph, academic, focus=req.focus)
+        if req.custom_summary:
+            compiled["summary"] = req.custom_summary
+
+    focus_tag = (req.focus or "sde").lower()
+    if format == "docx":
+        data_bytes = render_ats_resume_docx(compiled)
+        return Response(
+            content=data_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="certinexus-ats-{focus_tag}.docx"'},
+        )
+
+    pdf_bytes = render_ats_resume_pdf(compiled)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="certinexus-ats-{focus_tag}.pdf"'},
+    )
 

@@ -1,0 +1,159 @@
+{
+  "manifest_version": "1.0.0",
+  "timestamp": "2026-10-16T06:49:47Z",
+  "hf_candidates_evaluated": 7,
+  "local_datasets_verified": 3,
+  "hf_results": [
+    {
+      "name": "funsd",
+      "hf_id": "nielsr/funsd",
+      "config": null,
+      "status": "VERIFIED_ACCESSIBLE",
+      "license": "Open / Academic Research",
+      "intended_task": "form_understanding_and_entities",
+      "features_verified": [
+        "id",
+        "words",
+        "bboxes",
+        "ner_tags",
+        "image"
+      ],
+      "probe_duration_sec": 14.35,
+      "modality": "images_and_tokens",
+      "sample_keys": [
+        "id",
+        "words",
+        "bboxes",
+        "ner_tags",
+        "image"
+      ]
+    },
+    {
+      "name": "xfund",
+      "hf_id": "nielsr/xfund",
+      "config": "xfund.en",
+      "status": "RESTRICTED_OR_UNAVAILABLE",
+      "reason": "Dataset 'nielsr/xfund' doesn't exist on the Hub or cannot be accessed.",
+      "license": "CC-BY-4.0",
+      "intended_task": "multilingual_form_understanding",
+      "probe_duration_sec": 0.3
+    },
+    {
+      "name": "cord",
+      "hf_id": "naver-clova-ix/cord-v2",
+      "config": null,
+      "status": "VERIFIED_ACCESSIBLE",
+      "license": "CC-BY-4.0",
+      "intended_task": "key_information_extraction",
+      "features_verified": [
+        "image",
+        "ground_truth"
+      ],
+      "probe_duration_sec": 65.09,
+      "modality": "images_and_json",
+      "sample_keys": [
+        "image",
+        "ground_truth"
+      ]
+    },
+    {
+      "name": "sroie",
+      "hf_id": "darentang/sroie",
+      "config": null,
+      "status": "RESTRICTED_OR_UNAVAILABLE",
+      "reason": "Dataset scripts are no longer supported, but found sroie.py",
+      "license": "Research / Non-Commercial",
+      "intended_task": "ocr_and_field_extraction",
+      "probe_duration_sec": 1.13
+    },
+    {
+      "name": "doclaynet",
+      "hf_id": "pierreguillou/DocLayNet-base",
+      "config": null,
+      "status": "RESTRICTED_OR_UNAVAILABLE",
+      "reason": "Dataset scripts are no longer supported, but found DocLayNet-base.py",
+      "license": "CDLA-Permissive-1.0",
+      "intended_task": "layout_analysis",
+      "probe_duration_sec": 0.41
+    },
+    {
+      "name": "rvl_cdip",
+      "hf_id": "rvl_cdip",
+      "status": "SKIPPED",
+      "reason": "Dataset is 38GB with non-streamable archive; local multi-class certificate dataset and synthetic generator are used instead.",
+      "license": "Academic Use",
+      "intended_task": "document_image_classification"
+    },
+    {
+      "name": "kleister_nda",
+      "hf_id": "applicaai/kleister-nda",
+      "config": null,
+      "status": "RESTRICTED_OR_UNAVAILABLE",
+      "reason": "Dataset 'applicaai/kleister-nda' doesn't exist on the Hub or cannot be accessed.",
+      "license": "CC-BY-SA-4.0",
+      "intended_task": "complex_document_extraction",
+      "probe_duration_sec": 0.29
+    }
+  ],
+  "local_results": [
+    {
+      "name": "synthetic_marksheets",
+      "file_path": "dataset/raw/synthetic_marksheets.json",
+      "exists": true,
+      "actual_samples": 1000,
+      "expected_samples": 1000,
+      "file_size_kb": 3195.7,
+      "task": "marksheet_table_extraction",
+      "features": [
+        "raw_text",
+        "student_name",
+        "roll_number",
+        "institution",
+        "degree_course",
+        "semester",
+        "subjects",
+        "sgpa_cgpa"
+      ],
+      "benchmark_accuracy": 100.0,
+      "license": "MIT / Proprietary Synthetic",
+      "status": "VERIFIED_READY"
+    },
+    {
+      "name": "synthetic_resumes",
+      "file_path": "dataset/raw/synthetic_resumes.json",
+      "exists": true,
+      "actual_samples": 1000,
+      "expected_samples": 1000,
+      "file_size_kb": 2116.3,
+      "task": "resume_entity_and_skill_extraction",
+      "features": [
+        "raw_text",
+        "candidate_name",
+        "email",
+        "phone",
+        "education_degrees",
+        "cgpa",
+        "skills"
+      ],
+      "benchmark_accuracy": 100.0,
+      "license": "MIT / Proprietary Synthetic",
+      "status": "VERIFIED_READY"
+    },
+    {
+      "name": "certificate_corpus",
+      "file_path": "dataset/processed/cleaned_dataset.csv",
+      "exists": true,
+      "actual_samples": 2750,
+      "expected_samples": 2750,
+      "file_size_kb": 1931.4,
+      "task": "certificate_classification",
+      "features": [
+        "text",
+        "category"
+      ],
+      "benchmark_accuracy": 100.0,
+      "license": "Proprietary Augmented",
+      "status": "VERIFIED_READY"
+    }
+  ]
+}

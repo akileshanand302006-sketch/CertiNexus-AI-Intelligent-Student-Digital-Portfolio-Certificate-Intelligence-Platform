@@ -1,0 +1,68 @@
+{
+  "model_name": "rvl_cdip_visual_classifier",
+  "model_version": "rvl-cdip-exp_04_convnext_tiny_expanded_ft_res288",
+  "experiment_id": "exp_04_convnext_tiny_expanded_ft_res288",
+  "architecture": "convnext_tiny",
+  "checkpoint_path": "ml/models/rvl_cdip/production/best_model.pt",
+  "dataset_source": "chainyo/rvl-cdip",
+  "dataset_version": "1.0-parquet-stratified",
+  "seed": 42,
+  "promoted_at": "2026-12-10T15:35:04Z",
+  "hyperparameters": {
+    "image_size": 288,
+    "batch_size": 12,
+    "grad_accum_steps": 3,
+    "effective_batch_size": 36,
+    "epochs_planned": 7,
+    "epochs_ran": 7,
+    "lr": 0.00015,
+    "backbone_lr_mult": 0.25,
+    "weight_decay": 0.0001,
+    "scheduler": "cosine",
+    "label_smoothing": 0.05,
+    "unfreeze_epoch": 0,
+    "aug_strength": "mild",
+    "use_class_weights": true
+  },
+  "classes": [
+    "advertisement",
+    "budget",
+    "email",
+    "file folder",
+    "form",
+    "handwritten",
+    "invoice",
+    "letter",
+    "memo",
+    "news article",
+    "presentation",
+    "questionnaire",
+    "resume",
+    "scientific publication",
+    "scientific report",
+    "specification"
+  ],
+  "validation_metrics": {
+    "accuracy": 0.8,
+    "macro_f1": 0.8032
+  },
+  "final_test_metrics": {
+    "accuracy": 0.8163,
+    "balanced_accuracy": 0.8162,
+    "macro_precision": 0.8253,
+    "macro_recall": 0.8162,
+    "macro_f1": 0.8181,
+    "weighted_f1": 0.8181,
+    "top2_accuracy": 0.895,
+    "top3_accuracy": 0.925,
+    "expected_calibration_error": 0.037,
+    "inference_ms_per_image": 23.1,
+    "images_per_second": 43.28
+  },
+  "dependencies": {
+    "torch": "2.14.1+cu126",
+    "torchvision": "0.29.1+cu126",
+    "cuda_used": true,
+    "gpu_name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU"
+  }
+}

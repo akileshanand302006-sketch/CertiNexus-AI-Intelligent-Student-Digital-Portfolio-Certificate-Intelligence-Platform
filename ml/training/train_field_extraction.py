@@ -11,6 +11,16 @@ Evaluates schema field extraction precision, coverage, and PII masking across:
 import json
 import os
 import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 from ml.extraction.indian_doc_extractor import IndianDocumentExtractor
 
 TEST_CASES = [
@@ -61,6 +71,17 @@ TEST_CASES = [
             "account_number": "******8901",
             "bank_name": "State Bank Of India",
             "ifsc_code": "SBIN0001234",
+        }
+    },
+    {
+        "doc_type": "resume",
+        "text": "RESUME — Akilesh Anand\nEmail: akilesh@example.com | +91 98765 43210 | github.com/akilesh\nEDUCATION\nCoimbatore Institute of Technology\nB.Tech Computer Science | CGPA: 9.15/10.0\nTECHNICAL SKILLS\nPython, React, FastAPI, Docker",
+        "expected": {
+            "candidate_name": "Akilesh Anand",
+            "email": "akilesh@example.com",
+            "phone": "+91-XXXXX-43210",
+            "institution": "Coimbatore Institute Of Technology",
+            "cgpa": "CGPA: 9.15/10",
         }
     }
 ]

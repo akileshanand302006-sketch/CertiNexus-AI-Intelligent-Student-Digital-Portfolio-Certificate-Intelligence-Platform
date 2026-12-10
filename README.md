@@ -726,65 +726,87 @@ pip install -r requirements.txt
 
 ---
 
-# 🧠 Run the ML Pipeline
+# ⚙️ 4. Environment Configuration & Node.js Dependencies
 
-The machine-learning components are located under:
-
-```text
-ml/
-```
-
-The training pipeline performs:
-
-```text
-Preprocessing
-→ Feature Engineering
-→ Baseline Training
-→ Model Training
-→ Hyperparameter Search
-→ Evaluation
-→ Model Serialization
-```
-
-The trained production artifact is stored under:
-
-```text
-ml/models/production/
-```
-
----
-
-# ⚡ Start FastAPI Backend
-
-From the project root:
+Copy `.env.example` to `.env` and configure your environment variables (`JWT_SECRET_KEY`, optional `MONGODB_URI`, `API_HOST`, `API_PORT`):
 
 ```bash
-uvicorn backend.app.main:app --reload --port 8000
-```
-
-Backend:
-
-```text
-http://localhost:8000
-```
-
-Interactive API documentation:
-
-```text
-http://localhost:8000/docs
-```
-
----
-
-# 🌐 Start React Frontend
-
-```bash
-cd web
+cp .env.example .env
 npm install
+npm --prefix web install
+```
+
+- When `MONGODB_URI` / MongoDB Atlas is configured and reachable, document records sync with MongoDB Atlas (`database/connection.py`); otherwise the backend automatically operates on the local SQLite database (`certinexus.db`).
+- Never commit `.env`, secrets, synthetic/public dataset caches, or large model checkpoints (`*.safetensors`) into Git (already excluded in `.gitignore`).
+
+---
+
+# 🧠 5. Dataset Import, Synthetic Generation, Training & Evaluation
+
+Run dataset import (bounded <= 10 GB budget), synthetic visual Indian document generation, classifier training, and end-to-end evaluation from the project root:
+
+```bash
+# 1. Verify & import bounded subsets of Hugging Face public datasets
+python -m dataset.import_public_datasets
+
+# 2. Generate template-disjoint synthetic visual PDFs + scanned PNGs
+python -m dataset.generate_synthetic_visual_docs
+
+# 3. Train the 24-category layout + text classifier
+python -m ml.training.train_24_classifier
+
+# 4. (Optional, requires local cache/GPU) Prepare/train LayoutLMv3 classifier
+python -m ml.training.train_layoutlmv3
+
+# 5. Evaluate OCR (CER/WER), field extraction, marksheet tables, and E2E latency
+python -m ml.evaluation.evaluate_all
+
+# 6. Managed Dataset Pipeline (35 GB Target / 40 GB Hard Ceiling)
+python -m ml.datasets.manager verify
+python -m ml.datasets.manager plan
+python -m ml.datasets.manager download
+python -m ml.datasets.synthetic.corpus_builder
+python -m ml.datasets.manager validate
+python -m ml.datasets.manager report
+python -m ml.datasets.training.evaluate
+python -m ml.datasets.manager cleanup
+```
+
+For GPU transformer fine-tuning (`LayoutLMv3`, `Table Transformer`, `GLiNER`), see [`COLAB_TRAINING_GUIDE.md`](COLAB_TRAINING_GUIDE.md) and `scripts/colab_train_transformers.py`.
+
+Trained production artifacts are registered in `ml/models/registry.json` and `ml/models/task_registry.json`, stored under `ml/models/production/`.
+
+---
+
+# 🧪 6. Run Automated Tests
+
+```bash
+pytest tests/ -v
+```
+
+---
+
+# 🚀 7. Start Full Stack Application (Recommended)
+
+From the project root, start both the **FastAPI backend** and the **React 19 + Vite frontend** together via `web/start-dev.js`:
+
+```bash
 npm run dev
 ```
 
-The development application will be available through the Vite development server.
+Or run them separately:
+
+```bash
+# Backend only
+uvicorn backend.app.main:app --reload --port 8000
+
+# Frontend only
+npm --prefix web run dev
+```
+
+* Frontend UI: `http://localhost:5173`
+* FastAPI Backend: `http://localhost:8000`
+* Interactive API Docs: `http://localhost:8000/docs`
 
 ---
 

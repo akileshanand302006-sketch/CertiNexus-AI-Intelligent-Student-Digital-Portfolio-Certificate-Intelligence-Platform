@@ -197,6 +197,10 @@ class AnalyticsResponse(BaseModel):
     recent_certificates: List[CertificateResponse] = []
     monthly_activity: Dict[str, int] = {}
     portfolio_completeness: float = 0.0
+    verified_count: int = 0
+    review_required_count: int = 0
+    document_type_distribution: Dict[str, int] = {}
+    academic_summary: Dict[str, Any] = {}
 
 
 # ============================================================

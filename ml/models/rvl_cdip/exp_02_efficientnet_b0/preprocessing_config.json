@@ -1,0 +1,31 @@
+{
+  "version": "rvl-prep-v1.1",
+  "image_size": 224,
+  "aspect_preserving_pad": true,
+  "pad_fill_rgb": [
+    245,
+    245,
+    245
+  ],
+  "normalization": {
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "std": [
+      0.229,
+      0.224,
+      0.225
+    ]
+  },
+  "train_augmentations": {
+    "strength": "mild",
+    "max_rotation_deg": 3.5,
+    "translate_frac": 0.03,
+    "brightness_jitter": 0.14,
+    "contrast_jitter": 0.18,
+    "gaussian_blur_prob": 0.18
+  },
+  "eval_deterministic": true
+}

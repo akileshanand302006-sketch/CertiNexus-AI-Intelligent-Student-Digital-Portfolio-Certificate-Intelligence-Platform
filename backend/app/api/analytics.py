@@ -46,6 +46,13 @@ async def get_analytics(
     # Portfolio completeness
     completeness = _calculate_completeness(user, certs, skills)
 
+    verified_count = sum(1 for c in certs if getattr(c, "is_reviewed", False))
+    review_required_count = sum(1 for c in certs if getattr(c, "status", "") == "review_required" and not getattr(c, "is_reviewed", False))
+    doc_type_dist = Counter(c.document_type for c in certs if getattr(c, "document_type", None))
+
+    from app.services.academic_reconciliation_service import build_academic_trajectory
+    acad = build_academic_trajectory(certs)
+
     return AnalyticsResponse(
         total_certificates=len(certs),
         total_skills=len(skills),
@@ -55,6 +62,14 @@ async def get_analytics(
         recent_certificates=[CertificateResponse.model_validate(c) for c in recent],
         monthly_activity=dict(sorted(monthly.items())),
         portfolio_completeness=completeness,
+        verified_count=verified_count,
+        review_required_count=review_required_count,
+        document_type_distribution=dict(doc_type_dist),
+        academic_summary={
+            "total_marksheets": acad.get("total_marksheets", 0),
+            "latest_printed_cgpa": acad.get("latest_printed_cgpa"),
+            "arrear_reconciliation": acad.get("arrear_reconciliation", {}),
+        },
     )
 
 

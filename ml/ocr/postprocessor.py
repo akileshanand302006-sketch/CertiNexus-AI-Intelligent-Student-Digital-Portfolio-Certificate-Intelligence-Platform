@@ -149,8 +149,9 @@ class OCRPostProcessor:
             text, id_corrections = self._fix_cert_id_patterns(text)
             corrections.extend(id_corrections)
 
-        # Step 6: Final whitespace cleanup
-        text = re.sub(r"\s+", " ", text).strip()
+        # Step 6: Final whitespace cleanup (preserve line breaks for structured doc analysis)
+        lines = [re.sub(r"[^\S\r\n]+", " ", line).strip() for line in text.splitlines()]
+        text = "\n".join(line for line in lines if line).strip()
 
         return PostProcessingResult(
             original_text=original,

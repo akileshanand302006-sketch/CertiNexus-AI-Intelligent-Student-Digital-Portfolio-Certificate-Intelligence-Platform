@@ -1,0 +1,39 @@
+{
+  "num_classes": 16,
+  "id2label": {
+    "0": "advertisement",
+    "1": "budget",
+    "2": "email",
+    "3": "file folder",
+    "4": "form",
+    "5": "handwritten",
+    "6": "invoice",
+    "7": "letter",
+    "8": "memo",
+    "9": "news article",
+    "10": "presentation",
+    "11": "questionnaire",
+    "12": "resume",
+    "13": "scientific publication",
+    "14": "scientific report",
+    "15": "specification"
+  },
+  "label2id": {
+    "advertisement": 0,
+    "budget": 1,
+    "email": 2,
+    "file folder": 3,
+    "form": 4,
+    "handwritten": 5,
+    "invoice": 6,
+    "letter": 7,
+    "memo": 8,
+    "news article": 9,
+    "presentation": 10,
+    "questionnaire": 11,
+    "resume": 12,
+    "scientific publication": 13,
+    "scientific report": 14,
+    "specification": 15
+  }
+}
