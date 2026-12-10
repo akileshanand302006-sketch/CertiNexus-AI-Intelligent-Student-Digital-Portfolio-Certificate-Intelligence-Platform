@@ -1,0 +1,116 @@
+.specular-button {
+  --sb-radius: 999px;
+  --sb-tint: #0E3B2E;
+  --sb-tint-opacity: 0.46;
+  --sb-blur: 12px;
+  --sb-text-color: #D6F7E8;
+
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  margin: 0;
+  border: 0;
+  border-radius: var(--sb-radius);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--sb-text-color);
+  background: color-mix(in srgb, var(--sb-tint) calc(var(--sb-tint-opacity) * 100%), transparent);
+  box-shadow: 0 10px 24px -14px rgba(7, 29, 22, 0.55);
+  -webkit-backdrop-filter: blur(var(--sb-blur));
+  backdrop-filter: blur(var(--sb-blur));
+  cursor: pointer;
+  outline: none;
+  flex-shrink: 0;
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.specular-button--primary {
+  box-shadow: 0 6px 22px -4px rgba(46, 125, 91, 0.5), inset 0 1px 0 rgba(214, 247, 232, 0.25);
+}
+
+.specular-button--cyan {
+  box-shadow: 0 0 20px rgba(94, 190, 151, 0.24), inset 0 1px 0 rgba(214, 247, 232, 0.22);
+}
+
+.specular-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.specular-button:active {
+  transform: scale(0.97);
+}
+
+.specular-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--sb-text-color) 55%, transparent);
+  outline-offset: 3px;
+}
+
+.specular-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.specular-button:disabled:active {
+  transform: none;
+}
+
+.specular-button--xs {
+  padding: 6px 12px;
+  font-size: 0.78rem;
+}
+
+.specular-button--sm {
+  padding: 8px 16px;
+  font-size: 0.84rem;
+}
+
+.specular-button--md {
+  padding: 11px 22px;
+  font-size: 0.92rem;
+}
+
+.specular-button--lg {
+  padding: 15px 30px;
+  font-size: 1.02rem;
+}
+
+.specular-button--icon {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.specular-button__light {
+  position: absolute;
+  inset: -24px;
+  z-index: 1;
+  display: block;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  pointer-events: none;
+}
+
+.specular-button__label {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: inherit;
+  gap: inherit;
+}
+
+@media print {
+  .specular-button {
+    display: none !important;
+  }
+}

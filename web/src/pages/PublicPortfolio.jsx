@@ -8,6 +8,11 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Award, Sparkles, MapPin, Calendar, ShieldCheck, ExternalLink, ArrowLeft } from 'lucide-react'
 import api from '../lib/api.js'
+import GlassSurface from '../components/common/GlassSurface.jsx'
+import SpotlightCard from '../components/common/SpotlightCard.jsx'
+import SpecularButton from '../components/common/SpecularButton.jsx'
+import AnimatedContent from '../components/common/AnimatedContent.jsx'
+import FadeContent from '../components/common/FadeContent.jsx'
 
 export default function PublicPortfolio() {
   const { username } = useParams()
@@ -19,7 +24,7 @@ export default function PublicPortfolio() {
 
   if (isLoading) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-space)' }}>
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 1 }}>
         <div style={{ width: 48, height: 48, borderRadius: '50%', border: '2px solid var(--brand-ice)', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
       </div>
     )
@@ -27,8 +32,8 @@ export default function PublicPortfolio() {
 
   if (error || !portfolio) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-space)', padding: '24px' }}>
-        <div className="glass-panel" style={{ padding: '48px 36px', textAlign: 'center', maxWidth: 480 }}>
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 1, padding: '24px' }}>
+        <SpotlightCard className="glass-panel" style={{ padding: '48px 36px', textAlign: 'center', maxWidth: 480 }}>
           <ShieldCheck size={48} style={{ color: 'var(--brand-ice)', margin: '0 auto 16px' }} />
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.4rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px' }}>
             Portfolio Not Available
@@ -36,10 +41,10 @@ export default function PublicPortfolio() {
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '24px' }}>
             This portfolio is set to private by the student or does not exist.
           </p>
-          <button onClick={() => navigate('/')} className="btn-liquid btn-liquid-primary">
+          <SpecularButton variant="primary" size="md" onClick={() => navigate('/')}>
             Return to CertiNexus AI
-          </button>
-        </div>
+          </SpecularButton>
+        </SpotlightCard>
       </div>
     )
   }
@@ -47,12 +52,32 @@ export default function PublicPortfolio() {
   const { user, certificates = [], skills = [], portfolio_completeness = 0 } = portfolio
 
   return (
-    <div style={{ minHeight: '100vh', position: 'relative', overflowX: 'hidden' }}>
-      <div className="atmospheric-ambient" />
-      <div className="spatial-grid-overlay" />
-
+    <div style={{ height: '100vh', overflowY: 'auto', overflowX: 'hidden', position: 'relative', zIndex: 1 }}>
       {/* Top Banner Island */}
-      <header className="floating-nav-island" style={{ justifyContent: 'space-between' }}>
+      <header
+        className="floating-nav-island"
+        style={{ padding: 0, background: 'transparent', border: 'none', boxShadow: 'none', backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
+      >
+        <GlassSurface
+          width="100%"
+          height="auto"
+          borderRadius={9999}
+          borderWidth={0.07}
+          brightness={50}
+          opacity={0.93}
+          blur={11}
+          displace={0.5}
+          backgroundOpacity={0.14}
+          saturation={1.2}
+          distortionScale={-180}
+          redOffset={0}
+          greenOffset={10}
+          blueOffset={20}
+          refraction
+          renderer="auto"
+          className="glass-surface--nav"
+          style={{ padding: '5px 14px', width: '100%' }}
+        >
         <div className="nav-brand-island" onClick={() => navigate('/')}>
           <div className="nav-brand-logo">C</div>
           <div className="nav-brand-text">
@@ -62,20 +87,20 @@ export default function PublicPortfolio() {
           <span className="status-beacon green" title="Verified Credential Record" />
         </div>
 
-        <button onClick={() => navigate('/login')} className="btn-liquid btn-liquid-ghost" style={{ padding: '6px 16px', fontSize: '0.84rem' }}>
+        <SpecularButton variant="ghost" size="sm" onClick={() => navigate('/login')} style={{ padding: '6px 16px', fontSize: '0.84rem' }}>
           Sign In to Platform
-        </button>
+        </SpecularButton>
+        </GlassSurface>
       </header>
 
       {/* Main Container */}
       <div style={{ maxWidth: 960, margin: '0 auto', paddingTop: '110px', paddingBottom: '60px', paddingLeft: '24px', paddingRight: '24px', position: 'relative', zIndex: 10 }}>
         {/* Profile Island */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-panel"
-          style={{ padding: '40px', textAlign: 'center', marginBottom: '28px', borderRadius: '32px' }}
-        >
+        <FadeContent trigger="mount" effect="focus" duration={0.75}>
+          <SpotlightCard
+            className="glass-panel"
+            style={{ padding: '40px', textAlign: 'center', marginBottom: '28px', borderRadius: '32px' }}
+          >
           <div
             style={{
               width: 88,
@@ -89,7 +114,7 @@ export default function PublicPortfolio() {
               fontSize: '2.2rem',
               fontWeight: 800,
               color: '#ffffff',
-              boxShadow: '0 0 30px rgba(56, 189, 248, 0.35)',
+              boxShadow: '0 0 30px rgba(94, 190, 151, 0.35)',
             }}
           >
             {(user.full_name || user.username || 'U')[0].toUpperCase()}
@@ -145,17 +170,13 @@ export default function PublicPortfolio() {
               </div>
             </div>
           </div>
-        </motion.div>
+          </SpotlightCard>
+        </FadeContent>
 
         {/* Skills Section */}
         {skills.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="glass-panel"
-            style={{ padding: '32px', marginBottom: '28px' }}
-          >
+          <AnimatedContent trigger="mount" distance={22} duration={0.6} delay={0.1}>
+            <SpotlightCard className="glass-panel" style={{ padding: '32px', marginBottom: '28px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
               <Sparkles size={18} style={{ color: 'var(--brand-ice)' }} />
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -169,18 +190,14 @@ export default function PublicPortfolio() {
                 </span>
               ))}
             </div>
-          </motion.div>
+            </SpotlightCard>
+          </AnimatedContent>
         )}
 
         {/* Certificates Section */}
         {certificates.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="glass-panel"
-            style={{ padding: '32px' }}
-          >
+          <AnimatedContent trigger="mount" distance={26} duration={0.65} delay={0.18}>
+            <SpotlightCard className="glass-panel" style={{ padding: '32px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
               <Award size={18} style={{ color: 'var(--brand-ice)' }} />
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -188,9 +205,9 @@ export default function PublicPortfolio() {
               </h2>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '16px' }}>
+            <AnimatedContent trigger="mount" distance={18} duration={0.5} stagger={0.06} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '16px' }}>
               {certificates.map((cert, i) => (
-                <div key={i} className="glass-card-spatial" style={{ padding: '18px' }}>
+                <SpotlightCard key={i} className="glass-card-spatial" style={{ padding: '18px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
                     <span className="glass-pill active" style={{ fontSize: '0.72rem', padding: '3px 8px' }}>
                       {cert.category || 'Accredited'}
@@ -202,10 +219,11 @@ export default function PublicPortfolio() {
                   <p style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
                     {cert.organization || 'Verified Institution'}
                   </p>
-                </div>
+                </SpotlightCard>
               ))}
-            </div>
-          </motion.div>
+            </AnimatedContent>
+            </SpotlightCard>
+          </AnimatedContent>
         )}
       </div>
     </div>

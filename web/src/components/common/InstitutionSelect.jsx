@@ -2,8 +2,13 @@ import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { School, ChevronDown, Check, Search, X } from 'lucide-react'
 import { INDIAN_INSTITUTIONS, searchInstitutions } from '../../data/indianUniversities.js'
+import { useTheme } from '../../context/ThemeContext.jsx'
+import BorderGlow from './BorderGlow.jsx'
+import SpecularButton from './SpecularButton.jsx'
+import FadeContent from './FadeContent.jsx'
 
 export default function InstitutionSelect({ value, onChange, placeholder = 'Select your Indian College / University' }) {
+  const { isDark } = useTheme() ?? { isDark: true }
   const [isOpen, setIsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const containerRef = useRef(null)
@@ -65,22 +70,14 @@ export default function InstitutionSelect({ value, onChange, placeholder = 'Sele
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
           {value && (
-            <button
-              type="button"
+            <SpecularButton
+              variant="icon"
               onClick={handleClear}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-muted)',
-                cursor: 'pointer',
-                padding: '2px',
-                display: 'flex',
-                alignItems: 'center',
-              }}
+              style={{ width: 22, height: 22 }}
               title="Clear selection"
             >
-              <X size={13} />
-            </button>
+              <X size={12} />
+            </SpecularButton>
           )}
           <ChevronDown
             size={14}
@@ -101,24 +98,37 @@ export default function InstitutionSelect({ value, onChange, placeholder = 'Sele
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ duration: 0.16 }}
-            className="glass-panel"
             style={{
               position: 'absolute',
               top: 'calc(100% + 6px)',
               left: 0,
               right: 0,
               zIndex: 100,
-              maxHeight: '280px',
-              display: 'flex',
-              flexDirection: 'column',
-              boxShadow: 'var(--glass-shadow-lg)',
-              border: '1px solid var(--glass-border-light)',
-              borderRadius: '16px',
-              overflow: 'hidden',
-              background: 'var(--glass-elevated)',
-              backdropFilter: 'blur(24px)',
             }}
           >
+            <BorderGlow
+              className="glass-panel"
+              backgroundColor={isDark ? '#0B2A20' : '#ECFBF3'}
+              glowColor={isDark ? '155 52 56' : '156 54 30'}
+              colors={isDark ? ['#5EBE97', '#2E7D5B', '#D6F7E8'] : ['#174D38', '#2E7D5B', '#5EBE97']}
+              borderRadius={16}
+              glowRadius={22}
+              glowIntensity={isDark ? 0.8 : 0.6}
+              style={{
+                maxHeight: '280px',
+                display: 'flex',
+                flexDirection: 'column',
+                boxShadow: 'var(--glass-shadow-lg)',
+                backdropFilter: 'blur(24px)',
+              }}
+              innerStyle={{
+                maxHeight: '280px',
+                overflow: 'hidden',
+                borderRadius: 'inherit',
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
             {/* Search filter input inside dropdown */}
             <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Search size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
@@ -141,6 +151,7 @@ export default function InstitutionSelect({ value, onChange, placeholder = 'Sele
 
             {/* List options */}
             <div style={{ overflowY: 'auto', flex: 1, padding: '4px' }}>
+              <FadeContent trigger="mount" effect="fade" duration={0.2}>
               {filtered.length > 0 ? (
                 filtered.map((inst) => {
                   const isSelected = value === inst
@@ -157,7 +168,7 @@ export default function InstitutionSelect({ value, onChange, placeholder = 'Sele
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '8px',
-                        background: isSelected ? 'rgba(56, 189, 248, 0.15)' : 'transparent',
+                        background: isSelected ? 'rgba(94, 190, 151, 0.18)' : 'transparent',
                         color: isSelected ? 'var(--brand-ice)' : 'var(--text-primary)',
                         transition: 'background 0.15s',
                       }}
@@ -179,26 +190,21 @@ export default function InstitutionSelect({ value, onChange, placeholder = 'Sele
                 <div style={{ padding: '12px', textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
                   <div>No matching institutions found</div>
                   {searchTerm && (
-                    <button
-                      type="button"
+                    <SpecularButton
+                      variant="cyan"
+                      size="xs"
+                      radius={8}
                       onClick={() => handleSelect(searchTerm)}
-                      style={{
-                        marginTop: '6px',
-                        background: 'rgba(56, 189, 248, 0.15)',
-                        border: '1px solid var(--brand-ice)',
-                        color: 'var(--brand-ice)',
-                        borderRadius: '8px',
-                        padding: '4px 10px',
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                      }}
+                      style={{ marginTop: '6px' }}
                     >
-                      Use "{searchTerm}" as custom institution
-                    </button>
+                      Use &ldquo;{searchTerm}&rdquo; as custom institution
+                    </SpecularButton>
                   )}
                 </div>
               )}
+              </FadeContent>
             </div>
+            </BorderGlow>
           </motion.div>
         )}
       </AnimatePresence>

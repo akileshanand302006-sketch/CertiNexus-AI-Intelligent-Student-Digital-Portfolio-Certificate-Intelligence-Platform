@@ -8,6 +8,7 @@ import FloatingNavbar from './FloatingNavbar.jsx'
 import MobileDock from './MobileDock.jsx'
 import AIChatbot from '../chat/AIChatbot.jsx'
 import ErrorBoundary from '../common/ErrorBoundary.jsx'
+import FadeContent from '../common/FadeContent.jsx'
 import { usePointerDepth } from '../../hooks/usePointerDepth.js'
 
 export default function AppLayout() {
@@ -17,18 +18,22 @@ export default function AppLayout() {
   usePointerDepth()
 
   return (
-    <div className="certinexus-app-container" style={{ height: '100vh', maxHeight: '100vh', overflow: 'hidden', position: 'relative', display: 'flex', flexDirection: 'column' }}>
-      {/* Atmospheric Gradients & Blueprint Linework Base */}
-      <div className="atmospheric-ambient" />
-      <div className="spatial-grid-overlay" />
-
+    <div className="certinexus-app-container" style={{ height: '100vh', maxHeight: '100vh', overflow: 'hidden', position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column' }}>
       {/* Floating Top Liquid Glass Navigation Island */}
       <FloatingNavbar />
 
       {/* Main Page Content Layer */}
       <main className="app-main-content">
         <ErrorBoundary key={location.pathname}>
-          <Outlet />
+          <FadeContent
+            key={`fade-${location.pathname}`}
+            trigger="mount"
+            effect="fade"
+            duration={0.45}
+            style={{ flex: 1, minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column' }}
+          >
+            <Outlet />
+          </FadeContent>
         </ErrorBoundary>
       </main>
 

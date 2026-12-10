@@ -9,6 +9,10 @@ import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { Award, Search, Plus, Sparkles, Calendar, Building, ChevronRight } from 'lucide-react'
 import api from '../lib/api.js'
+import SpotlightCard from '../components/common/SpotlightCard.jsx'
+import SpecularButton from '../components/common/SpecularButton.jsx'
+import AnimatedContent from '../components/common/AnimatedContent.jsx'
+import FadeContent from '../components/common/FadeContent.jsx'
 
 export default function Certificates() {
   const [searchQuery, setSearchQuery] = useState('')
@@ -32,8 +36,9 @@ export default function Certificates() {
   const categories = [...new Set(certificates.map((c) => c.category).filter(Boolean))]
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+    <div style={{ maxWidth: 1200, width: '100%', height: '100%', overflowY: 'auto', margin: '0 auto', paddingBottom: '28px', paddingRight: '4px' }}>
       {/* Header */}
+      <FadeContent trigger="mount" effect="focus" duration={0.65}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '28px', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
@@ -50,17 +55,20 @@ export default function Certificates() {
           </p>
         </div>
 
-        <button
+        <SpecularButton
+          variant="primary"
+          size="md"
+          autoAnimate
           onClick={() => navigate('/upload')}
-          className="btn-liquid btn-liquid-primary"
         >
           <Plus size={16} />
           <span>Upload Certificate</span>
-        </button>
+        </SpecularButton>
       </div>
+      </FadeContent>
 
       {/* Filter and Search Island */}
-      <div className="glass-panel" style={{ padding: '16px 20px', marginBottom: '28px', borderRadius: '24px' }}>
+      <SpotlightCard className="glass-panel" style={{ padding: '16px 20px', marginBottom: '28px', borderRadius: '24px' }}>
         <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
             <Search
@@ -84,24 +92,26 @@ export default function Certificates() {
 
           {/* Category Filter Pills */}
           <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
-            <button
+            <SpecularButton
+              variant={!selectedCategory ? 'cyan' : 'ghost'}
+              size="xs"
               onClick={() => setSelectedCategory('')}
-              className={`glass-pill ${!selectedCategory ? 'active' : ''}`}
             >
               All ({certificates.length})
-            </button>
+            </SpecularButton>
             {categories.map((cat) => (
-              <button
+              <SpecularButton
                 key={cat}
+                variant={selectedCategory === cat ? 'cyan' : 'ghost'}
+                size="xs"
                 onClick={() => setSelectedCategory(cat)}
-                className={`glass-pill ${selectedCategory === cat ? 'active' : ''}`}
               >
                 {cat}
-              </button>
+              </SpecularButton>
             ))}
           </div>
         </div>
-      </div>
+      </SpotlightCard>
 
       {/* Gallery Cards Grid */}
       {isLoading ? (
@@ -115,60 +125,58 @@ export default function Certificates() {
           ))}
         </div>
       ) : filtered.length > 0 ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '20px' }}>
-          {filtered.map((cert, idx) => (
-            <motion.div
-              key={cert.id}
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: idx * 0.04 }}
-              onClick={() => navigate(`/certificates/${cert.id}`)}
-              className="glass-card-spatial glass-specular-glow"
-              style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-            >
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                  <span className="glass-pill active" style={{ fontSize: '0.74rem', padding: '4px 10px' }}>
-                    {cert.category || 'Accredited'}
-                  </span>
-                  {cert.ai_confidence != null && (
-                    <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--brand-emerald)' }}>
-                      {(cert.ai_confidence * 100).toFixed(0)}% Match
-                    </span>
-                  )}
-                </div>
+        <AnimatedContent trigger="mount" distance={20} duration={0.5} stagger={0.05} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '20px' }}>
+          {filtered.map((cert) => (
+                <SpotlightCard
+                  key={cert.id}
+                  onClick={() => navigate(`/certificates/${cert.id}`)}
+                  className="glass-card-spatial glass-specular-glow"
+                  style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%' }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                      <span className="glass-pill active" style={{ fontSize: '0.74rem', padding: '4px 10px' }}>
+                        {cert.category || 'Accredited'}
+                      </span>
+                      {cert.ai_confidence != null && (
+                        <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--brand-emerald)' }}>
+                          {(cert.ai_confidence * 100).toFixed(0)}% Match
+                        </span>
+                      )}
+                    </div>
 
-                <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px', lineHeight: 1.3 }}>
-                  {cert.title || cert.original_filename || 'Achievement Certificate'}
-                </h2>
+                    <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px', lineHeight: 1.3 }}>
+                      {cert.title || cert.original_filename || 'Achievement Certificate'}
+                    </h2>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-tertiary)', fontSize: '0.82rem', marginBottom: '4px' }}>
-                  <Building size={14} />
-                  <span>{cert.organization || 'Verified Institution'}</span>
-                </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-tertiary)', fontSize: '0.82rem', marginBottom: '4px' }}>
+                      <Building size={14} />
+                      <span>{cert.organization || 'Verified Institution'}</span>
+                    </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
-                  <Calendar size={13} />
-                  <span>{cert.issue_date || (cert.created_at ? new Date(cert.created_at).toLocaleDateString() : 'Verified')}</span>
-                </div>
-              </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
+                      <Calendar size={13} />
+                      <span>{cert.issue_date || (cert.created_at ? new Date(cert.created_at).toLocaleDateString() : 'Verified')}</span>
+                    </div>
+                  </div>
 
-              {/* Skills Tags */}
-              <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  {cert.extracted_skills && cert.extracted_skills.slice(0, 3).map((s, j) => (
-                    <span key={j} className="glass-pill" style={{ fontSize: '0.7rem', padding: '2px 8px' }}>
-                      {typeof s === 'string' ? s : s.name}
-                    </span>
-                  ))}
-                </div>
-                <ChevronRight size={16} style={{ color: 'var(--brand-ice)' }} />
-              </div>
-            </motion.div>
-          ))}
-        </div>
+                  {/* Skills Tags */}
+                  <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      {cert.extracted_skills && cert.extracted_skills.slice(0, 3).map((s, j) => (
+                        <span key={j} className="glass-pill" style={{ fontSize: '0.7rem', padding: '2px 8px' }}>
+                          {typeof s === 'string' ? s : s.name}
+                        </span>
+                      ))}
+                    </div>
+                    <ChevronRight size={16} style={{ color: 'var(--brand-ice)' }} />
+                  </div>
+                </SpotlightCard>
+            ))}
+        </AnimatedContent>
       ) : (
-        <div className="glass-panel" style={{ textAlign: 'center', padding: '60px 24px', borderRadius: '28px' }}>
+        <FadeContent trigger="mount" effect="focus" duration={0.65}>
+        <SpotlightCard className="glass-panel" style={{ textAlign: 'center', padding: '60px 24px', borderRadius: '28px' }}>
           <Award size={40} style={{ color: 'var(--brand-ice)', marginBottom: '14px' }} />
           <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
             No matching certificates found
@@ -176,11 +184,12 @@ export default function Certificates() {
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '20px' }}>
             Try adjusting your search criteria or upload a new certificate.
           </p>
-          <button onClick={() => navigate('/upload')} className="btn-liquid btn-liquid-primary">
+          <SpecularButton variant="primary" size="md" autoAnimate onClick={() => navigate('/upload')}>
             <Plus size={16} />
             <span>Upload Certificate</span>
-          </button>
-        </div>
+          </SpecularButton>
+        </SpotlightCard>
+        </FadeContent>
       )}
     </div>
   )

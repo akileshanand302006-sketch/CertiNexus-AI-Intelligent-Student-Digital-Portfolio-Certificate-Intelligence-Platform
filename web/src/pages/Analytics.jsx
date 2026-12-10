@@ -1,247 +1,489 @@
 /**
- * CertiNexus AI — Spatial Portfolio Analytics & Evaluation Matrix
- * Liquid Glass Charts, Recharts Integration, and Academic Readiness Index
+ * CertiNexus AI — Portfolio, Skills & Document Intelligence Analytics
+ * Clear visual separation between personal portfolio usage metrics and empirical ML Lab benchmarks.
  */
 
+import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { motion } from 'framer-motion'
+import { useNavigate } from 'react-router-dom'
 import {
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, ResponsiveContainer,
-  Tooltip, CartesianGrid
+  Tooltip, CartesianGrid, AreaChart, Area
 } from 'recharts'
-import { Award, Compass, TrendingUp, ShieldCheck, Printer, Brain, Sparkles } from 'lucide-react'
+import {
+  Award, Compass, TrendingUp, ShieldCheck, Printer, Brain, Sparkles,
+  Layers, BarChart2, Cpu, CheckCircle2, AlertCircle, FlaskConical, ArrowRight
+} from 'lucide-react'
 import api from '../lib/api.js'
+import SpotlightCard from '../components/common/SpotlightCard.jsx'
+import SpecularButton from '../components/common/SpecularButton.jsx'
+import AnimatedContent from '../components/common/AnimatedContent.jsx'
+import LuxuryTabBar from '../components/common/LuxuryTabBar.jsx'
+import PageHeader from '../components/ui/PageHeader.jsx'
+import MetricStripCard from '../components/ui/MetricStripCard.jsx'
+import { LoadingSkeleton, EmptyState, ErrorState } from '../components/ui/StateViews.jsx'
+
+const ANALYTICS_TABS = [
+  { id: 'matrix', label: 'Achievements & Trends', icon: Layers },
+  { id: 'velocity', label: 'Skills Coverage', icon: BarChart2 },
+  { id: 'intelligence', label: 'Document Intelligence', icon: Cpu },
+]
 
 const CHART_PALETTE = [
-  '#38bdf8', '#06b6d4', '#6366f1', '#818cf8',
-  '#10b981', '#f59e0b', '#ec4899', '#a855f7',
+  '#5EBE97', '#2E7D5B', '#8CD9B9', '#174D38',
+  '#4AA681', '#A8E6CE', '#34d399', '#6fb699',
 ]
 
 export default function Analytics() {
-  const { data: analytics, isLoading } = useQuery({
+  const navigate = useNavigate()
+  const [activeTab, setActiveTab] = useState('matrix')
+
+  const { data: analytics, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['analytics'],
     queryFn: () => api.getAnalytics(),
     placeholderData: (prev) => prev,
   })
 
+  const { data: portfolio } = useQuery({
+    queryKey: ['portfolio'],
+    queryFn: () => api.getPortfolio(),
+    placeholderData: (prev) => prev,
+  })
+
+  const { data: mlOverview } = useQuery({
+    queryKey: ['ml-evaluation-overview'],
+    queryFn: () => api.getEvaluationOverview(),
+    placeholderData: (prev) => prev,
+  })
+
+  const certificates = useMemo(() => portfolio?.certificates || [], [portfolio])
+
+  const catData = useMemo(
+    () => Object.entries(analytics?.category_distribution || {}).map(([name, value]) => ({ name, value })),
+    [analytics]
+  )
+
+  const skillData = useMemo(
+    () => Object.entries(analytics?.skills_distribution || {}).slice(0, 10).map(([name, value]) => ({ name, value })),
+    [analytics]
+  )
+
+  // Honest monthly upload/issue timeline computed strictly from stored certificate records
+  const monthlyTimeline = useMemo(() => {
+    const map = {}
+    certificates.forEach((c) => {
+      const rawDate = c.created_at || c.issue_date
+      if (!rawDate) return
+      const d = new Date(rawDate)
+      if (Number.isNaN(d.getTime())) return
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      const label = d.toLocaleDateString(undefined, { month: 'short', year: '2-digit' })
+      if (!map[key]) map[key] = { key, label, documents: 0 }
+      map[key].documents += 1
+    })
+    return Object.values(map).sort((a, b) => a.key.localeCompare(b.key)).slice(-8)
+  }, [certificates])
+
+  // Technical vs Professional competency breakdown
+  const skillMix = useMemo(() => {
+    const technicalTokens = new Set([
+      'python', 'typescript', 'javascript', 'java', 'sql', 'c', 'c++', 'html', 'css', 'go', 'rust', 'php',
+      'fastapi', 'react', 'scikit-learn', 'pandas', 'numpy', 'next.js', 'tailwind css', 'django', 'flask',
+      'tensorflow', 'pytorch', 'sqlite', 'git', 'docker', 'postgresql', 'redis', 'aws', 'linux', 'github',
+      'mongodb', 'mysql', 'software development', 'frontend development', 'backend development', 'ai', 'machine learning',
+    ])
+    let technical = 0
+    let professional = 0
+    let multiDoc = 0
+    Object.entries(analytics?.skills_distribution || {}).forEach(([name, count]) => {
+      if (technicalTokens.has(name.toLowerCase())) technical += 1
+      else professional += 1
+      if (Number(count) > 1) multiDoc += 1
+    })
+    return { technical, professional, multiDoc }
+  }, [analytics])
+
+  // Confidence distribution & status breakdown from real uploaded docs
+  const intelligenceBreakdown = useMemo(() => {
+    const buckets = [
+      { band: 'High (≥ 90%)', count: 0 },
+      { band: 'Good (75–89%)', count: 0 },
+      { band: 'Needs Review (< 75%)', count: 0 },
+    ]
+    let verified = 0
+    let processed = 0
+    let review = 0
+
+    certificates.forEach((c) => {
+      const conf = Number(c.ai_confidence)
+      if (!Number.isNaN(conf)) {
+        const pct = conf <= 1 ? conf * 100 : conf
+        if (pct >= 90) buckets[0].count += 1
+        else if (pct >= 75) buckets[1].count += 1
+        else buckets[2].count += 1
+      }
+      const st = String(c.status || '').toLowerCase()
+      if (c.verified === true || st === 'verified' || st === 'confirmed') verified += 1
+      else if (st === 'review_required' || st === 'needs_review') review += 1
+      else processed += 1
+    })
+
+    return { buckets, verified, processed, review }
+  }, [certificates])
+
+  const totalCerts = analytics?.total_certificates || 0
+  const totalSkills = analytics?.total_skills || 0
+  const completenessScore = Math.round(analytics?.portfolio_completeness ?? portfolio?.portfolio_completeness ?? 0)
+
+  const profileSections = [
+    { label: 'Uploaded Credentials', ok: certificates.length > 0, detail: `${certificates.length} stored` },
+    { label: 'Extracted Skills', ok: totalSkills > 0, detail: `${totalSkills} normalized` },
+    { label: 'Multiple Categories', ok: (analytics?.total_categories || 0) >= 2, detail: `${analytics?.total_categories || 0} active` },
+    { label: 'Verified Accreditation', ok: intelligenceBreakdown.verified > 0, detail: `${intelligenceBreakdown.verified} verified` },
+    { label: 'Public Portfolio URL', ok: Boolean(portfolio?.portfolio_public), detail: portfolio?.portfolio_public ? 'Published' : 'Private' },
+  ]
+
   if (isLoading) {
     return (
-      <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 36, height: 36, borderRadius: '50%', border: '2px solid var(--brand-ice)', borderTopColor: 'transparent', animation: 'spin 0.8s linear infinite' }} />
+      <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto' }}>
+        <LoadingSkeleton cards={4} rows={5} />
       </div>
     )
   }
 
-  const catData = Object.entries(analytics?.category_distribution || {}).map(([name, value]) => ({ name, value }))
-  const skillData = Object.entries(analytics?.skills_distribution || {}).slice(0, 10).map(([name, value]) => ({ name, value }))
-  const totalCerts = analytics?.total_certificates || 0
-  const totalSkills = analytics?.total_skills || 0
-  const readinessScore = analytics?.portfolio_completeness != null
-    ? Math.round(analytics.portfolio_completeness)
-    : Math.min(100, Math.round((totalCerts * 15) + Math.min(40, totalSkills * 2)))
+  if (isError && !analytics) {
+    return (
+      <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto' }}>
+        <ErrorState title="Could not load analytics" message={error?.message} onRetry={refetch} />
+      </div>
+    )
+  }
 
   return (
     <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto', height: '100%', maxHeight: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      {/* Compact Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '10px', flexShrink: 0 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
-            <span className="status-beacon green" />
-            <span style={{ fontSize: '0.74rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-ice)' }}>
-              Competency Evaluation Matrix
-            </span>
-          </div>
-          <h1 className="spatial-hero-title" style={{ fontSize: '1.45rem', margin: 0 }}>
-            Portfolio Analytics
-          </h1>
-        </div>
+      <PageHeader
+        kicker="Portfolio Telemetry & Document Insights"
+        title="Portfolio"
+        emphasis="Analytics"
+        subtitle="Real-time distribution of your achievements, evidence-supported skills, and document classification confidence."
+        tabs={
+          <LuxuryTabBar
+            tabs={ANALYTICS_TABS}
+            activeId={activeTab}
+            onChange={setActiveTab}
+            layoutId="analyticsViewTab"
+            variant="pill"
+            size="sm"
+          />
+        }
+        actions={
+          <SpecularButton variant="ghost" size="xs" onClick={() => window.print()} style={{ padding: '6px 14px', fontSize: '0.78rem' }}>
+            <Printer size={14} />
+            <span>Export Report</span>
+          </SpecularButton>
+        }
+      />
 
-        <button onClick={() => window.print()} className="btn-liquid btn-liquid-ghost" style={{ padding: '6px 14px', fontSize: '0.8rem' }}>
-          <Printer size={14} />
-          <span>Export Report</span>
-        </button>
-      </div>
+      {/* KPI Metrics Strip */}
+      <AnimatedContent
+        trigger="mount"
+        distance={14}
+        duration={0.45}
+        stagger={0.04}
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
+          gap: '10px',
+          marginBottom: '10px',
+          flexShrink: 0,
+        }}
+      >
+        <MetricStripCard label="Credentials Indexed" value={totalCerts} icon={Award} sublabel="Stored certificates & records" />
+        <MetricStripCard label="Demonstrated Skills" value={totalSkills} icon={Sparkles} sublabel={`${skillMix.multiDoc} multi-document`} />
+        <MetricStripCard label="Achievement Domains" value={analytics?.total_categories || 0} icon={Compass} sublabel="Distinct categories" />
+        <MetricStripCard label="Portfolio Completeness" value={completenessScore} suffix="%" icon={TrendingUp} sublabel={`${profileSections.filter((s) => s.ok).length}/${profileSections.length} sections ready`} />
+      </AnimatedContent>
 
-      {/* Floating Metric Counters Strip */}
-      <div className="stats-spatial-grid" style={{ marginBottom: '8px', gap: '8px', flexShrink: 0 }}>
-        <div className="metric-spatial-card glass-specular-glow" style={{ padding: '8px 14px' }}>
-          <div className="metric-header" style={{ marginBottom: '2px' }}>
-            <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Credentials</span>
-            <Award size={15} style={{ color: 'var(--brand-ice)' }} />
-          </div>
-          <div className="metric-value-num" style={{ fontSize: '1.35rem', margin: 0 }}>{totalCerts}</div>
-          <div className="metric-label-txt" style={{ fontSize: '0.7rem' }}>Accredited Certificates</div>
-        </div>
+      {/* Main Content Workspace */}
+      <AnimatedContent
+        key={`analytics-tab-${activeTab}`}
+        trigger="mount"
+        distance={16}
+        duration={0.45}
+        style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+      >
+        {activeTab === 'matrix' && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: '12px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            {/* Left: Category Distribution + Monthly Timeline */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minHeight: 0, overflow: 'hidden' }}>
+              <SpotlightCard className="glass-panel" style={{ padding: '14px 18px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexShrink: 0 }}>
+                  <h2 className="luxury-serif" style={{ fontSize: '1.18rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                    Category Distribution
+                  </h2>
+                  <span className="glass-pill" style={{ fontSize: '0.68rem', padding: '2px 8px' }}>
+                    {catData.length} Domains
+                  </span>
+                </div>
 
-        <div className="metric-spatial-card glass-specular-glow" style={{ padding: '8px 14px' }}>
-          <div className="metric-header" style={{ marginBottom: '2px' }}>
-            <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Demonstrated Skills</span>
-            <Sparkles size={15} style={{ color: 'var(--brand-primary-light)' }} />
-          </div>
-          <div className="metric-value-num" style={{ fontSize: '1.35rem', margin: 0 }}>{totalSkills}</div>
-          <div className="metric-label-txt" style={{ fontSize: '0.7rem' }}>Extracted Competencies</div>
-        </div>
+                {catData.length > 0 ? (
+                  <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '125px minmax(0, 1fr)', gap: '14px', alignItems: 'center' }}>
+                    <div style={{ width: 125, height: 125, position: 'relative', margin: '0 auto' }}>
+                      <ResponsiveContainer width={125} height={125}>
+                        <PieChart>
+                          <Pie data={catData} cx="50%" cy="50%" innerRadius={36} outerRadius={56} paddingAngle={3} dataKey="value" stroke="transparent" isAnimationActive={false}>
+                            {catData.map((_, idx) => (
+                              <Cell key={idx} fill={CHART_PALETTE[idx % CHART_PALETTE.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip contentStyle={{ background: 'var(--glass-elevated)', borderColor: 'var(--glass-border-light)', borderRadius: 10, fontSize: '0.76rem' }} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', textAlign: 'center', pointerEvents: 'none' }}>
+                        <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1 }}>{totalCerts}</div>
+                        <div style={{ fontSize: '0.58rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginTop: '2px' }}>Docs</div>
+                      </div>
+                    </div>
 
-        <div className="metric-spatial-card glass-specular-glow" style={{ padding: '8px 14px' }}>
-          <div className="metric-header" style={{ marginBottom: '2px' }}>
-            <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Domains</span>
-            <Compass size={15} style={{ color: 'var(--brand-cyan)' }} />
-          </div>
-          <div className="metric-value-num" style={{ fontSize: '1.35rem', margin: 0 }}>{analytics?.total_categories || 0}</div>
-          <div className="metric-label-txt" style={{ fontSize: '0.7rem' }}>Achievement Verticals</div>
-        </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', overflowY: 'auto', maxHeight: '100%', paddingRight: '4px' }}>
+                      {catData.map((item, idx) => {
+                        const color = CHART_PALETTE[idx % CHART_PALETTE.length]
+                        const pct = totalCerts > 0 ? Math.round((item.value / totalCerts) * 100) : 0
+                        return (
+                          <div key={item.name} style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem' }}>
+                              <span style={{ color: 'var(--text-primary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flexShrink: 0 }} />
+                                {item.name}
+                              </span>
+                              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color, flexShrink: 0, marginLeft: '8px' }}>
+                                {item.value} ({pct}%)
+                              </span>
+                            </div>
+                            <div style={{ height: 4, borderRadius: 99, background: 'var(--glass-pill)', overflow: 'hidden' }}>
+                              <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: 99 }} />
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <EmptyState icon={Layers} title="No category records yet" description="Upload documents to visualize your category breakdown." />
+                )}
+              </SpotlightCard>
 
-        <div className="metric-spatial-card glass-specular-glow" style={{ padding: '8px 14px' }}>
-          <div className="metric-header" style={{ marginBottom: '2px' }}>
-            <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Readiness Index</span>
-            <TrendingUp size={15} style={{ color: 'var(--brand-emerald)' }} />
-          </div>
-          <div className="metric-value-num" style={{ fontSize: '1.35rem', margin: 0, color: 'var(--brand-emerald)' }}>{readinessScore}%</div>
-          <div className="metric-label-txt" style={{ fontSize: '0.7rem' }}>AI Career Benchmark</div>
-        </div>
-      </div>
+              {/* Upload Activity Timeline */}
+              <div className="ui-editorial-surface" style={{ padding: '14px 18px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexShrink: 0 }}>
+                  <h2 className="luxury-serif" style={{ fontSize: '1.15rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                    Monthly Credential Activity
+                  </h2>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Derived from stored timestamps</span>
+                </div>
+                {monthlyTimeline.length > 0 ? (
+                  <div style={{ flex: 1, minHeight: 110, width: '100%' }}>
+                    <ResponsiveContainer width="100%" height={125}>
+                      <AreaChart data={monthlyTimeline} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="emeraldAreaFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#5EBE97" stopOpacity={0.38} />
+                            <stop offset="95%" stopColor="#5EBE97" stopOpacity={0.02} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--glass-border)" />
+                        <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={10} />
+                        <YAxis stroke="var(--text-muted)" fontSize={10} allowDecimals={false} />
+                        <Tooltip contentStyle={{ background: 'var(--glass-elevated)', borderColor: 'var(--glass-border-light)', borderRadius: 10, fontSize: '0.78rem' }} />
+                        <Area type="monotone" dataKey="documents" stroke="#5EBE97" strokeWidth={2} fillOpacity={1} fill="url(#emeraldAreaFill)" isAnimationActive={false} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <EmptyState icon={TrendingUp} title="No timeline history yet" description="Dated documents and uploads will automatically chart monthly growth." />
+                )}
+              </div>
+            </div>
 
-      {/* Main Single-Screen Content Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1fr', gap: '10px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        {/* Left Column: Visual Charts Split */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minHeight: 0, height: '100%', overflow: 'hidden' }}>
-          {/* Category Breakdown & Distribution Card */}
-          <div className="glass-panel" style={{ padding: '12px 16px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexShrink: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-                  Category Distribution
-                </h2>
-                <span className="glass-pill" style={{ fontSize: '0.68rem', padding: '2px 8px' }}>
-                  {catData.length} Active Domains
+            {/* Right Column: Portfolio Completeness Checklist & Qualitative Summary */}
+            <div className="ui-editorial-surface" style={{ padding: '16px 20px', height: '100%', minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <ShieldCheck size={18} style={{ color: 'var(--brand-emerald)' }} />
+                  <h2 className="luxury-serif" style={{ fontSize: '1.18rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                    Portfolio Coverage &amp; Readiness
+                  </h2>
+                </div>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem', fontWeight: 700, color: 'var(--brand-emerald)' }}>
+                  {completenessScore}%
                 </span>
               </div>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
-                {totalCerts} Total Documents
-              </span>
-            </div>
-            {catData.length > 0 ? (
-              <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '120px 1fr', gap: '12px', alignItems: 'center' }}>
-                {/* Donut Chart with Centered Total */}
-                <div style={{ width: 120, height: 120, position: 'relative', margin: '0 auto', flexShrink: 0 }}>
-                  <ResponsiveContainer width={120} height={120}>
-                    <PieChart>
-                      <Pie data={catData} cx="50%" cy="50%" innerRadius={36} outerRadius={54} paddingAngle={4} dataKey="value" stroke="transparent" isAnimationActive={false}>
-                        {catData.map((_, idx) => (
-                          <Cell key={idx} fill={CHART_PALETTE[idx % CHART_PALETTE.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip contentStyle={{ background: 'var(--glass-elevated)', borderColor: 'var(--glass-border-light)', borderRadius: 8, backdropFilter: 'blur(16px)', fontSize: '0.75rem' }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', textAlign: 'center', pointerEvents: 'none' }}>
-                    <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1 }}>{totalCerts}</div>
-                    <div style={{ fontSize: '0.62rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginTop: '2px' }}>Docs</div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {profileSections.map((sec) => (
+                  <div
+                    key={sec.label}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '8px 10px',
+                      borderRadius: '10px',
+                      background: 'var(--glass-pill)',
+                      border: '1px solid var(--glass-border)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                      {sec.ok ? (
+                        <CheckCircle2 size={14} style={{ color: 'var(--brand-emerald)', flexShrink: 0 }} />
+                      ) : (
+                        <AlertCircle size={14} style={{ color: 'var(--brand-amber)', flexShrink: 0 }} />
+                      )}
+                      <span>{sec.label}</span>
+                    </div>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: sec.ok ? 'var(--brand-emerald)' : 'var(--text-tertiary)' }}>
+                      {sec.detail}
+                    </span>
                   </div>
-                </div>
-
-                {/* Right Breakdown List with Progress Bars */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', overflowY: 'auto', maxHeight: '100%', paddingRight: '4px' }}>
-                  {catData.map((item, idx) => {
-                    const color = CHART_PALETTE[idx % CHART_PALETTE.length]
-                    const pct = totalCerts > 0 ? Math.round((item.value / totalCerts) * 100) : 0
-                    return (
-                      <div key={item.name} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.76rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                            <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flexShrink: 0 }} />
-                            <span style={{ color: 'var(--text-primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {item.name}
-                            </span>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, marginLeft: '6px' }}>
-                            <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>{item.value}</span>
-                            <span style={{ color: color, fontWeight: 600, fontSize: '0.72rem', minWidth: '32px', textAlign: 'right' }}>{pct}%</span>
-                          </div>
-                        </div>
-                        <div style={{ width: '100%', height: '4px', background: 'var(--glass-pill)', borderRadius: '2px', overflow: 'hidden' }}>
-                          <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: '2px' }} />
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
+                ))}
               </div>
-            ) : (
-              <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--text-muted)', fontSize: '0.8rem' }}>No certificate categories recorded yet</div>
-            )}
-          </div>
 
-          {/* Skill Density Bar Chart */}
-          <div className="glass-panel" style={{ padding: '12px 16px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px', flexShrink: 0 }}>
-              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-                Top Skill Frequency
+              <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--glass-pill)', border: '1px solid var(--glass-border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>
+                  <Brain size={14} style={{ color: 'var(--brand-emerald)' }} /> Evidence-Backed Profile Summary
+                </div>
+                <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+                  {totalCerts > 0
+                    ? `Your portfolio contains ${totalCerts} document${totalCerts === 1 ? '' : 's'} across ${catData.length} domain${catData.length === 1 ? '' : 's'} with ${totalSkills} normalized competencies (${skillMix.multiDoc} reinforced by multiple sources).`
+                    : 'Upload certificates, marksheets, or resumes to generate evidence-backed analytics.'}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'velocity' && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.45fr) minmax(0, 0.9fr)', gap: '12px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <SpotlightCard className="glass-panel" style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <div>
+                  <h2 className="luxury-serif" style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                    Top Skill Frequency
+                  </h2>
+                  <span style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)' }}>
+                    Frequency counts across extracted certificates &amp; resumes
+                  </span>
+                </div>
+                <SpecularButton variant="ghost" size="xs" onClick={() => navigate('/skills')}>
+                  Explore Constellation <ArrowRight size={12} />
+                </SpecularButton>
+              </div>
+
+              {skillData.length > 0 ? (
+                <div style={{ flex: 1, minHeight: 200, width: '100%' }}>
+                  <ResponsiveContainer width="100%" height={260}>
+                    <BarChart data={skillData} layout="vertical" margin={{ left: 14, right: 16, top: 4, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--glass-border)" />
+                      <XAxis type="number" stroke="var(--text-muted)" fontSize={10} allowDecimals={false} />
+                      <YAxis type="category" dataKey="name" stroke="var(--text-muted)" fontSize={11} width={118} />
+                      <Tooltip
+                        contentStyle={{ background: 'var(--glass-elevated)', borderColor: 'var(--glass-border-light)', borderRadius: 10, fontSize: '0.78rem' }}
+                        formatter={(val) => [`${val} document${val === 1 ? '' : 's'}`, 'Frequency']}
+                      />
+                      <Bar dataKey="value" fill="#5EBE97" radius={[0, 5, 5, 0]} isAnimationActive={false} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <EmptyState icon={BarChart2} title="No skills extracted yet" description="Process certificates or resumes to view skill frequencies." />
+              )}
+            </SpotlightCard>
+
+            <div className="ui-editorial-surface" style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '12px', overflowY: 'auto' }}>
+              <h2 className="luxury-serif" style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                Technical vs Professional Split
               </h2>
-              <span className="glass-pill" style={{ fontSize: '0.68rem', padding: '2px 8px' }}>Frequency</span>
-            </div>
-            {skillData.length > 0 ? (
-              <div style={{ flex: 1, minHeight: 120, width: '100%' }}>
-                <ResponsiveContainer width="100%" height={125}>
-                  <BarChart data={skillData} layout="vertical" margin={{ left: 10, right: 10, top: 2, bottom: 2 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--glass-border)" />
-                    <XAxis type="number" stroke="var(--text-muted)" fontSize={10} allowDecimals={false} domain={[0, 'dataMax + 1']} />
-                    <YAxis type="category" dataKey="name" stroke="var(--text-muted)" fontSize={10} width={75} />
-                    <Tooltip
-                      contentStyle={{ background: 'var(--glass-elevated)', borderColor: 'var(--glass-border-light)', borderRadius: 10, backdropFilter: 'blur(16px)', fontSize: '0.8rem' }}
-                      formatter={(val) => [`${val} occurrence${val === 1 ? '' : 's'}`, 'Frequency']}
-                    />
-                    <Bar dataKey="value" fill="#38bdf8" radius={[0, 4, 4, 0]} isAnimationActive={false} />
-                  </BarChart>
-                </ResponsiveContainer>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <MetricStripCard label="Technical & Tools" value={skillMix.technical} icon={Cpu} sublabel="Languages, ML, infra" />
+                <MetricStripCard label="Domain & Soft" value={skillMix.professional} icon={Award} sublabel="Leadership & domain" />
               </div>
-            ) : (
-              <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--text-muted)', fontSize: '0.8rem' }}>No skill data recorded yet</div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Student Evaluation & Readiness Assessment */}
-        <div className="glass-panel" style={{ padding: '14px 18px', height: '100%', minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexShrink: 0 }}>
-            <ShieldCheck size={18} style={{ color: 'var(--brand-emerald)' }} />
-            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-              Readiness Assessment
-            </h2>
-          </div>
-
-          <div className="glass-card-spatial" style={{ padding: '12px 14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--brand-ice)', fontSize: '0.82rem', fontWeight: 600, marginBottom: '4px' }}>
-              <Award size={14} /> Domain Competency Profile
+              <MetricStripCard label="Multi-Document Evidence" value={skillMix.multiDoc} icon={ShieldCheck} badge="2+ Docs" sublabel="Confirmed across independent records" />
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-tertiary)', margin: 0, lineHeight: 1.5 }}>
+                Notice: CertiNexus counts actual appearances across documents rather than inventing artificial skill percentage ratings.
+              </p>
             </div>
-            <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.45, margin: 0 }}>
-              {catData.length > 0
-                ? `Primary experience is concentrated in ${catData.map((c) => c.name).join(', ')}. Demonstrated practical industry engagement through verified completion credentials.`
-                : 'Upload certificates to generate your automated academic competency profile.'}
-            </p>
           </div>
+        )}
 
-          <div className="glass-card-spatial" style={{ padding: '12px 14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--brand-emerald)', fontSize: '0.82rem', fontWeight: 600, marginBottom: '4px' }}>
-              <TrendingUp size={14} /> Learning Velocity & Growth
-            </div>
-            <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.45, margin: 0 }}>
-              {totalSkills > 0
-                ? `Acquired ${totalSkills} distinct technical and professional skills across verified achievement records. Demonstrates strong initiative in real-world application.`
-                : 'Skills will automatically appear here once certificates are uploaded and processed by the OCR pipeline.'}
-            </p>
-          </div>
+        {activeTab === 'intelligence' && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr)', gap: '12px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <SpotlightCard className="glass-panel" style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <div>
+                  <h2 className="luxury-serif" style={{ fontSize: '1.18rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                    Classification Confidence Distribution
+                  </h2>
+                  <span style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)' }}>
+                    Platform inference confidence across your {certificates.length} uploaded documents
+                  </span>
+                </div>
+              </div>
 
-          <div className="glass-card-spatial" style={{ padding: '12px 14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--brand-primary-light)', fontSize: '0.82rem', fontWeight: 600, marginBottom: '4px' }}>
-              <Brain size={14} /> Career & Role Recommendation
+              {certificates.length > 0 ? (
+                <div style={{ flex: 1, minHeight: 190, width: '100%' }}>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <BarChart data={intelligenceBreakdown.buckets} margin={{ top: 8, right: 14, left: -14, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--glass-border)" />
+                      <XAxis dataKey="band" stroke="var(--text-muted)" fontSize={11} />
+                      <YAxis stroke="var(--text-muted)" fontSize={10} allowDecimals={false} />
+                      <Tooltip contentStyle={{ background: 'var(--glass-elevated)', borderColor: 'var(--glass-border-light)', borderRadius: 10, fontSize: '0.78rem' }} />
+                      <Bar dataKey="count" fill="#2E7D5B" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <EmptyState icon={Cpu} title="No processed documents yet" />
+              )}
+            </SpotlightCard>
+
+            <div className="ui-editorial-surface" style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '10px', overflowY: 'auto' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div>
+                  <div className="luxury-kicker" style={{ marginBottom: '2px' }}>Platform Usage Telemetry</div>
+                  <h2 className="luxury-serif" style={{ fontSize: '1.18rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                    Processing &amp; Verification Status
+                  </h2>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                  <MetricStripCard label="Verified" value={intelligenceBreakdown.verified} sublabel="User/QR confirmed" />
+                  <MetricStripCard label="Processed" value={intelligenceBreakdown.processed} sublabel="Auto extracted" />
+                  <MetricStripCard label="Needs Review" value={intelligenceBreakdown.review} sublabel="Low conf / flagged" />
+                </div>
+              </div>
+
+              <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--glass-pill)', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <FlaskConical size={14} style={{ color: 'var(--brand-emerald)' }} /> Empirical ML Evaluation Metrics
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>
+                    {mlOverview?.classification_24?.metrics?.accuracy != null
+                      ? `24-Class Acc: ${(Number(mlOverview.classification_24.metrics.accuracy) * 100).toFixed(1)}%`
+                      : 'Not evaluated'}
+                  </span>
+                </div>
+                <p style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', margin: 0, lineHeight: 1.45 }}>
+                  Held-out model accuracy, OCR CER/WER, confusion matrices, and dataset storage audits are strictly separated from personal analytics and live in the ML Research Lab.
+                </p>
+                <SpecularButton variant="ghost" size="xs" onClick={() => navigate('/research')} style={{ alignSelf: 'flex-start', padding: '5px 12px', fontSize: '0.74rem' }}>
+                  Open ML Research Lab <ArrowRight size={12} />
+                </SpecularButton>
+              </div>
             </div>
-            <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.45, margin: 0 }}>
-              Based on your verified skills in programming, databases, web technologies, and software systems, your profile strongly matches Software Developer & AI roles. Consult the AI Assistant tab for detailed role milestones.
-            </p>
           </div>
-        </div>
-      </div>
+        )}
+      </AnimatedContent>
     </div>
   )
 }

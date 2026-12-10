@@ -1,0 +1,335 @@
+/* ============================================================
+   CERTINEXUS AI — PRODUCTION-GRADE ARCHITECTURAL TAB SYSTEM
+   3 Precision Variants: Pill (Primary) | Editorial (Underline) | Segmented (Inspector)
+   ============================================================ */
+
+.luxury-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.luxury-tabs--stretch {
+  display: flex;
+  width: 100%;
+}
+
+.luxury-tabs__track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.luxury-tabs__track::-webkit-scrollbar {
+  display: none;
+}
+
+.luxury-tabs__item {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-body);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  outline: none;
+  transition: color 0.18s ease, opacity 0.18s ease;
+}
+
+.luxury-tabs--stretch .luxury-tabs__item {
+  flex: 1 1 0;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.luxury-tabs__inner {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.luxury-tabs__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.84;
+  transition: opacity 0.18s ease, color 0.18s ease;
+}
+
+.luxury-tabs__label {
+  display: inline-block;
+  line-height: 1;
+}
+
+.luxury-tabs__count {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  line-height: 1.25;
+  transition: all 0.2s ease;
+}
+
+.luxury-tabs__item:focus-visible {
+  outline: 2px solid #5EBE97;
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   VARIANT 1: PILL (Primary Frosted Glass Trough + Solid Emerald Capsule)
+   ============================================================ */
+.luxury-tabs--pill {
+  padding: 4px;
+  border-radius: 9999px;
+  background: rgba(7, 29, 22, 0.52);
+  border: 1px solid rgba(94, 190, 151, 0.2);
+  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.35),
+    inset 0 -1px 0 rgba(214, 247, 232, 0.08),
+    0 8px 22px -10px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="light"] .luxury-tabs--pill {
+  background: rgba(214, 247, 232, 0.62);
+  border-color: rgba(23, 77, 56, 0.15);
+  box-shadow:
+    inset 0 1px 4px rgba(7, 29, 22, 0.08),
+    0 6px 16px -8px rgba(7, 29, 22, 0.14);
+}
+
+.luxury-tabs--pill.luxury-tabs--sm .luxury-tabs__item {
+  height: 31px;
+  padding: 0 13px;
+  border-radius: 9999px;
+  font-size: 0.77rem;
+}
+
+.luxury-tabs--pill.luxury-tabs--md .luxury-tabs__item {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  font-size: 0.83rem;
+}
+
+.luxury-tabs--pill .luxury-tabs__item {
+  color: rgba(214, 247, 232, 0.68);
+}
+
+.luxury-tabs--pill .luxury-tabs__item:hover {
+  color: #D6F7E8;
+}
+
+.luxury-tabs--pill .luxury-tabs__item.is-active {
+  color: #071D16;
+}
+
+.luxury-tabs--pill .luxury-tabs__indicator {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #74D1AA 0%, #5EBE97 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 4px 14px -3px rgba(94, 190, 151, 0.55);
+}
+
+.luxury-tabs--pill .luxury-tabs__count {
+  background: rgba(94, 190, 151, 0.14);
+  color: rgba(214, 247, 232, 0.8);
+}
+
+.luxury-tabs--pill .luxury-tabs__item.is-active .luxury-tabs__count {
+  background: rgba(7, 29, 22, 0.18);
+  color: #071D16;
+}
+
+.luxury-tabs--pill .luxury-tabs__item.is-active .luxury-tabs__icon {
+  opacity: 1;
+}
+
+[data-theme="light"] .luxury-tabs--pill .luxury-tabs__item {
+  color: rgba(7, 29, 22, 0.66);
+}
+
+[data-theme="light"] .luxury-tabs--pill .luxury-tabs__item:hover {
+  color: #071D16;
+}
+
+[data-theme="light"] .luxury-tabs--pill .luxury-tabs__item.is-active {
+  color: #D6F7E8;
+}
+
+[data-theme="light"] .luxury-tabs--pill .luxury-tabs__indicator {
+  background: linear-gradient(180deg, #2E7D5B 0%, #174D38 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(214, 247, 232, 0.28),
+    0 4px 14px -3px rgba(23, 77, 56, 0.4);
+}
+
+[data-theme="light"] .luxury-tabs--pill .luxury-tabs__count {
+  background: rgba(23, 77, 56, 0.1);
+  color: #174D38;
+}
+
+[data-theme="light"] .luxury-tabs--pill .luxury-tabs__item.is-active .luxury-tabs__count {
+  background: rgba(214, 247, 232, 0.22);
+  color: #D6F7E8;
+}
+
+/* ============================================================
+   VARIANT 2: EDITORIAL (Architectural Underline Rail)
+   ============================================================ */
+.luxury-tabs--editorial {
+  width: 100%;
+  border-bottom: 1px solid rgba(94, 190, 151, 0.16);
+}
+
+[data-theme="light"] .luxury-tabs--editorial {
+  border-bottom-color: rgba(23, 77, 56, 0.14);
+}
+
+.luxury-tabs--editorial .luxury-tabs__track {
+  gap: 2px;
+}
+
+.luxury-tabs--editorial .luxury-tabs__item {
+  padding: 8px 14px 10px;
+  border-radius: 10px 10px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+}
+
+.luxury-tabs--editorial .luxury-tabs__item:hover {
+  color: var(--text-primary);
+  background: rgba(94, 190, 151, 0.06);
+}
+
+.luxury-tabs--editorial .luxury-tabs__item.is-active {
+  color: #D6F7E8;
+}
+
+[data-theme="light"] .luxury-tabs--editorial .luxury-tabs__item.is-active {
+  color: #071D16;
+}
+
+.luxury-tabs--editorial .luxury-tabs__indicator {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2E7D5B, #5EBE97, #D6F7E8, #5EBE97);
+  box-shadow: 0 0 12px rgba(94, 190, 151, 0.65);
+  z-index: 2;
+}
+
+[data-theme="light"] .luxury-tabs--editorial .luxury-tabs__indicator {
+  background: linear-gradient(90deg, #174D38, #2E7D5B);
+  box-shadow: 0 0 8px rgba(23, 77, 56, 0.35);
+}
+
+.luxury-tabs--editorial .luxury-tabs__item.is-active .luxury-tabs__icon {
+  color: #5EBE97;
+  opacity: 1;
+}
+
+[data-theme="light"] .luxury-tabs--editorial .luxury-tabs__item.is-active .luxury-tabs__icon {
+  color: #174D38;
+}
+
+.luxury-tabs--editorial .luxury-tabs__count {
+  background: rgba(94, 190, 151, 0.12);
+  color: var(--text-tertiary);
+}
+
+.luxury-tabs--editorial .luxury-tabs__item.is-active .luxury-tabs__count {
+  background: rgba(94, 190, 151, 0.24);
+  color: #D6F7E8;
+}
+
+[data-theme="light"] .luxury-tabs--editorial .luxury-tabs__item.is-active .luxury-tabs__count {
+  background: rgba(23, 77, 56, 0.14);
+  color: #071D16;
+}
+
+/* ============================================================
+   VARIANT 3: SEGMENTED (Dense Inspector / Studio Controls)
+   ============================================================ */
+.luxury-tabs--segmented {
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(7, 29, 22, 0.45);
+  border: 1px solid rgba(94, 190, 151, 0.18);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="light"] .luxury-tabs--segmented {
+  background: rgba(214, 247, 232, 0.55);
+  border-color: rgba(23, 77, 56, 0.14);
+  box-shadow: inset 0 1px 3px rgba(7, 29, 22, 0.08);
+}
+
+.luxury-tabs--segmented .luxury-tabs__item {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 0.72rem;
+  color: var(--text-tertiary);
+}
+
+.luxury-tabs--segmented .luxury-tabs__item:hover {
+  color: var(--text-primary);
+}
+
+.luxury-tabs--segmented .luxury-tabs__item.is-active {
+  color: #D6F7E8;
+}
+
+[data-theme="light"] .luxury-tabs--segmented .luxury-tabs__item.is-active {
+  color: #071D16;
+}
+
+.luxury-tabs--segmented .luxury-tabs__indicator {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(46, 125, 91, 0.85) 0%, rgba(23, 77, 56, 0.92) 100%);
+  border: 1px solid rgba(94, 190, 151, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(214, 247, 232, 0.24),
+    0 2px 8px -2px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="light"] .luxury-tabs--segmented .luxury-tabs__indicator {
+  background: #ffffff;
+  border-color: rgba(23, 77, 56, 0.22);
+  box-shadow: 0 2px 8px -2px rgba(7, 29, 22, 0.14);
+}
+
+.luxury-tabs--segmented .luxury-tabs__count {
+  background: rgba(94, 190, 151, 0.16);
+  color: inherit;
+}

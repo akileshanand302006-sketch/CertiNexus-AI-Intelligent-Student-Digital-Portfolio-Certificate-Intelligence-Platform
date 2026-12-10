@@ -12,6 +12,9 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom'
 import api from '../../lib/api.js'
 import { useAuth } from '../../lib/auth.jsx'
+import GlassSurface from '../common/GlassSurface.jsx'
+import SpotlightCard from '../common/SpotlightCard.jsx'
+import SpecularButton from '../common/SpecularButton.jsx'
 
 export default function AIChatbot() {
   const { user } = useAuth()
@@ -179,18 +182,35 @@ export default function AIChatbot() {
               zIndex: 9999,
             }}
           >
-            <button
+            <GlassSurface
+              width="auto"
+              height="auto"
+              borderRadius={50}
+              borderWidth={0.07}
+              brightness={50}
+              opacity={0.93}
+              blur={11}
+              displace={0.45}
+              backgroundOpacity={0.18}
+              saturation={1.25}
+              distortionScale={-160}
+              redOffset={0}
+              greenOffset={10}
+              blueOffset={20}
+              refraction
+              renderer="auto"
+              style={{ boxShadow: '0 8px 32px rgba(94, 190, 151, 0.35)' }}
+            >
+            <SpecularButton
+              variant="primary"
+              size="sm"
+              radius={50}
               onClick={() => setIsOpen(true)}
-              className="btn-liquid btn-liquid-primary"
               style={{
-                borderRadius: '50px',
                 padding: '12px 20px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px',
-                boxShadow: '0 8px 32px rgba(6, 182, 212, 0.35)',
-                border: '1px solid rgba(56, 189, 248, 0.4)',
-                cursor: 'pointer',
               }}
               title="Open CertiNexus AI Assistant"
             >
@@ -201,7 +221,8 @@ export default function AIChatbot() {
               <span style={{ fontWeight: 700, fontSize: '0.88rem', letterSpacing: '0.02em' }}>
                 AI Assistant
               </span>
-            </button>
+            </SpecularButton>
+            </GlassSurface>
           </motion.div>
         )}
       </AnimatePresence>
@@ -214,7 +235,6 @@ export default function AIChatbot() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 30, scale: 0.92 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-panel"
             style={{
               position: 'fixed',
               bottom: 24,
@@ -222,17 +242,24 @@ export default function AIChatbot() {
               width: 'min(440px, calc(100vw - 32px))',
               height: 'min(620px, calc(100vh - 48px))',
               zIndex: 99999,
-              display: 'flex',
-              flexDirection: 'column',
-              borderRadius: '28px',
-              overflow: 'hidden',
-              boxShadow: '0 20px 60px rgba(0, 0, 0, 0.45), 0 0 40px rgba(56, 189, 248, 0.15)',
-              border: '1px solid var(--glass-border-light)',
-              background: 'var(--glass-elevated)',
-              backdropFilter: 'blur(30px)',
-              WebkitBackdropFilter: 'blur(30px)',
             }}
           >
+            <SpotlightCard
+              className="glass-panel"
+              spotlightSize={300}
+              intensity={0.18}
+              style={{
+                width: '100%',
+                height: '100%',
+                padding: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                borderRadius: '28px',
+                overflow: 'hidden',
+                boxShadow: '0 20px 60px rgba(7, 29, 22, 0.65), 0 0 40px rgba(94, 190, 151, 0.16)',
+                background: 'var(--glass-elevated)',
+              }}
+            >
             {/* Header */}
             <div
               style={{
@@ -250,12 +277,12 @@ export default function AIChatbot() {
                     width: 36,
                     height: 36,
                     borderRadius: '12px',
-                    background: 'linear-gradient(135deg, var(--brand-cyan), var(--brand-blue))',
+                    background: 'linear-gradient(135deg, #2E7D5B, #5EBE97)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#fff',
-                    boxShadow: '0 2px 10px rgba(56, 189, 248, 0.3)',
+                    color: '#071D16',
+                    boxShadow: '0 2px 10px rgba(94, 190, 151, 0.35)',
                   }}
                 >
                   <Sparkles size={18} />
@@ -276,22 +303,22 @@ export default function AIChatbot() {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <button
+                <SpecularButton
+                  variant="icon"
                   onClick={handleClear}
-                  className="icon-action-btn"
                   title="Clear conversation"
                   style={{ width: 30, height: 30 }}
                 >
                   <RotateCcw size={14} />
-                </button>
-                <button
+                </SpecularButton>
+                <SpecularButton
+                  variant="icon"
                   onClick={() => setIsOpen(false)}
-                  className="icon-action-btn"
                   title="Close chat"
                   style={{ width: 30, height: 30 }}
                 >
                   <X size={15} />
-                </button>
+                </SpecularButton>
               </div>
             </div>
 
@@ -327,15 +354,15 @@ export default function AIChatbot() {
                         padding: '12px 16px',
                         borderRadius: isUser ? '20px 20px 4px 20px' : '20px 20px 20px 4px',
                         background: isUser
-                          ? 'linear-gradient(135deg, var(--brand-cyan), var(--brand-blue))'
-                          : 'rgba(255, 255, 255, 0.05)',
-                        border: isUser ? 'none' : '1px solid var(--glass-border)',
-                        color: isUser ? '#ffffff' : 'var(--text-primary)',
+                          ? 'linear-gradient(135deg, #2E7D5B, #174D38)'
+                          : 'rgba(214, 247, 232, 0.06)',
+                        border: isUser ? '1px solid rgba(94, 190, 151, 0.35)' : '1px solid var(--glass-border)',
+                        color: isUser ? '#D6F7E8' : 'var(--text-primary)',
                         fontSize: '0.86rem',
                         lineHeight: 1.55,
                         boxShadow: isUser
-                          ? '0 4px 16px rgba(6, 182, 212, 0.25)'
-                          : '0 2px 10px rgba(0, 0, 0, 0.1)',
+                          ? '0 4px 16px rgba(46, 125, 91, 0.32)'
+                          : '0 2px 10px rgba(7, 29, 22, 0.16)',
                       }}
                     >
                       {isUser ? m.text : renderFormattedText(m.text)}
@@ -391,9 +418,9 @@ export default function AIChatbot() {
                     gap: '6px',
                   }}
                 >
-                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--brand-ice)', animation: 'pulse 1s infinite' }} />
-                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--brand-cyan)', animation: 'pulse 1s infinite 0.2s' }} />
-                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--brand-blue)', animation: 'pulse 1s infinite 0.4s' }} />
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#D6F7E8', animation: 'pulse 1s infinite' }} />
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#5EBE97', animation: 'pulse 1s infinite 0.2s' }} />
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#2E7D5B', animation: 'pulse 1s infinite 0.4s' }} />
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '4px' }}>
                     Consulting your certificate vault...
                   </span>
@@ -417,34 +444,22 @@ export default function AIChatbot() {
                 }}
               >
                 {suggestedQuestions.map((q, idx) => (
-                  <button
+                  <SpecularButton
                     key={idx}
-                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    radius={999}
                     onClick={() => handleSend(q)}
                     disabled={loading}
-                    className="glass-pill"
                     style={{
                       fontSize: '0.74rem',
                       whiteSpace: 'nowrap',
                       padding: '5px 12px',
-                      cursor: 'pointer',
-                      border: '1px solid var(--glass-border-light)',
-                      color: 'var(--text-secondary)',
-                      background: 'rgba(255, 255, 255, 0.04)',
-                      transition: 'all 0.15s ease',
                       flexShrink: 0,
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.color = 'var(--brand-ice)'
-                      e.currentTarget.style.borderColor = 'var(--brand-ice)'
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.color = 'var(--text-secondary)'
-                      e.currentTarget.style.borderColor = 'var(--glass-border-light)'
                     }}
                   >
                     💡 {q}
-                  </button>
+                  </SpecularButton>
                 ))}
               </div>
             )}
@@ -480,27 +495,23 @@ export default function AIChatbot() {
                 }}
               />
 
-              <button
+              <SpecularButton
                 type="submit"
+                variant="primary"
+                radius={14}
                 disabled={!input.trim() || loading}
-                className="btn-liquid btn-liquid-primary"
                 style={{
                   width: 40,
                   height: 40,
-                  borderRadius: '14px',
                   padding: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
                   flexShrink: 0,
-                  opacity: !input.trim() || loading ? 0.4 : 1,
-                  cursor: !input.trim() || loading ? 'not-allowed' : 'pointer',
                 }}
                 title="Send message"
               >
                 <Send size={16} />
-              </button>
+              </SpecularButton>
             </form>
+            </SpotlightCard>
           </motion.div>
         )}
       </AnimatePresence>

@@ -2,7 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
 import { AuthProvider, useAuth } from './lib/auth.jsx'
-import { ThemeProvider } from './context/ThemeContext.jsx'
+import { ThemeProvider, useTheme } from './context/ThemeContext.jsx'
 import Landing from './pages/Landing.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
@@ -18,6 +18,8 @@ import MLResearch from './pages/MLResearch.jsx'
 import ResumeBuilder from './pages/ResumeBuilder.jsx'
 import AIAssistant from './pages/AIAssistant.jsx'
 import AppLayout from './components/layout/AppLayout.jsx'
+import EmeraldBackground from './components/scene/EmeraldBackground.jsx'
+import GlowCursor from './components/common/GlowCursor.jsx'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,11 +32,32 @@ const queryClient = new QueryClient({
   },
 })
 
+function GlobalGlowCursor() {
+  const { isDark } = useTheme()
+  return (
+    <div className="glow-cursor-layer" aria-hidden="true">
+      <GlowCursor
+        color={isDark ? '#5EBE97' : '#174D38'}
+        secondaryColor="#2E7D5B"
+        intensity={isDark ? 1.15 : 0.9}
+        trailWidth={3}
+        linger={1.4}
+        glow={1.2}
+        hotspot={0.8}
+        followSpeed={0.6}
+        clickBurst
+        theme={isDark ? 'dark' : 'light'}
+        quality="high"
+      />
+    </div>
+  )
+}
+
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth()
   if (loading) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg-space)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', position: 'relative', zIndex: 1 }}>
         <div style={{ width: 48, height: 48, borderRadius: '50%', border: '2px solid var(--brand-ice)', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
       </div>
     )
@@ -49,6 +72,10 @@ export default function App() {
       <ThemeProvider>
         <BrowserRouter>
           <AuthProvider>
+            <div className="atmospheric-ambient" />
+            <div className="spatial-grid-overlay" />
+            <EmeraldBackground />
+            <GlobalGlowCursor />
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
@@ -66,7 +93,7 @@ export default function App() {
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/resume" element={<ResumeBuilder />} />
                 <Route path="/assistant" element={<AIAssistant />} />
-                <Route path="/research" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/research" element={<MLResearch />} />
               </Route>
             </Routes>
             <Toaster

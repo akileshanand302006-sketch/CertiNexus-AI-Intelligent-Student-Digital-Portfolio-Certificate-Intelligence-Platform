@@ -1,14 +1,19 @@
 /**
- * CertiNexus AI — Spatial Liquid Glass Login
+ * CertiNexus AI — Premium Split-Card GlassSurface Login
+ * Template-matched Midnight Emerald GlassSurface layout with SpecularButton & GSAP transitions
  */
 
 import { useState } from 'react'
-import { motion } from 'framer-motion'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth.jsx'
-import { Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react'
+import { useTheme } from '../context/ThemeContext.jsx'
+import { Eye, EyeOff, LogIn, AlertCircle, Moon, Sun, Sparkles, Compass, X } from 'lucide-react'
 import toast from 'react-hot-toast'
-import StudentExperience from '../components/scene/StudentExperience.jsx'
+import GlassSurface from '../components/common/GlassSurface.jsx'
+import SpecularButton from '../components/common/SpecularButton.jsx'
+import AnimatedContent from '../components/common/AnimatedContent.jsx'
+import FadeContent from '../components/common/FadeContent.jsx'
+import AuthShowcasePanel from '../components/auth/AuthShowcasePanel.jsx'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -18,6 +23,7 @@ export default function Login() {
   const [error, setError] = useState('')
   const navigate = useNavigate()
   const { login } = useAuth()
+  const { isDark, toggleTheme } = useTheme()
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -36,147 +42,254 @@ export default function Login() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', position: 'relative', overflow: 'hidden' }}>
-      <div className="atmospheric-ambient" />
-      <div className="spatial-grid-overlay" />
-
-      {/* 3D Student Workstation Background */}
-      <StudentExperience scene={5} showCertificate={false} />
-
-      {/* Left Panel — Branding */}
-      <div style={{
-        flex: 1, display: 'flex', flexDirection: 'column',
-        justifyContent: 'center', padding: '48px 64px',
-        position: 'relative', zIndex: 1,
-      }}>
-        <motion.div
-          initial={{ opacity: 0, x: -30 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.6 }}
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '24px 18px',
+        position: 'relative',
+        zIndex: 1,
+        overflowY: 'auto',
+      }}
+    >
+      <AnimatedContent trigger="mount" distance={26} duration={0.6} className="auth-split-shell">
+        <GlassSurface
+          width="100%"
+          height="auto"
+          borderRadius={32}
+          borderWidth={0.07}
+          brightness={50}
+          opacity={0.93}
+          blur={12}
+          displace={0.45}
+          backgroundOpacity={isDark ? 0.22 : 0.42}
+          saturation={1.25}
+          distortionScale={-180}
+          redOffset={0}
+          greenOffset={10}
+          blueOffset={20}
+          refraction
+          renderer="auto"
+          className="glass-surface--auth"
+          style={{ width: '100%' }}
         >
-          <div
-            style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '40px', cursor: 'pointer' }}
-            onClick={() => navigate('/')}
-          >
-            <div className="nav-brand-logo" style={{ width: 40, height: 40, fontSize: '1.2rem' }}>C</div>
-            <span style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.35rem', color: 'var(--text-primary)' }}>
-              CertiNexus AI
-            </span>
-            <span className="status-beacon" />
-          </div>
-
-          <h1 style={{
-            fontFamily: 'var(--font-display)', fontSize: 'clamp(2.2rem, 4vw, 3.2rem)',
-            fontWeight: 800, lineHeight: 1.15, marginBottom: '16px',
-            background: 'linear-gradient(135deg, var(--text-primary) 30%, var(--brand-ice) 100%)',
-            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-          }}>
-            Your achievements.<br />Intelligently organized.
-          </h1>
-        </motion.div>
-      </div>
-
-      {/* Right Panel — Spatial Glass Login Form */}
-      <div style={{
-        flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '32px', position: 'relative', zIndex: 1,
-      }}>
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="glass-panel"
-          style={{ width: '100%', maxWidth: '440px', padding: '40px 36px', borderRadius: '32px' }}
-        >
-          <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.65rem', marginBottom: '8px', color: 'var(--text-primary)' }}>
-            Welcome Back
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '28px' }}>
-            Sign in to access your intelligent credential vault.
-          </p>
-
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
+          <div className="auth-split-grid">
+            {/* Subtle Ambient Emerald Luminescence inside Form Area */}
+            <div
+              aria-hidden="true"
               style={{
-                display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 16px',
-                borderRadius: '12px', background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.25)',
-                color: 'var(--brand-rose)', fontSize: '0.85rem', marginBottom: '20px',
+                position: 'absolute',
+                inset: 0,
+                borderRadius: '32px',
+                pointerEvents: 'none',
+                background: isDark
+                  ? 'radial-gradient(circle 340px at 14% 88%, rgba(94, 190, 151, 0.16), transparent 70%)'
+                  : 'radial-gradient(circle 340px at 14% 88%, rgba(94, 190, 151, 0.28), transparent 70%)',
               }}
-            >
-              <AlertCircle size={16} />
-              <span>{error}</span>
-            </motion.div>
-          )}
+            />
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                Email or Username
-              </label>
-              <input
-                type="text"
-                required
-                className="glass-input-spatial"
-                placeholder="you@domain.edu or username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                Password
-              </label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  className="glass-input-spatial"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  style={{ paddingRight: '44px' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  style={{
-                    position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)',
-                    background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer',
-                  }}
+            {/* LEFT COLUMN: Brand Header Pill + Centered Form + Footer */}
+            <div className="auth-form-pane">
+              {/* Top Pill Logo & Controls */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+                <SpecularButton
+                  variant="ghost"
+                  size="xs"
+                  radius={999}
+                  onClick={() => navigate('/')}
+                  style={{ padding: '7px 14px', fontSize: '0.8rem', gap: '8px' }}
                 >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--brand-ice)', boxShadow: 'var(--beacon-glow)' }} />
+                  <span>CertiNexus</span>
+                </SpecularButton>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <SpecularButton
+                    variant="icon"
+                    onClick={toggleTheme}
+                    title={`Switch to ${isDark ? 'Emerald Daylight' : 'Midnight Emerald'} mode`}
+                    aria-label="Toggle theme"
+                  >
+                    {isDark ? <Moon size={15} /> : <Sun size={15} style={{ color: '#2E7D5B' }} />}
+                  </SpecularButton>
+
+                  <SpecularButton
+                    variant="icon"
+                    className="auth-mobile-close"
+                    onClick={() => navigate('/')}
+                    aria-label="Close login"
+                  >
+                    <X size={15} />
+                  </SpecularButton>
+                </div>
+              </div>
+
+              {/* Centered Form Content */}
+              <div style={{ width: '100%', maxWidth: '340px', margin: '0 auto' }}>
+                <FadeContent trigger="mount" effect="focus" duration={0.65}>
+                  <div style={{ textAlign: 'center', marginBottom: '24px' }}>
+                    <h1
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        fontWeight: 700,
+                        fontSize: '1.7rem',
+                        letterSpacing: '-0.02em',
+                        color: 'var(--text-primary)',
+                        margin: '0 0 6px',
+                      }}
+                    >
+                      Welcome back
+                    </h1>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: 0 }}>
+                      Sign in to access your intelligent credential vault
+                    </p>
+                  </div>
+                </FadeContent>
+
+                {error && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '10px 16px',
+                      borderRadius: '999px',
+                      background: 'rgba(244, 63, 94, 0.14)',
+                      border: '1px solid rgba(244, 63, 94, 0.3)',
+                      color: 'var(--brand-rose)',
+                      fontSize: '0.82rem',
+                      marginBottom: '16px',
+                    }}
+                  >
+                    <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: '6px', paddingLeft: '12px' }}>
+                      Email or Username
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      className="glass-input-spatial"
+                      placeholder="you@university.edu"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: '6px', paddingLeft: '12px' }}>
+                      Password
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        className="glass-input-spatial"
+                        placeholder="••••••••••••"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        style={{ paddingRight: '46px' }}
+                      />
+                      <SpecularButton
+                        variant="icon"
+                        onClick={() => setShowPassword(!showPassword)}
+                        style={{
+                          position: 'absolute',
+                          right: '8px',
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          width: 28,
+                          height: 28,
+                        }}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </SpecularButton>
+                    </div>
+                  </div>
+
+                  <SpecularButton
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    autoAnimate
+                    disabled={loading}
+                    style={{ width: '100%', marginTop: '6px', padding: '13px 20px', fontSize: '0.92rem' }}
+                  >
+                    {loading ? (
+                      <div style={{ width: 18, height: 18, borderRadius: '50%', border: '2px solid currentColor', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
+                    ) : (
+                      <>
+                        <LogIn size={16} />
+                        <span>Sign In</span>
+                      </>
+                    )}
+                  </SpecularButton>
+                </form>
+
+                {/* Two Compact Pill Actions Below Submit (Template Row) */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '12px' }}>
+                  <SpecularButton
+                    variant="ghost"
+                    size="xs"
+                    radius={999}
+                    onClick={() => navigate('/')}
+                    style={{ padding: '10px 12px', fontSize: '0.78rem', gap: '6px' }}
+                  >
+                    <Compass size={14} style={{ color: 'var(--brand-ice)' }} />
+                    <span>Studio Tour</span>
+                  </SpecularButton>
+
+                  <SpecularButton
+                    variant="ghost"
+                    size="xs"
+                    radius={999}
+                    onClick={() => navigate('/register')}
+                    style={{ padding: '10px 12px', fontSize: '0.78rem', gap: '6px' }}
+                  >
+                    <Sparkles size={14} style={{ color: 'var(--brand-emerald)' }} />
+                    <span>New Student</span>
+                  </SpecularButton>
+                </div>
+              </div>
+
+              {/* Bottom Links Bar (Matching Template Footer) */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  marginTop: '28px',
+                  paddingTop: '10px',
+                  fontSize: '0.76rem',
+                  color: 'var(--text-tertiary)',
+                }}
+              >
+                <span>
+                  Don&apos;t have an account?{' '}
+                  <Link to="/register" style={{ color: 'var(--brand-ice)', fontWeight: 600, textDecoration: 'underline' }}>
+                    Sign up
+                  </Link>
+                </span>
+                <Link to="/" style={{ color: 'var(--text-tertiary)', textDecoration: 'underline' }}>
+                  Platform Home
+                </Link>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-liquid btn-liquid-primary"
-              style={{ width: '100%', marginTop: '10px', padding: '14px' }}
-            >
-              {loading ? (
-                <div style={{ width: 18, height: 18, borderRadius: '50%', border: '2px solid #ffffff', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
-              ) : (
-                <>
-                  <LogIn size={16} />
-                  <span>Sign In</span>
-                </>
-              )}
-            </button>
-          </form>
-
-          <div style={{ textAlign: 'center', marginTop: '24px', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-            Don't have an account?{' '}
-            <Link to="/register" style={{ color: 'var(--brand-ice)', fontWeight: 600 }}>
-              Create Account
-            </Link>
+            {/* RIGHT COLUMN: Rich Midnight Emerald Showcase Panel with Floating GlassSurface Widgets */}
+            <AuthShowcasePanel mode="login" onClose={() => navigate('/')} />
           </div>
-        </motion.div>
-      </div>
+        </GlassSurface>
+      </AnimatedContent>
     </div>
   )
 }

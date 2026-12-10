@@ -1,5 +1,8 @@
 import React from 'react'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
+import SpotlightCard from './SpotlightCard.jsx'
+import SpecularButton from './SpecularButton.jsx'
+import AnimatedContent from './AnimatedContent.jsx'
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -35,7 +38,8 @@ export default class ErrorBoundary extends React.Component {
             textAlign: 'center',
           }}
         >
-          <div
+          <AnimatedContent trigger="mount" distance={30} duration={0.5}>
+          <SpotlightCard
             className="glass-panel"
             style={{
               maxWidth: 480,
@@ -64,15 +68,17 @@ export default class ErrorBoundary extends React.Component {
             <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '20px' }}>
               CertiNexus AI encountered an interface rendering delay. Click below to instantly re-initialize this view.
             </p>
-            <button
+            <SpecularButton
+              variant="primary"
+              size="sm"
               onClick={this.handleReset}
-              className="btn-liquid btn-liquid-primary"
               style={{ margin: '0 auto', padding: '8px 20px', fontSize: '0.85rem' }}
             >
               <RefreshCw size={15} />
               <span>Restore View</span>
-            </button>
-          </div>
+            </SpecularButton>
+            </SpotlightCard>
+          </AnimatedContent>
         </div>
       )
     }

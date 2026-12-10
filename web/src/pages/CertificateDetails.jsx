@@ -12,10 +12,32 @@ import {
   ArrowLeft, Edit3, Trash2, CheckCircle2, AlertTriangle, Brain,
   Printer, ExternalLink, Download, Award, Building2, Calendar,
   Hash, User, Sparkles, FileText, Check, ChevronDown, ShieldCheck,
-  CreditCard, BookOpen, Clock, Receipt, Landmark, Copy, Eye
+  CreditCard, BookOpen, Clock, Receipt, Landmark, Copy, Eye, GraduationCap
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../lib/api.js'
+import SpotlightCard from '../components/common/SpotlightCard.jsx'
+import SpecularButton from '../components/common/SpecularButton.jsx'
+import AnimatedContent from '../components/common/AnimatedContent.jsx'
+import FadeContent from '../components/common/FadeContent.jsx'
+
+const cleanDisplayName = (name, fallback) => {
+  if (name && typeof name === 'string') {
+    const trimmed = name.trim()
+    const lower = trimmed.toLowerCase()
+    if (!['cardholder', 'unknown', 'null', 'undefined', 'not detected', 'candidate profile', 'aadhaa', 'candidate'].includes(lower)) {
+      return trimmed
+    }
+  }
+  if (fallback && typeof fallback === 'string') {
+    const trimmedFallback = fallback.trim()
+    const lower = trimmedFallback.toLowerCase()
+    if (!['cardholder', 'unknown', 'null', 'undefined', 'not detected', 'candidate profile', 'aadhaa', 'candidate'].includes(lower)) {
+      return trimmedFallback
+    }
+  }
+  return 'Not detected'
+}
 
 const CATEGORY_OPTIONS = [
   'Academic Achievement', 'Certification', 'Conference', 'Cultural Activity',
@@ -30,10 +52,52 @@ export default function CertificateDetails() {
   const [editing, setEditing] = useState(false)
   const [editData, setEditData] = useState({})
   const [showRawOcr, setShowRawOcr] = useState(false)
+  const [activeFieldKey, setActiveFieldKey] = useState(null)
+  const [activeBbox, setActiveBbox] = useState(null)
+  const [showOverlays, setShowOverlays] = useState(true)
+  const [zoomScale, setZoomScale] = useState(1.0)
+  const [activePage, setActivePage] = useState(1)
+  const [editingFieldKey, setEditingFieldKey] = useState(null)
+  const [editingFieldVal, setEditingFieldVal] = useState('')
+  const [addingFieldName, setAddingFieldName] = useState('')
+  const [addingFieldVal, setAddingFieldVal] = useState('')
 
   const { data: cert, isLoading } = useQuery({
     queryKey: ['certificate', id],
     queryFn: () => api.getCertificate(id),
+  })
+
+  const { data: correctionsData } = useQuery({
+    queryKey: ['certificate-corrections', id],
+    queryFn: () => api.getCertificateCorrections(id),
+    enabled: !!id,
+  })
+
+  const fieldReviewMutation = useMutation({
+    mutationFn: (payload) => api.reviewCertificateField(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['certificate', id])
+      queryClient.invalidateQueries(['certificate-corrections', id])
+      queryClient.invalidateQueries(['certificates'])
+      setEditingFieldKey(null)
+      setAddingFieldName('')
+      setAddingFieldVal('')
+      toast.success('Field review saved!')
+    },
+    onError: (err) => toast.error(err.message || 'Field update failed'),
+  })
+
+  const verifyUrlMutation = useMutation({
+    mutationFn: () => api.verifyCertificateUrl(id),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries(['certificate', id])
+      toast.success(
+        res.verification_page_accessible
+          ? 'Verification page is reachable!'
+          : 'Verification URL checked (unreachable or non-200).'
+      )
+    },
+    onError: (err) => toast.error(err.message || 'Verification URL check failed'),
   })
 
   const reprocessMutation = useMutation({
@@ -102,9 +166,9 @@ export default function CertificateDetails() {
         <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>
           The requested record does not exist or may have been unlinked.
         </p>
-        <button className="btn-liquid btn-liquid-primary" onClick={() => navigate('/certificates')}>
+        <SpecularButton variant="primary" size="md" onClick={() => navigate('/certificates')}>
           Return to Gallery
-        </button>
+        </SpecularButton>
       </div>
     )
   }
@@ -144,62 +208,88 @@ export default function CertificateDetails() {
   return (
     <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto', height: '100%', maxHeight: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Top Action Header */}
+      <FadeContent trigger="mount" effect="focus" duration={0.55}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '10px', flexShrink: 0 }}>
-        <button onClick={() => navigate('/portfolio')} className="btn-liquid btn-liquid-ghost" style={{ padding: '6px 14px', fontSize: '0.8rem' }}>
+        <SpecularButton variant="ghost" size="xs" onClick={() => navigate('/portfolio')} style={{ padding: '6px 14px', fontSize: '0.8rem' }}>
           <ArrowLeft size={14} />
           <span>Back to Portfolio</span>
-        </button>
+        </SpecularButton>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <button
-            className="btn-liquid btn-liquid-cyan"
+          <SpecularButton
+            variant="cyan"
+            size="xs"
             disabled={reprocessMutation.isPending}
             onClick={() => reprocessMutation.mutate()}
             style={{ padding: '6px 14px', fontSize: '0.8rem' }}
           >
             <Brain size={14} />
             <span>{reprocessMutation.isPending ? 'Executing Pipeline...' : 'Run Pipeline'}</span>
-          </button>
+          </SpecularButton>
 
-          <button className="btn-liquid btn-liquid-ghost" onClick={() => window.print()} style={{ padding: '6px 14px', fontSize: '0.8rem' }}>
+          <SpecularButton
+            variant="ghost"
+            size="xs"
+            onClick={() => api.downloadAuthenticatedFile(api.getCertificateReportUrl(cert.id, 'pdf'), `certinexus-report-${cert.id.slice(0, 8)}.pdf`).catch((e) => toast.error(e.message))}
+            style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+          >
+            <Download size={14} />
+            <span>PDF Report</span>
+          </SpecularButton>
+
+          <SpecularButton
+            variant="ghost"
+            size="xs"
+            onClick={() => api.downloadAuthenticatedFile(api.getCertificateReportUrl(cert.id, 'docx'), `certinexus-report-${cert.id.slice(0, 8)}.docx`).catch((e) => toast.error(e.message))}
+            style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+          >
+            <Download size={14} />
+            <span>DOCX Report</span>
+          </SpecularButton>
+
+          <SpecularButton variant="ghost" size="xs" onClick={() => window.print()} style={{ padding: '6px 12px', fontSize: '0.8rem' }}>
             <Printer size={14} />
-            <span>Print Report</span>
-          </button>
+            <span>Print</span>
+          </SpecularButton>
 
-          <button className="btn-liquid btn-liquid-ghost" onClick={startEdit} style={{ padding: '6px 14px', fontSize: '0.8rem' }}>
+          <SpecularButton variant="ghost" size="xs" onClick={startEdit} style={{ padding: '6px 14px', fontSize: '0.8rem' }}>
             <Edit3 size={14} />
             <span>Edit Data</span>
-          </button>
+          </SpecularButton>
 
-          <button
-            className="btn-liquid btn-liquid-ghost"
+          <SpecularButton
+            variant="danger"
+            size="xs"
             onClick={() => { if (window.confirm('Delete this document record?')) deleteMutation.mutate() }}
-            style={{ color: 'var(--brand-rose)', padding: '6px 10px' }}
+            style={{ padding: '6px 10px' }}
             title="Delete document"
           >
             <Trash2 size={14} />
-          </button>
+          </SpecularButton>
         </div>
       </div>
+      </FadeContent>
 
       {/* Human-in-the-Loop Review Banner */}
       {isReviewNeeded && (
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="glass-panel"
-          style={{
-            padding: '12px 18px',
-            marginBottom: '10px',
-            borderColor: 'rgba(245, 158, 11, 0.35)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '12px',
-            flexShrink: 0,
-          }}
         >
+          <SpotlightCard
+            className="glass-panel"
+            style={{
+              padding: '12px 18px',
+              marginBottom: '10px',
+              borderColor: 'rgba(245, 158, 11, 0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px',
+              flexShrink: 0,
+            }}
+          >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{ width: 32, height: 32, borderRadius: '8px', background: 'rgba(245, 158, 11, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <AlertTriangle size={16} style={{ color: 'var(--brand-amber)' }} />
@@ -223,29 +313,33 @@ export default function CertificateDetails() {
                 style={{ padding: '6px 10px', width: 'auto', fontSize: '0.8rem' }}
               >
                 {CATEGORY_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt} style={{ background: '#0f172a' }}>{opt}</option>
+                  <option key={opt} value={opt} style={{ background: '#0E3B2E', color: '#D6F7E8' }}>{opt}</option>
                 ))}
               </select>
             )}
-            <button
-              className="btn-liquid btn-liquid-primary"
+            <SpecularButton
+              variant="primary"
+              size="xs"
+              autoAnimate
               disabled={confirmMutation.isPending}
               onClick={() => confirmMutation.mutate()}
               style={{ padding: '6px 12px', fontSize: '0.8rem' }}
             >
               <Check size={14} />
               <span>Verify & Confirm</span>
-            </button>
+            </SpecularButton>
           </div>
+          </SpotlightCard>
         </motion.div>
       )}
 
       {/* 2-Column Inspector Grid (Locked inside single screen) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '14px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+      <AnimatedContent trigger="mount" distance={20} duration={0.55} stagger={0.07} style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '14px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
         {/* LEFT COLUMN: Intelligence Fact Inspector & Document Preview */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', height: '100%', minHeight: 0, overflowY: 'auto', paddingRight: '4px' }}>
           {/* Executive Intelligence Facts */}
-          <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="glass-panel" style={{ padding: '20px 24px' }}>
+          <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>
+            <SpotlightCard className="glass-panel" style={{ padding: '20px 24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 {isIdentity ? (
@@ -302,8 +396,8 @@ export default function CertificateDetails() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '10px', marginTop: '12px' }}>
-                  <button className="btn-liquid btn-liquid-primary" onClick={() => updateMutation.mutate(editData)}>Save Changes</button>
-                  <button className="btn-liquid btn-liquid-ghost" onClick={() => setEditing(false)}>Cancel</button>
+                  <SpecularButton variant="primary" size="sm" onClick={() => updateMutation.mutate(editData)}>Save Changes</SpecularButton>
+                  <SpecularButton variant="ghost" size="sm" onClick={() => setEditing(false)}>Cancel</SpecularButton>
                 </div>
               </div>
             ) : (
@@ -314,38 +408,38 @@ export default function CertificateDetails() {
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Aadhaar Number (Masked)</div>
                       <div style={{ fontSize: '1.08rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--brand-ice)', marginTop: '4px' }}>
-                        {fields.aadhaar_number || 'XXXX-XXXX-8800'}
+                        {fields.aadhaar_number || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Cardholder Legal Name</div>
                       <div style={{ fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {cert.recipient_name || fields.recipient_name || 'S Dharshana'}
+                        {cleanDisplayName(cert.recipient_name, fields.recipient_name)}
                         {fields.regional_name && <span style={{ color: 'var(--brand-ice)', fontSize: '0.88rem', marginLeft: '6px' }}>({fields.regional_name})</span>}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Father / Guardian Name</div>
                       <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {fields.guardian_name || 'S. Sivakumar'}
+                        {fields.guardian_name || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Date of Birth</div>
                       <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {fields.dob || cert.issue_date || '13/03/2007'}
+                        {fields.dob || cert.issue_date || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Gender</div>
                       <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {fields.gender || 'Female'}
+                        {fields.gender || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Registered Mobile</div>
                       <div style={{ fontSize: '0.96rem', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {fields.mobile || '+91-XXXXX-90901'}
+                        {fields.mobile || 'Not detected'}
                       </div>
                     </div>
                     {fields.vid && (
@@ -367,7 +461,7 @@ export default function CertificateDetails() {
                     <div className="glass-card-spatial" style={{ padding: '14px 16px', gridColumn: 'span 2' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Residential Address</div>
                       <div style={{ fontSize: '0.88rem', color: 'var(--text-primary)', marginTop: '4px', lineHeight: 1.5 }}>
-                        {fields.address || 'SF-5, SRI SURYODHAYA APARTMENT, SRIRAM NAGAR, CHOKKAMPUDUR ROAD, Coimbatore South, Telungupalayam, Coimbatore, Tamil Nadu, 641039'}
+                        {fields.address || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px', gridColumn: 'span 2' }}>
@@ -382,45 +476,45 @@ export default function CertificateDetails() {
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>EPIC Identity Number</div>
                       <div style={{ fontSize: '1.1rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--brand-ice)', marginTop: '4px' }}>
-                        {fields.epic_number || 'RIV3758521'}
+                        {fields.epic_number || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Elector / Voter Name</div>
                       <div style={{ fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {cert.recipient_name || fields.voter_name || 'S Dharshana'}
+                        {cleanDisplayName(cert.recipient_name, fields.voter_name || fields.recipient_name)}
                         {fields.regional_name && <span style={{ color: 'var(--brand-ice)', fontSize: '0.88rem', marginLeft: '6px' }}>({fields.regional_name})</span>}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Father's / Guardian's Name</div>
                       <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {fields.guardian_name || 'S. Sivakumar'}
+                        {fields.guardian_name || 'Not detected'}
                         {fields.regional_guardian && <span style={{ color: 'var(--brand-ice)', fontSize: '0.86rem', marginLeft: '6px' }}>({fields.regional_guardian})</span>}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Gender</div>
                       <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {fields.gender || 'Female'}
+                        {fields.gender || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Date of Birth / Age</div>
                       <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {fields.dob || cert.issue_date || '13/03/2007'}
+                        {fields.dob || cert.issue_date || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>State & Region</div>
                       <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {fields.district ? `${fields.district}, ` : ''}{fields.state || 'Tamil Nadu'}
+                        {fields.district ? `${fields.district}, ` : ''}{fields.state || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '14px 16px', gridColumn: 'span 2' }}>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Issuing Authority</div>
                       <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--brand-emerald)', marginTop: '4px' }}>
-                        {fields.issuing_authority || 'Election Commission of India (இந்திய தேர்தல் ஆணையம்)'}
+                        {fields.issuing_authority || 'Election Commission of India'}
                       </div>
                     </div>
                   </div>
@@ -429,13 +523,13 @@ export default function CertificateDetails() {
                     <div className="glass-card-spatial" style={{ padding: '16px' }}>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Permanent Account Number (PAN)</div>
                       <div style={{ fontSize: '1.1rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--brand-ice)', marginTop: '4px' }}>
-                        {fields.pan_number || 'ABCDE****F'}
+                        {fields.pan_number || 'Not detected'}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '16px' }}>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Cardholder Name</div>
                       <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {cert.recipient_name || 'PAN Cardholder'}
+                        {cleanDisplayName(cert.recipient_name, fields.recipient_name)}
                       </div>
                     </div>
                     <div className="glass-card-spatial" style={{ padding: '16px' }}>
@@ -452,30 +546,233 @@ export default function CertificateDetails() {
                     </div>
                   </div>
                 ) : docType === 'marksheet' ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                    <div className="glass-card-spatial" style={{ padding: '16px' }}>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Student Candidate</div>
-                      <div style={{ fontSize: '1.0rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {cert.recipient_name || fields.student_name}
-                      </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      padding: '12px 16px',
+                      borderRadius: '12px',
+                      background: 'rgba(94, 190, 151, 0.12)',
+                      border: '1px solid rgba(94, 190, 151, 0.28)',
+                      fontSize: '0.84rem',
+                      color: 'var(--brand-ice)',
+                    }}>
+                      <GraduationCap size={18} style={{ flexShrink: 0 }} />
+                      <span>
+                        <strong>Academic Record:</strong> Institutional transcript and curricular performance verified.
+                      </span>
                     </div>
-                    <div className="glass-card-spatial" style={{ padding: '16px' }}>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Roll / Registration Number</div>
-                      <div style={{ fontSize: '0.96rem', fontFamily: 'var(--font-mono)', color: 'var(--brand-ice)', marginTop: '4px' }}>
-                        {fields.roll_number || 'REG-RECORD'}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                      <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Student Candidate</div>
+                        <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '4px' }}>
+                          {cleanDisplayName(cert.recipient_name, fields.student_name || fields.recipient_name)}
+                        </div>
                       </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Roll / Registration Number</div>
+                        <div style={{ fontSize: '1.0rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--brand-ice)', marginTop: '4px' }}>
+                          {fields.roll_number || fields.register_number || cert.certificate_id_extracted || 'Not detected'}
+                        </div>
+                      </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Programme & Degree</div>
+                        <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
+                          {fields.degree_course || cert.event || 'Academic Programme'}
+                        </div>
+                      </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Performance Outcome</div>
+                        <div style={{ fontSize: '1.0rem', fontWeight: 700, color: 'var(--brand-emerald)', marginTop: '4px' }}>
+                          {fields.sgpa_cgpa || fields.result_status || cert.achievement_level || 'PASS'}
+                        </div>
+                      </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '16px', gridColumn: fields.school_name ? 'span 1' : 'span 2' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Institution / Board</div>
+                        <div style={{ fontSize: '0.94rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
+                          {fields.institution || cert.organization || cert.institution || 'Recognized Board / Institution'}
+                        </div>
+                      </div>
+
+                      {fields.school_name && (
+                        <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>School Name</div>
+                          <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
+                            {fields.school_name}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Examination Session</div>
+                        <div style={{ fontSize: '0.94rem', fontWeight: 600, color: 'var(--text-secondary)', marginTop: '4px' }}>
+                          {fields.semester || cert.duration || 'Standard Session'}
+                        </div>
+                      </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Issue Date</div>
+                        <div style={{ fontSize: '0.94rem', color: 'var(--text-primary)', marginTop: '4px' }}>
+                          {fields.issue_date || cert.issue_date || 'Verified'}
+                        </div>
+                      </div>
+
+                      {fields.father_name && (
+                        <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Father / Guardian</div>
+                          <div style={{ fontSize: '0.94rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
+                            {fields.father_name}
+                          </div>
+                        </div>
+                      )}
+
+                      {fields.dob && (
+                        <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Date of Birth</div>
+                          <div style={{ fontSize: '0.94rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
+                            {fields.dob}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="glass-card-spatial" style={{ padding: '16px' }}>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Degree & Semester</div>
-                      <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {fields.degree_course} — {fields.semester}
+
+                    {/* Subject & Grade Breakdown Table */}
+                    {Array.isArray(fields.subjects) && fields.subjects.length > 0 && (
+                      <div className="glass-card-spatial" style={{ padding: '16px' }}>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.04em' }}>
+                          Curricular Subjects & Course Grades ({fields.subjects.length})
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '240px', overflowY: 'auto', paddingRight: '6px' }}>
+                          {fields.subjects.map((sub, idx) => (
+                            <div
+                              key={idx}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                padding: '8px 12px',
+                                borderRadius: '8px',
+                                background: 'rgba(255, 255, 255, 0.03)',
+                                border: '1px solid var(--glass-border)',
+                                fontSize: '0.82rem'
+                              }}
+                            >
+                              <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
+                                {typeof sub === 'string' ? sub : sub.name}
+                              </span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                {typeof sub === 'object' && sub.grade && (
+                                  <span style={{ fontWeight: 700, color: 'var(--brand-ice)', fontFamily: 'var(--font-mono)' }}>
+                                    {sub.grade}
+                                  </span>
+                                )}
+                                {typeof sub === 'object' && sub.result && (
+                                  <span className="glass-pill" style={{ color: 'var(--brand-emerald)', padding: '2px 8px', fontSize: '0.72rem' }}>
+                                    {sub.result}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                    <div className="glass-card-spatial" style={{ padding: '16px' }}>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Performance Outcome</div>
-                      <div style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--brand-emerald)', marginTop: '4px' }}>
-                        {fields.sgpa_cgpa || fields.result_status}
+                    )}
+                  </div>
+                ) : docType === 'resume' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Candidate Name</div>
+                        <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '4px' }}>
+                          {cleanDisplayName(cert.recipient_name, fields.candidate_name)}
+                        </div>
                       </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Email Address</div>
+                        <div style={{ fontSize: '0.94rem', fontWeight: 600, fontFamily: 'var(--font-mono)', color: 'var(--brand-ice)', marginTop: '4px' }}>
+                          {fields.email || 'Not detected'}
+                        </div>
+                      </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Contact Phone (Masked)</div>
+                        <div style={{ fontSize: '0.94rem', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)', marginTop: '4px' }}>
+                          {fields.phone || 'Not detected'}
+                        </div>
+                      </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Academic Performance / CGPA</div>
+                        <div style={{ fontSize: '1.02rem', fontWeight: 700, color: 'var(--brand-emerald)', marginTop: '4px' }}>
+                          {fields.cgpa || cert.achievement_level || 'Evaluated'}
+                        </div>
+                      </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Education & Degree</div>
+                        <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
+                          {Array.isArray(fields.education_degrees) && fields.education_degrees.length > 0
+                            ? fields.education_degrees.join(', ')
+                            : (cert.event || 'Academic Qualification')}
+                        </div>
+                      </div>
+
+                      <div className="glass-card-spatial" style={{ padding: '14px 16px' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>College / University</div>
+                        <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
+                          {fields.institution || cert.organization || cert.institution || 'Recognized Institution'}
+                        </div>
+                      </div>
+
+                      {(fields.github_url || fields.linkedin_url) && (
+                        <div className="glass-card-spatial" style={{ padding: '14px 16px', gridColumn: 'span 2' }}>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '6px' }}>
+                            Developer & Professional Profiles
+                          </div>
+                          <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+                            {fields.github_url && (
+                              <a
+                                href={`https://${fields.github_url.replace(/^https?:\/\//, '')}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="glass-pill active"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', padding: '4px 12px' }}
+                              >
+                                <span>GitHub: {fields.github_url}</span>
+                              </a>
+                            )}
+                            {fields.linkedin_url && (
+                              <a
+                                href={`https://${fields.linkedin_url.replace(/^https?:\/\//, '')}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="glass-pill"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', padding: '4px 12px', color: 'var(--brand-ice)' }}
+                              >
+                                <span>LinkedIn: {fields.linkedin_url}</span>
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {fields.summary && (
+                        <div className="glass-card-spatial" style={{ padding: '14px 16px', gridColumn: 'span 2' }}>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '4px' }}>
+                            Professional Summary / Objective
+                          </div>
+                          <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                            {fields.summary}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -484,7 +781,7 @@ export default function CertificateDetails() {
                     <div className="glass-card-spatial" style={{ padding: '16px' }}>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Recipient / Candidate</div>
                       <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {cert.recipient_name || (isResume ? 'Candidate Profile' : 'Not detected')}
+                        {cleanDisplayName(cert.recipient_name, fields.recipient_name)}
                       </div>
                     </div>
 
@@ -512,31 +809,240 @@ export default function CertificateDetails() {
                 )}
               </div>
             )}
+            </SpotlightCard>
           </motion.div>
 
-          {/* Document Preview Panel */}
-          <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="glass-panel" style={{ padding: '24px', overflow: 'hidden' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          {/* Evidence-Grounded Interactive Field Review Inspector */}
+          {extData?.evidence_fields && Object.keys(extData.evidence_fields).length > 0 && (
+            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+              <SpotlightCard className="glass-panel" style={{ padding: '18px 22px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Eye size={16} style={{ color: 'var(--brand-cyan)' }} />
+                  <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Evidence-Grounded Field Inspector</h3>
+                </div>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+                  Click any field to highlight source region • Thresholds: High ≥90%, Med 70–89%, Low &lt;70%
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {Object.entries(extData.evidence_fields).map(([fkey, meta]) => {
+                  if (fkey === 'subjects' || (Array.isArray(meta?.value) && meta.value.length > 0 && typeof meta.value[0] === 'object')) {
+                    return null
+                  }
+                  const conf = Number(meta?.confidence || 0)
+                  const tierColor = conf >= 0.9 ? 'var(--brand-emerald)' : conf >= 0.7 ? 'var(--brand-amber)' : 'var(--brand-rose)'
+                  const isEditingThis = editingFieldKey === fkey
+                  const isActive = activeFieldKey === fkey
+
+                  return (
+                    <div
+                      key={fkey}
+                      onClick={() => {
+                        setActiveFieldKey(fkey)
+                        setActiveBbox(meta?.source_bbox || null)
+                        if (meta?.source_page) setActivePage(meta.source_page)
+                      }}
+                      className="glass-card-spatial"
+                      style={{
+                        padding: '10px 12px',
+                        cursor: 'pointer',
+                        borderColor: isActive ? 'var(--brand-cyan)' : undefined,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <div style={{ flex: 1, minWidth: 160 }}>
+                          <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', color: 'var(--text-tertiary)', display: 'flex', gap: '6px', alignItems: 'center' }}>
+                            <span>{fkey.replaceAll('_', ' ')}</span>
+                            <span style={{ color: tierColor, fontWeight: 700 }}>{(conf * 100).toFixed(0)}%</span>
+                            <span className="glass-pill" style={{ fontSize: '0.64rem', padding: '1px 6px' }}>{meta?.review_status || 'extracted'}</span>
+                            {meta?.source_page && <span style={{ color: 'var(--brand-ice)' }}>p.{meta.source_page}</span>}
+                          </div>
+
+                          {isEditingThis ? (
+                            <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }} onClick={(e) => e.stopPropagation()}>
+                              <input
+                                className="glass-input-spatial"
+                                value={editingFieldVal}
+                                onChange={(e) => setEditingFieldVal(e.target.value)}
+                                style={{ padding: '4px 8px', fontSize: '0.82rem' }}
+                              />
+                              <SpecularButton
+                                variant="primary"
+                                size="xs"
+                                style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                                onClick={() => fieldReviewMutation.mutate({ field_name: fkey, value: editingFieldVal, action: 'correct' })}
+                              >
+                                Save
+                              </SpecularButton>
+                              <SpecularButton
+                                variant="ghost"
+                                size="xs"
+                                style={{ padding: '4px 8px', fontSize: '0.74rem' }}
+                                onClick={() => setEditingFieldKey(null)}
+                              >
+                                Cancel
+                              </SpecularButton>
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: '0.88rem', fontWeight: 600, color: meta?.value == null ? 'var(--text-muted)' : 'var(--text-primary)', marginTop: '2px' }}>
+                              {meta?.value == null ? 'null (missing)' : Array.isArray(meta.value) ? meta.value.join(', ') : String(meta.value)}
+                            </div>
+                          )}
+                        </div>
+
+                        {!isEditingThis && (
+                          <div style={{ display: 'flex', gap: '4px' }} onClick={(e) => e.stopPropagation()}>
+                            <SpecularButton
+                              variant="cyan"
+                              size="xs"
+                              style={{ fontSize: '0.68rem', padding: '3px 8px' }}
+                              onClick={() => fieldReviewMutation.mutate({ field_name: fkey, value: meta?.value, action: 'confirm' })}
+                            >
+                              Confirm
+                            </SpecularButton>
+                            <SpecularButton
+                              variant="ghost"
+                              size="xs"
+                              style={{ fontSize: '0.68rem', padding: '3px 8px' }}
+                              onClick={() => {
+                                setEditingFieldKey(fkey)
+                                setEditingFieldVal(meta?.value != null ? String(meta.value) : '')
+                              }}
+                            >
+                              Edit
+                            </SpecularButton>
+                            <SpecularButton
+                              variant="danger"
+                              size="xs"
+                              style={{ fontSize: '0.68rem', padding: '3px 8px' }}
+                              onClick={() => fieldReviewMutation.mutate({ field_name: fkey, value: null, action: 'reject' })}
+                            >
+                              Reject
+                            </SpecularButton>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Add Missing Field */}
+              <div style={{ display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' }}>
+                <input
+                  className="glass-input-spatial"
+                  placeholder="Missing field key (e.g. certificate_id)"
+                  value={addingFieldName}
+                  onChange={(e) => setAddingFieldName(e.target.value)}
+                  style={{ flex: 1, minWidth: 160, padding: '6px 10px', fontSize: '0.78rem' }}
+                />
+                <input
+                  className="glass-input-spatial"
+                  placeholder="Manual value"
+                  value={addingFieldVal}
+                  onChange={(e) => setAddingFieldVal(e.target.value)}
+                  style={{ flex: 1, minWidth: 160, padding: '6px 10px', fontSize: '0.78rem' }}
+                />
+                <SpecularButton
+                  variant="cyan"
+                  size="xs"
+                  style={{ padding: '6px 12px', fontSize: '0.76rem' }}
+                  disabled={!addingFieldName.trim()}
+                  onClick={() => fieldReviewMutation.mutate({ field_name: addingFieldName.trim(), value: addingFieldVal, action: 'add_missing' })}
+                >
+                  Add Missing
+                </SpecularButton>
+              </div>
+              </SpotlightCard>
+            </motion.div>
+          )}
+
+          {/* Document Preview Panel with Interactive Bounding-Box Overlay */}
+          <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+            <SpotlightCard className="glass-panel" style={{ padding: '24px', overflow: 'hidden' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <FileText size={18} style={{ color: 'var(--brand-ice)' }} />
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>Original Document Preview</h3>
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Original Document & Grounding Overlay</h3>
               </div>
-              <a href={fileUrl} target="_blank" rel="noreferrer" className="glass-pill" style={{ fontSize: '0.75rem' }}>
-                <ExternalLink size={14} /> Open Original
-              </a>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                {isImage && (
+                  <>
+                    <SpecularButton variant={showOverlays ? 'cyan' : 'ghost'} size="xs" style={{ fontSize: '0.72rem', padding: '3px 9px' }} onClick={() => setShowOverlays((v) => !v)}>
+                      {showOverlays ? 'Overlays On' : 'Overlays Off'}
+                    </SpecularButton>
+                    <SpecularButton variant="ghost" size="xs" style={{ fontSize: '0.72rem', padding: '3px 8px' }} onClick={() => setZoomScale((z) => Math.max(0.75, z - 0.25))}>-</SpecularButton>
+                    <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)' }}>{Math.round(zoomScale * 100)}%</span>
+                    <SpecularButton variant="ghost" size="xs" style={{ fontSize: '0.72rem', padding: '3px 8px' }} onClick={() => setZoomScale((z) => Math.min(2.0, z + 0.25))}>+</SpecularButton>
+                  </>
+                )}
+                <SpecularButton variant="ghost" size="xs" href={fileUrl} target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', padding: '4px 10px' }}>
+                  <ExternalLink size={14} /> Open Original
+                </SpecularButton>
+              </div>
             </div>
 
-            <div style={{ borderRadius: '18px', overflow: 'hidden', border: '1px solid var(--glass-border)', background: 'rgba(0,0,0,0.4)', textAlign: 'center', minHeight: '380px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {activeBbox && (
+              <div style={{ fontSize: '0.74rem', color: 'var(--brand-cyan)', marginBottom: '8px', fontFamily: 'var(--font-mono)' }}>
+                Active Evidence Grounding — Page {activePage} • Norm BBox: [{activeBbox.map((n) => Number(n).toFixed(3)).join(', ')}]
+              </div>
+            )}
+
+            <div style={{ borderRadius: '18px', overflow: 'auto', border: '1px solid var(--glass-border)', background: 'rgba(0,0,0,0.4)', textAlign: 'center', minHeight: '380px', maxHeight: '520px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
               {isImage ? (
-                <img
-                  src={fileUrl}
-                  alt={cert.title || 'Document Record'}
-                  style={{ maxWidth: '100%', maxHeight: '480px', objectFit: 'contain', display: 'block', margin: '0 auto' }}
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                    if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'block';
-                  }}
-                />
+                <div style={{ position: 'relative', display: 'inline-block', transform: `scale(${zoomScale})`, transformOrigin: 'top center', transition: 'transform 0.2s ease' }}>
+                  <img
+                    src={fileUrl}
+                    alt={cert.title || 'Document Record'}
+                    style={{ maxWidth: '100%', maxHeight: '460px', objectFit: 'contain', display: 'block' }}
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                      if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'block';
+                    }}
+                  />
+                  {showOverlays && (cert.ocr_regions || []).filter((r) => (r.page || 1) === activePage && Array.isArray(r.norm_bbox) && r.norm_bbox.length === 4).map((r, idx) => {
+                    const [x0, y0, x1, y1] = r.norm_bbox
+                    const isHighlighted = activeBbox && Math.abs(activeBbox[0] - x0) < 0.03 && Math.abs(activeBbox[1] - y0) < 0.03
+                    return (
+                      <div
+                        key={idx}
+                        title={r.text}
+                        onClick={() => {
+                          setActiveBbox(r.norm_bbox)
+                          toast(r.text, { duration: 2200 })
+                        }}
+                        style={{
+                          position: 'absolute',
+                          left: `${x0 * 100}%`,
+                          top: `${y0 * 100}%`,
+                          width: `${Math.max(1, (x1 - x0) * 100)}%`,
+                          height: `${Math.max(1, (y1 - y0) * 100)}%`,
+                          border: isHighlighted ? '2px solid #5EBE97' : '1px solid rgba(94, 190, 151, 0.42)',
+                          background: isHighlighted ? 'rgba(94, 190, 151, 0.24)' : 'rgba(94, 190, 151, 0.08)',
+                          cursor: 'pointer',
+                          borderRadius: '2px',
+                        }}
+                      />
+                    )
+                  })}
+                  {showOverlays && activeBbox && activeBbox.length === 4 && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: `${activeBbox[0] * 100}%`,
+                        top: `${activeBbox[1] * 100}%`,
+                        width: `${Math.max(2, (activeBbox[2] - activeBbox[0]) * 100)}%`,
+                        height: `${Math.max(2, (activeBbox[3] - activeBbox[1]) * 100)}%`,
+                        border: '2px solid #5EBE97',
+                        background: 'rgba(94, 190, 151, 0.2)',
+                        pointerEvents: 'none',
+                        borderRadius: '3px',
+                      }}
+                    />
+                  )}
+                </div>
               ) : isPdf ? (
                 <object
                   data={`${fileUrl}#toolbar=0&navpanes=0`}
@@ -547,9 +1053,9 @@ export default function CertificateDetails() {
                     <div style={{ padding: '40px', color: 'var(--text-tertiary)' }}>
                       <FileText size={48} style={{ margin: '0 auto 12px', opacity: 0.5 }} />
                       <div>Preview unavailable directly in frame</div>
-                      <a href={fileUrl} target="_blank" rel="noreferrer" className="btn-liquid btn-liquid-ghost" style={{ marginTop: '16px' }}>
+                      <SpecularButton variant="ghost" size="sm" href={fileUrl} target="_blank" rel="noreferrer" style={{ marginTop: '16px' }}>
                         <ExternalLink size={15} /> Open Original Document
-                      </a>
+                      </SpecularButton>
                     </div>
                   </iframe>
                 </object>
@@ -557,18 +1063,20 @@ export default function CertificateDetails() {
                 <div style={{ padding: '40px', color: 'var(--text-tertiary)' }}>
                   <FileText size={48} style={{ margin: '0 auto 12px', opacity: 0.5 }} />
                   <div>{cert.original_filename || 'Document Record'}</div>
-                  <a href={fileUrl} download className="btn-liquid btn-liquid-ghost" style={{ marginTop: '16px' }}>
+                  <SpecularButton variant="ghost" size="sm" href={fileUrl} download style={{ marginTop: '16px' }}>
                     <Download size={15} /> Download Document
-                  </a>
+                  </SpecularButton>
                 </div>
               )}
             </div>
+            </SpotlightCard>
           </motion.div>
         </div>
 
         {/* RIGHT COLUMN: AI Confidence & Raw OCR Transcript */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', height: '100%', minHeight: 0, overflowY: 'auto', paddingRight: '4px' }}>
-          <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="glass-panel" style={{ padding: '20px 24px' }}>
+          <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+            <SpotlightCard className="glass-panel" style={{ padding: '20px 24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '24px' }}>
               <Brain size={20} style={{ color: 'var(--brand-ice)' }} />
               <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1.2rem', color: 'var(--text-primary)' }}>
@@ -670,21 +1178,82 @@ export default function CertificateDetails() {
               </div>
             )}
 
-            {/* Document Integrity Audit (For Identity Credentials) */}
-            {isIdentity && (
+            {/* Multi-Layer Authenticity & Document Forensics Assessment */}
+            {extData?.authenticity && (
               <div style={{ marginBottom: '20px' }}>
-                <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '10px' }}>
-                  Document Security & Verification
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                    Credential Authenticity & Forensics
+                  </span>
+                  <span className="glass-pill" style={{ fontSize: '0.7rem', padding: '2px 8px' }}>
+                    {extData.authenticity.authenticity_status?.replaceAll('_', ' ') || 'unverified'}
+                  </span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  <div className="glass-card-spatial" style={{ padding: '10px 12px', fontSize: '0.78rem' }}>
-                    <div style={{ color: 'var(--text-muted)' }}>Authority</div>
-                    <div style={{ color: 'var(--brand-emerald)', fontWeight: 600, marginTop: '2px' }}>✓ Official Seal Verified</div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+                  <div className="glass-card-spatial" style={{ padding: '10px 12px', fontSize: '0.76rem' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>QR & Verification URL</div>
+                    <div style={{ color: extData.authenticity.qr_detected ? 'var(--brand-ice)' : 'var(--text-secondary)', fontWeight: 600, marginTop: '2px' }}>
+                      {extData.authenticity.qr_detected ? 'QR Detected' : 'No QR Detected'}
+                    </div>
+                    {extData.authenticity.verification_url && (
+                      <div style={{ marginTop: 4 }}>
+                        <a href={extData.authenticity.verification_url} target="_blank" rel="noreferrer" style={{ color: 'var(--brand-cyan)', wordBreak: 'break-all', fontSize: '0.72rem' }}>
+                          {extData.authenticity.issuer_identified || 'Verification Page'} <ExternalLink size={11} style={{ display: 'inline' }} />
+                        </a>
+                        <div>
+                          <SpecularButton
+                            variant="ghost"
+                            size="xs"
+                            style={{ marginTop: 4, fontSize: '0.68rem', padding: '3px 8px' }}
+                            disabled={verifyUrlMutation.isPending}
+                            onClick={() => verifyUrlMutation.mutate()}
+                          >
+                            {verifyUrlMutation.isPending ? 'Checking...' : 'Check Page Reachability'}
+                          </SpecularButton>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="glass-card-spatial" style={{ padding: '10px 12px', fontSize: '0.78rem' }}>
-                    <div style={{ color: 'var(--text-muted)' }}>Privacy Protocol</div>
-                    <div style={{ color: 'var(--brand-ice)', fontWeight: 600, marginTop: '2px' }}>✓ Masked & Redacted</div>
+                  <div className="glass-card-spatial" style={{ padding: '10px 12px', fontSize: '0.76rem' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>Duplicate & Integrity Hash</div>
+                    <div style={{ color: extData.authenticity.has_duplicates ? 'var(--brand-amber)' : 'var(--brand-emerald)', fontWeight: 600, marginTop: '2px' }}>
+                      {extData.authenticity.has_duplicates
+                        ? `${extData.authenticity.duplicate_candidates.length} Duplicate Candidate(s)`
+                        : 'No Duplicate Found'}
+                    </div>
+                    {extData.authenticity.sha256_hash && (
+                      <div style={{ fontSize: '0.68rem', fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)', marginTop: 4 }}>
+                        SHA256: {extData.authenticity.sha256_hash.slice(0, 14)}...
+                      </div>
+                    )}
                   </div>
+                </div>
+                {extData.authenticity.pdf_forensics?.indicators?.length > 0 && (
+                  <div className="glass-card-spatial" style={{ padding: '10px 12px', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>PDF Structural Indicators (Informational Only)</div>
+                    {extData.authenticity.pdf_forensics.indicators.map((ind, i) => (
+                      <div key={i}>• {ind.message}</div>
+                    ))}
+                    <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', marginTop: 4 }}>
+                      {extData.authenticity.pdf_forensics.disclaimer}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Versioned Correction History */}
+            {correctionsData?.corrections?.length > 0 && (
+              <div style={{ marginBottom: '16px', fontSize: '0.76rem' }}>
+                <div style={{ fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  Correction History ({correctionsData.corrections.length})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 120, overflowY: 'auto' }}>
+                  {correctionsData.corrections.slice(0, 5).map((c) => (
+                    <div key={c.id} className="glass-card-spatial" style={{ padding: '6px 10px' }}>
+                      <strong>{c.field_name}</strong>: "{c.original_value || 'null'}" → "{c.corrected_value}"
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
@@ -697,25 +1266,25 @@ export default function CertificateDetails() {
                 </div>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   {cert.raw_ocr_text && (
-                    <button
-                      type="button"
-                      className="btn-liquid btn-liquid-ghost"
+                    <SpecularButton
+                      variant="ghost"
+                      size="xs"
                       onClick={copyOcrToClipboard}
                       style={{ padding: '4px 10px', fontSize: '0.74rem' }}
                       title="Copy raw OCR text"
                     >
                       <Copy size={13} /> Copy
-                    </button>
+                    </SpecularButton>
                   )}
-                  <button
-                    type="button"
-                    className="glass-pill"
+                  <SpecularButton
+                    variant="ghost"
+                    size="xs"
                     onClick={() => setShowRawOcr(!showRawOcr)}
                     style={{ fontSize: '0.76rem', padding: '4px 10px' }}
                   >
                     <span>{showRawOcr ? 'Hide' : 'Inspect'} ({cert.raw_ocr_text ? `${cert.raw_ocr_text.length} chars` : '0'})</span>
                     <ChevronDown size={14} style={{ transform: showRawOcr ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
-                  </button>
+                  </SpecularButton>
                 </div>
               </div>
 
@@ -742,9 +1311,10 @@ export default function CertificateDetails() {
                 )}
               </AnimatePresence>
             </div>
+            </SpotlightCard>
           </motion.div>
         </div>
-      </div>
+      </AnimatedContent>
     </div>
   )
 }

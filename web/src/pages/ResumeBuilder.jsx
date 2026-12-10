@@ -19,28 +19,29 @@
 
 import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { motion, AnimatePresence } from 'framer-motion'
-import { useNavigate } from 'react-router-dom'
 import {
   CheckCircle2, Sparkles, Layers, Download, Loader2,
   Mail, Phone, MapPin, Globe, Briefcase, GraduationCap,
   Award, Code2, Palette, Sliders, Check, Plus, Trash2,
   ArrowRight, Lightbulb, Compass, Zap, Target, BookOpen,
-  ChevronRight, Copy, RefreshCw, FolderPlus, Type,
-  Maximize2, Eye, ShieldCheck, CheckSquare, ExternalLink
+  ChevronRight, Copy, FolderPlus, Type, Maximize2, ShieldCheck
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
 import api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
+import SpotlightCard from '../components/common/SpotlightCard.jsx'
+import SpecularButton from '../components/common/SpecularButton.jsx'
+import LuxuryTabBar from '../components/common/LuxuryTabBar.jsx'
+import AnimatedContent from '../components/common/AnimatedContent.jsx'
+import FadeContent from '../components/common/FadeContent.jsx'
 
 // FlowCV Color Accent Palettes
 const FLOWCV_PALETTES = [
-  { id: 'indigo', name: 'Flow Indigo', primary: '#4f46e5', secondary: '#eef2ff', text: '#3730a3' },
-  { id: 'emerald', name: 'Emerald Pro', primary: '#059669', secondary: '#ecfdf5', text: '#065f46' },
-  { id: 'cyan', name: 'Cyber Teal', primary: '#0891b2', secondary: '#ecfeff', text: '#155e75' },
-  { id: 'navy', name: 'Classic Navy', primary: '#1e3a8a', secondary: '#eff6ff', text: '#1e40af' },
+  { id: 'emerald', name: 'Midnight Emerald', primary: '#174D38', secondary: '#D6F7E8', text: '#071D16' },
+  { id: 'forest', name: 'Emerald Vibrant', primary: '#2E7D5B', secondary: '#eafcf3', text: '#0E3B2E' },
+  { id: 'mint', name: 'Sage Mint', primary: '#0E3B2E', secondary: '#D6F7E8', text: '#071D16' },
   { id: 'slate', name: 'Minimal Slate', primary: '#334155', secondary: '#f8fafc', text: '#1e293b' },
 ]
 
@@ -63,12 +64,11 @@ const FLOWCV_FONTS = [
 
 export default function ResumeBuilder() {
   const { user } = useAuth()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
 
   // Template & Appearance States
   const [template, setTemplate] = useState('flow_modern')
-  const [accentId, setAccentId] = useState('indigo')
+  const [accentId, setAccentId] = useState('emerald')
   const [fontFamilyId, setFontFamilyId] = useState('Inter')
   const [density, setDensity] = useState('balanced') // 'compact' | 'balanced' | 'spacious'
   const [headerStyle, setHeaderStyle] = useState('split') // 'split' | 'centered' | 'minimal'
@@ -77,12 +77,13 @@ export default function ResumeBuilder() {
   const [sidebarTab, setSidebarTab] = useState('suggestions') // 'suggestions' vs 'design'
   const [skillMode, setSkillMode] = useState('curated') // 'curated' vs 'all'
 
-  // Content Customization States
+  // Content Customization States (Never hardcode another person's identity or fabricated metrics)
+  const [atsFocus, setAtsFocus] = useState('sde') // 'sde' | 'data_ml'
   const [extraSkills, setExtraSkills] = useState([])
   const [customHeadline, setCustomHeadline] = useState('')
   const [customSummary, setCustomSummary] = useState('')
-  const [customPhone, setCustomPhone] = useState('+91 99765 90901')
-  const [customLocation, setCustomLocation] = useState('Coimbatore, Tamil Nadu, India')
+  const [customPhone, setCustomPhone] = useState('')
+  const [customLocation, setCustomLocation] = useState('')
   
   // Section Visibility Toggles
   const [showSummary, setShowSummary] = useState(true)
@@ -92,32 +93,8 @@ export default function ResumeBuilder() {
   const [showSkills, setShowSkills] = useState(true)
   const [showCertificates, setShowCertificates] = useState(true)
 
-  // Experience Bullets
-  const [experienceBullets, setExperienceBullets] = useState([
-    'Contributed to software product development, backend API endpoints, and system architecture.',
-    'Demonstrated high professional dedication, rapid learning velocity, and core software problem-solving skills.',
-    'Verified and accredited via CertiNexus AI credential evaluation pipeline.',
-  ])
-
-  // Featured Projects Showcase
-  const [projects, setProjects] = useState([
-    {
-      id: 'proj-1',
-      title: 'CertiNexus AI — Intelligent Credential Platform',
-      role: 'Full-Stack & ML Architect',
-      date: '2026',
-      tech: ['FastAPI', 'React', 'Scikit-learn', 'SQLite', 'TypeScript'],
-      description: 'Engineered an end-to-end credential verification platform with automated OCR extraction, multi-class model categorization, and an interactive student portfolio showcase.'
-    },
-    {
-      id: 'proj-2',
-      title: 'Predictive Tabular Intelligence & Analytics',
-      role: 'Machine Learning Engineer',
-      date: '2025 – 2026',
-      tech: ['Python', 'Pandas', 'NumPy', 'Scikit-learn'],
-      description: 'Built automated data preprocessing pipelines and trained predictive models with 92%+ validation accuracy on multi-feature academic and industrial datasets.'
-    }
-  ])
+  const [experienceBullets, setExperienceBullets] = useState([])
+  const [projects, setProjects] = useState([])
 
   // Async States
   const [downloading, setDownloading] = useState(false)
@@ -137,121 +114,96 @@ export default function ResumeBuilder() {
     placeholderData: (prev) => prev,
   })
 
-  // Small & Efficient Curated Dataset Clustering + Dynamic Skills
+  const { data: atsCompiled } = useQuery({
+    queryKey: ['ats-compile', atsFocus],
+    queryFn: () => api.compileAtsResume({ focus: atsFocus }),
+  })
+
+  // Evidence-backed skill clustering from user's real extracted records
   const { curatedSkillClusters, allCleanSkills } = useMemo(() => {
     const rawSkills = (data?.skills || []).map((s) => s.skill_name || s)
-    const noiseFilter = new Set(['css', 'ai', 'c', 'professionalism', 'dedication', 'cardholder'])
-    const valid = rawSkills.filter((s) => !noiseFilter.has(s.toLowerCase()))
+    const atsSkillNames = (atsCompiled?.skills || []).map((s) => s.skill)
+    const combined = Array.from(new Set([...atsSkillNames, ...rawSkills, ...extraSkills]))
+    const langSet = new Set(['Python', 'TypeScript', 'JavaScript', 'Java', 'SQL', 'C++', 'C', 'Go', 'Rust'])
+    const fwSet = new Set(['FastAPI', 'React', 'Next.js', 'Django', 'Flask', 'PyTorch', 'TensorFlow', 'Scikit-learn', 'Pandas', 'NumPy', 'Tailwind CSS'])
 
     const clusters = {
-      languages: Array.from(new Set(['Python', 'TypeScript', 'Java', 'SQL', ...extraSkills.filter((s) => ['Go', 'Rust', 'C++'].includes(s))])),
-      frameworks: Array.from(new Set(['FastAPI', 'React', 'Scikit-learn', 'Pandas', 'NumPy', ...extraSkills.filter((s) => ['Next.js', 'Tailwind CSS'].includes(s))])),
-      tools: Array.from(new Set(['Git', 'SQLite', ...extraSkills.filter((s) => ['Docker', 'PostgreSQL', 'Redis', 'AWS'].includes(s))])),
+      languages: combined.filter((s) => langSet.has(s)),
+      frameworks: combined.filter((s) => fwSet.has(s)),
+      tools: combined.filter((s) => !langSet.has(s) && !fwSet.has(s)),
     }
 
-    const cleanList = Array.from(new Set([...valid, ...extraSkills, 'Python', 'TypeScript', 'React', 'FastAPI', 'Scikit-learn', 'SQL', 'Git', 'Pandas', 'NumPy', 'SQLite']))
+    return { curatedSkillClusters: clusters, allCleanSkills: combined }
+  }, [data, atsCompiled, extraSkills])
 
-    return { curatedSkillClusters: clusters, allCleanSkills: cleanList }
-  }, [data, extraSkills])
-
-  // AI Suggestions derived from detected skills
+  // Suggestions derived strictly from user's extracted data (no fabricated metrics)
   const aiSkillSuggestions = useMemo(() => {
+    const topSkillsStr = allCleanSkills.slice(0, 5).join(', ') || 'Upload documents to populate verified skills'
     return {
       roles: [
-        { title: 'Full-Stack AI Developer', fit: '95%', match: 'Python, FastAPI, React, TypeScript, Git' },
-        { title: 'ML & Data Systems Engineer', fit: '92%', match: 'Scikit-learn, Pandas, NumPy, Python' },
-        { title: 'Backend Software Engineer', fit: '90%', match: 'FastAPI, Python, Java, SQL, SQLite' },
+        { title: 'Software Development Engineer (SDE)', fit: atsFocus === 'sde' ? 'Active Focus' : 'Available', match: topSkillsStr },
+        { title: 'Data Science / ML Engineer', fit: atsFocus === 'data_ml' ? 'Active Focus' : 'Available', match: topSkillsStr },
       ],
       headlines: [
-        'Full-Stack & Machine Learning Engineer (Python • FastAPI • React)',
-        'Software Systems Scholar & AI Specialist (Scikit-learn • TypeScript • SQL)',
-        'Python Developer & Data Systems Engineer (FastAPI • SQLite • Git)',
+        `${user?.department || 'Software Systems Student'} (${allCleanSkills.slice(0, 3).join(' • ') || 'Portfolio'})`,
       ],
-      summaries: [
-        {
-          tag: 'Full-Stack & Intelligent Systems',
-          text: 'Software Systems scholar with hands-on expertise in Python, React, and FastAPI. Demonstrated track record in engineering predictive machine learning workflows with Scikit-learn, building high-performance REST APIs, and architecting responsive web applications backed by verified academic credentials and industry internship experience.',
-        },
-        {
-          tag: 'Machine Learning & Data Intelligence',
-          text: 'Data-driven software developer specializing in predictive analytics and algorithmic intelligence. Proficient in Python, Scikit-learn, Pandas, and NumPy for feature engineering and statistical modeling. Passionate about deploying production-grade AI services with validated technical competencies.',
-        },
-        {
-          tag: 'Backend Systems & API Architecture',
-          text: 'Results-oriented software engineer with strong foundations in backend systems, RESTful API design using FastAPI and SQLite, and version control via Git. Adept in clean code architecture, modular design, and robust database querying in SQL.',
-        },
-      ],
-      bullets: [
-        'Architected high-throughput RESTful endpoints using FastAPI and SQLite, streamlining application data exchange.',
-        'Trained and evaluated predictive ML models with Scikit-learn and Pandas, achieving 92%+ validation accuracy on tabular data.',
-        'Designed modular, type-safe web interfaces using React and TypeScript, optimizing client-side performance.',
-        'Managed collaborative version control workflows using Git, maintaining clean architecture and automated tests.',
-        'Automated tabular data preprocessing using Pandas and SQL, streamlining model training cycles.',
-      ],
-      complementarySkills: [
-        'Docker', 'PostgreSQL', 'Tailwind CSS', 'Redis', 'Next.js', 'AWS'
-      ],
+      summaries: atsCompiled?.summary ? [{ tag: `From ${atsCompiled.summary_source || 'Portfolio'}`, text: atsCompiled.summary }] : [],
+      bullets: (atsCompiled?.experience || []).flatMap((ex) => ex.details || []),
+      complementarySkills: ['Docker', 'PostgreSQL', 'Git', 'FastAPI', 'PyTorch', 'SQL'],
     }
-  }, [data])
+  }, [allCleanSkills, atsFocus, user, atsCompiled])
 
-  const candidateName = user?.full_name || 'Dharshana S'
-  const headline = customHeadline || 'M.Sc. Software Systems Scholar & Intelligent Systems Developer'
-  const summary = customSummary || 'Motivated software systems scholar at Coimbatore Institute of Technology with proven hands-on experience in full-stack engineering, machine learning pipelines, and distributed applications backed by verified credentials.'
+  const candidateName = atsCompiled?.header?.full_name || user?.full_name || user?.username || 'Student'
+  const headline = customHeadline || data?.headline || user?.department || 'Student Digital Portfolio'
+  const summary = customSummary || atsCompiled?.summary || data?.summary || ''
 
-  // FlowCV ATS Readiness Score Calculation
+  // ATS Readiness Score Calculation
   const atsScoreData = useMemo(() => {
     let score = 0
     const checks = []
 
-    // 1. Contact Information
-    const hasContact = customPhone.length > 5 && customLocation.length > 4 && (user?.email || 'dharshana.dd13@gmail.com')
+    const hasContact = Boolean(user?.email || atsCompiled?.header?.email)
     if (hasContact) {
       score += 20
-      checks.push({ label: 'Complete Contact Details (Phone, Email, Location)', pass: true })
+      checks.push({ label: 'Authorized Email Present', pass: true })
     } else {
-      checks.push({ label: 'Missing contact info', pass: false })
+      checks.push({ label: 'Missing contact email', pass: false })
     }
 
-    // 2. Professional Summary
-    const hasSummary = showSummary && (customSummary.length > 40 || summary.length > 40)
+    const hasSummary = showSummary && summary.length > 20
     if (hasSummary) {
       score += 20
-      checks.push({ label: 'High-Impact ATS Professional Summary', pass: true })
+      checks.push({ label: 'Evidence-Backed Summary Present', pass: true })
     } else {
-      checks.push({ label: 'Add or enable professional summary', pass: false })
+      checks.push({ label: 'Add summary or upload resume', pass: false })
     }
 
-    // 3. Experience with Action Bullets
-    const hasExp = showExperience && experienceBullets.length >= 2
-    if (hasExp) {
+    const expCount = (atsCompiled?.experience?.length || 0) + experienceBullets.length
+    if (showExperience && expCount > 0) {
       score += 20
-      checks.push({ label: `${experienceBullets.length} Quantified Experience Action Bullets`, pass: true })
+      checks.push({ label: `${expCount} Experience / Internship Entries`, pass: true })
     } else {
-      checks.push({ label: 'Need at least 2 experience bullets', pass: false })
+      checks.push({ label: 'No verified internship/experience entries yet', pass: false })
     }
 
-    // 4. Clustered Technical Skills
-    const skillCount = skillMode === 'curated'
-      ? (curatedSkillClusters.languages.length + curatedSkillClusters.frameworks.length + curatedSkillClusters.tools.length)
-      : allCleanSkills.length
-    if (showSkills && skillCount >= 6) {
+    const skillCount = allCleanSkills.length
+    if (showSkills && skillCount >= 3) {
       score += 20
-      checks.push({ label: `${skillCount} Standard Machine-Readable Skills`, pass: true })
+      checks.push({ label: `${skillCount} Extracted Portfolio Skills`, pass: true })
     } else {
-      checks.push({ label: 'Need at least 6 technical skills', pass: false })
+      checks.push({ label: 'Upload certificates/resume to extract skills', pass: false })
     }
 
-    // 5. Featured Projects & Academic Credentials
-    const hasProjectsOrCreds = (showProjects && projects.length > 0) || showEducation
-    if (hasProjectsOrCreds) {
+    const projCount = (atsCompiled?.projects?.length || 0) + projects.length
+    if ((showProjects && projCount > 0) || (data?.certificates?.length || 0) > 0) {
       score += 20
-      checks.push({ label: 'Verified Academic Track & Featured Projects', pass: true })
+      checks.push({ label: 'Credentials or Projects Linked', pass: true })
     } else {
-      checks.push({ label: 'Enable projects or education section', pass: false })
+      checks.push({ label: 'No projects or credentials linked yet', pass: false })
     }
 
     return { score, checks }
-  }, [customPhone, customLocation, user, showSummary, customSummary, summary, showExperience, experienceBullets, showSkills, skillMode, curatedSkillClusters, allCleanSkills, showProjects, projects, showEducation])
+  }, [user, atsCompiled, showSummary, summary, showExperience, experienceBullets, showSkills, allCleanSkills, showProjects, projects, data])
 
   const toggleExtraSkill = (skill) => {
     if (extraSkills.includes(skill)) {
@@ -321,7 +273,7 @@ export default function ResumeBuilder() {
         contact_location: customLocation,
       }
 
-      const res = await api.saveResumeToPortfolio(payload)
+      await api.saveResumeToPortfolio(payload)
       queryClient.invalidateQueries(['portfolio'])
       queryClient.invalidateQueries(['resume-data'])
 
@@ -426,99 +378,124 @@ export default function ResumeBuilder() {
       {/* Top Header Bar */}
       <div className="page-header no-print" style={{ marginBottom: '8px', flexShrink: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <FadeContent trigger="mount" effect="focus" duration={0.6}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
-              <span className="badge badge-primary" style={{ fontSize: '0.7rem', padding: '2px 8px' }}>
-                <Sparkles size={11} /> FlowCV Architectural Presets
+              <span className="luxury-kicker">
+                Career &amp; ATS Architecture Studio
               </span>
-              <span className="badge badge-success" style={{ fontSize: '0.7rem', padding: '2px 8px' }}>
+              <span className="badge badge-success" style={{ fontSize: '0.68rem', padding: '1px 8px' }}>
                 <CheckCircle2 size={11} /> {atsScoreData.score}% ATS Optimized
               </span>
             </div>
-            <h1 style={{ fontSize: '1.45rem', margin: 0 }}>FlowCV Resume Studio</h1>
+            <h1 className="spatial-hero-title" style={{ fontSize: '1.75rem', margin: 0 }}>
+              Executive <em>Resume Studio</em>
+            </h1>
           </div>
+          </FadeContent>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {/* ATS Domain Focus Selector */}
+            <LuxuryTabBar
+              layoutId="resumeFocusTab"
+              size="sm"
+              activeId={atsFocus}
+              onChange={setAtsFocus}
+              tabs={[
+                { id: 'sde', label: 'SDE Focus', icon: Code2 },
+                { id: 'data_ml', label: 'Data / ML', icon: Target },
+              ]}
+            />
+
+            {/* Server-Side Single-Column ATS PDF & DOCX Export */}
+            <SpecularButton
+              variant="cyan"
+              size="xs"
+              onClick={() => api.exportAtsResume({ focus: atsFocus, custom_summary: customSummary || undefined }, 'pdf').catch((e) => toast.error(e.message))}
+              style={{ gap: '5px', padding: '6px 12px', fontSize: '0.78rem' }}
+              title="Export single-column black-and-white ATS PDF"
+            >
+              <Download size={13} />
+              <span>ATS PDF</span>
+            </SpecularButton>
+
+            <SpecularButton
+              variant="ghost"
+              size="xs"
+              onClick={() => api.exportAtsResume({ focus: atsFocus, custom_summary: customSummary || undefined }, 'docx').catch((e) => toast.error(e.message))}
+              style={{ gap: '5px', padding: '6px 12px', fontSize: '0.78rem' }}
+              title="Export single-column ATS DOCX"
+            >
+              <Download size={13} />
+              <span>ATS DOCX</span>
+            </SpecularButton>
+
             {/* Canvas Zoom Selector */}
-            <div style={{ display: 'flex', alignItems: 'center', background: 'var(--glass-pill)', borderRadius: '10px', padding: '2px', border: '1px solid var(--glass-border)' }}>
-              {[85, 100, 115].map((z) => (
-                <button
-                  key={z}
-                  onClick={() => setZoomLevel(z)}
-                  style={{
-                    fontSize: '0.68rem',
-                    padding: '3px 7px',
-                    borderRadius: '8px',
-                    background: zoomLevel === z ? 'rgba(56, 189, 248, 0.2)' : 'transparent',
-                    color: zoomLevel === z ? 'var(--brand-ice)' : 'var(--text-tertiary)',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontWeight: zoomLevel === z ? 700 : 500,
-                  }}
-                >
-                  {z}%
-                </button>
-              ))}
-            </div>
+            <LuxuryTabBar
+              layoutId="resumeZoomTab"
+              size="sm"
+              activeId={zoomLevel}
+              onChange={setZoomLevel}
+              tabs={[85, 100, 115].map((z) => ({ id: z, label: `${z}%` }))}
+            />
 
             {/* 1-Click "Add to Portfolio" Button */}
-            <button
+            <SpecularButton
+              variant="ghost"
+              size="xs"
               onClick={handleSaveToPortfolio}
               disabled={savingToPortfolio}
-              className="btn-liquid btn-liquid-secondary"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontSize: '0.82rem' }}
+              style={{ gap: '6px', padding: '6px 14px', fontSize: '0.82rem' }}
               title="Save this FlowCV resume to your Digital Portfolio tab"
             >
               {savingToPortfolio ? <Loader2 size={14} className="spin-slow" /> : <FolderPlus size={14} style={{ color: 'var(--brand-emerald)' }} />}
               <span>{savingToPortfolio ? 'Saving...' : 'Add to Portfolio'}</span>
-            </button>
+            </SpecularButton>
 
             {/* Download PDF Button */}
-            <button
+            <SpecularButton
+              variant="primary"
+              size="xs"
+              autoAnimate
               onClick={handleDownloadPdf}
               disabled={downloading}
-              className="btn-liquid btn-liquid-primary"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 16px', fontSize: '0.82rem' }}
+              style={{ gap: '6px', padding: '6px 16px', fontSize: '0.82rem' }}
             >
               {downloading ? <Loader2 size={14} className="spin-slow" /> : <Download size={14} />}
               <span>{downloading ? 'Compiling PDF...' : 'Download PDF'}</span>
-            </button>
+            </SpecularButton>
           </div>
         </div>
       </div>
 
       {/* Main 2-Column Studio Grid (Sidebar Controls + FlowCV Canvas) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '12px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+      <AnimatedContent
+        trigger="mount"
+        distance={20}
+        duration={0.55}
+        stagger={0.08}
+        style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '12px', flex: 1, minHeight: 0, overflow: 'hidden' }}
+      >
         {/* LEFT COLUMN: FlowCV Customizer Sidebar */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', height: '100%', minHeight: 0, overflowY: 'auto', paddingRight: '4px' }}>
-          {/* Top Switcher: AI Skill Suggestions vs FlowCV Design */}
-          <div style={{ display: 'flex', gap: '6px', padding: '4px', background: 'var(--glass-pill)', borderRadius: '12px', border: '1px solid var(--glass-border)', flexShrink: 0 }}>
-            <button
-              onClick={() => setSidebarTab('suggestions')}
-              className={`glass-pill ${sidebarTab === 'suggestions' ? 'active' : ''}`}
-              style={{ flex: 1, fontSize: '0.74rem', padding: '6px 8px', justifyContent: 'center', gap: '6px' }}
-            >
-              <Sparkles size={13} style={{ color: 'var(--brand-ice)' }} />
-              <span>AI Suggestions</span>
-              <span style={{ fontSize: '0.64rem', background: 'var(--brand-ice)', color: '#07090e', padding: '1px 5px', borderRadius: '10px', fontWeight: 800 }}>
-                {allCleanSkills.length}
-              </span>
-            </button>
-            <button
-              onClick={() => setSidebarTab('design')}
-              className={`glass-pill ${sidebarTab === 'design' ? 'active' : ''}`}
-              style={{ flex: 1, fontSize: '0.74rem', padding: '6px 8px', justifyContent: 'center', gap: '6px' }}
-            >
-              <Sliders size={13} />
-              <span>FlowCV Design</span>
-            </button>
-          </div>
+          {/* Top Switcher: AI Skill Suggestions vs Studio Design */}
+          <LuxuryTabBar
+            stretch
+            size="sm"
+            layoutId="resumeSidebarTab"
+            activeId={sidebarTab}
+            onChange={setSidebarTab}
+            tabs={[
+              { id: 'suggestions', label: 'AI Suggestions', icon: Sparkles, count: allCleanSkills.length },
+              { id: 'design', label: 'Studio Design', icon: Sliders },
+            ]}
+          />
 
           {/* TAB 1: AI SUGGESTIONS DERIVED FROM DETECTED SKILLS */}
           {sidebarTab === 'suggestions' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {/* ATS Readiness Gauge */}
-              <div className="glass-card" style={{ padding: '12px 14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '12px 14px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <ShieldCheck size={14} style={{ color: 'var(--brand-emerald)' }} /> ATS Readiness Score
@@ -538,10 +515,10 @@ export default function ResumeBuilder() {
                     </div>
                   ))}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 1. Skill Match & Role Fit */}
-              <div className="glass-card" style={{ padding: '14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
                 <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Target size={14} style={{ color: 'var(--brand-ice)' }} />
@@ -574,10 +551,10 @@ export default function ResumeBuilder() {
                     </div>
                   ))}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 2. 1-Click ATS Headlines */}
-              <div className="glass-card" style={{ padding: '14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
                 <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Compass size={14} style={{ color: 'var(--brand-cyan)' }} /> 1-Click Headlines
                 </div>
@@ -595,7 +572,7 @@ export default function ResumeBuilder() {
                       style={{
                         padding: '7px 9px',
                         borderRadius: '8px',
-                        background: customHeadline === hl ? 'rgba(56, 189, 248, 0.12)' : 'rgba(255, 255, 255, 0.03)',
+                        background: customHeadline === hl ? 'rgba(94, 190, 151, 0.14)' : 'rgba(214, 247, 232, 0.04)',
                         border: customHeadline === hl ? '1px solid var(--brand-ice)' : '1px solid var(--glass-border)',
                         cursor: 'pointer',
                         fontSize: '0.74rem',
@@ -608,10 +585,10 @@ export default function ResumeBuilder() {
                     </div>
                   ))}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 3. 1-Click Tailored Summaries */}
-              <div className="glass-card" style={{ padding: '14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
                 <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <BookOpen size={14} style={{ color: 'var(--brand-primary-light)' }} /> Tailored Summaries
                 </div>
@@ -629,7 +606,7 @@ export default function ResumeBuilder() {
                       style={{
                         padding: '8px 10px',
                         borderRadius: '8px',
-                        background: customSummary === s.text ? 'rgba(99, 102, 241, 0.15)' : 'rgba(255, 255, 255, 0.03)',
+                        background: customSummary === s.text ? 'rgba(46, 125, 91, 0.18)' : 'rgba(214, 247, 232, 0.04)',
                         border: customSummary === s.text ? '1px solid var(--brand-primary-light)' : '1px solid var(--glass-border)',
                         cursor: 'pointer',
                         transition: 'all 0.15s',
@@ -644,10 +621,10 @@ export default function ResumeBuilder() {
                     </div>
                   ))}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 4. Experience Bullets Additions */}
-              <div className="glass-card" style={{ padding: '14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
                 <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Zap size={14} style={{ color: 'var(--brand-amber)' }} /> Quantified Action Bullets
                 </div>
@@ -680,7 +657,7 @@ export default function ResumeBuilder() {
                           padding: '1px 5px',
                           borderRadius: '4px',
                           background: isAdded ? 'var(--brand-emerald)' : 'rgba(255,255,255,0.08)',
-                          color: isAdded ? '#07090e' : 'var(--text-tertiary)',
+                          color: isAdded ? '#071D16' : 'var(--text-tertiary)',
                           fontWeight: 700,
                           flexShrink: 0,
                         }}>
@@ -691,10 +668,10 @@ export default function ResumeBuilder() {
                     )
                   })}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 5. Missing High-Value Industry Skills */}
-              <div className="glass-card" style={{ padding: '14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
                 <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Lightbulb size={14} style={{ color: 'var(--brand-cyan)' }} /> High-Demand Additions
                 </div>
@@ -705,19 +682,20 @@ export default function ResumeBuilder() {
                   {aiSkillSuggestions.complementarySkills.map((skill) => {
                     const isIncluded = extraSkills.includes(skill)
                     return (
-                      <button
+                      <SpecularButton
                         key={skill}
+                        variant={isIncluded ? 'cyan' : 'ghost'}
+                        size="xs"
                         onClick={() => toggleExtraSkill(skill)}
-                        className={`glass-pill ${isIncluded ? 'active' : ''}`}
                         style={{ fontSize: '0.72rem', padding: '4px 10px', gap: '4px' }}
                       >
                         {isIncluded ? <Check size={11} /> : <Plus size={11} />}
                         <span>{skill}</span>
-                      </button>
+                      </SpecularButton>
                     )
                   })}
                 </div>
-              </div>
+              </SpotlightCard>
             </div>
           )}
 
@@ -725,204 +703,207 @@ export default function ResumeBuilder() {
           {sidebarTab === 'design' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {/* 1. Template Presets */}
-              <div className="glass-card" style={{ padding: '12px 14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '12px 14px' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Layers size={13} style={{ color: 'var(--brand-ice)' }} /> FlowCV Templates
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                   {FLOWCV_TEMPLATES.map((t) => (
-                    <button
+                    <SpecularButton
                       key={t.id}
+                      variant={template === t.id ? 'cyan' : 'ghost'}
+                      size="xs"
+                      radius={9}
                       onClick={() => setTemplate(t.id)}
-                      className={`glass-pill ${template === t.id ? 'active' : ''}`}
                       style={{
                         padding: '7px 9px',
-                        borderRadius: '9px',
                         textAlign: 'left',
                         flexDirection: 'column',
                         alignItems: 'flex-start',
                         width: '100%',
+                        whiteSpace: 'normal',
                       }}
                     >
                       <div style={{ fontWeight: 600, fontSize: '0.76rem' }}>{t.name}</div>
                       <div style={{ fontSize: '0.64rem', color: 'var(--text-tertiary)', marginTop: '1px', lineHeight: 1.2 }}>{t.desc}</div>
-                    </button>
+                    </SpecularButton>
                   ))}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 2. FlowCV Font Family Selector */}
-              <div className="glass-card" style={{ padding: '12px 14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '12px 14px' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Type size={13} style={{ color: 'var(--brand-cyan)' }} /> Typography (Font Family)
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                   {FLOWCV_FONTS.map((f) => (
-                    <button
+                    <SpecularButton
                       key={f.id}
+                      variant={fontFamilyId === f.id ? 'cyan' : 'ghost'}
+                      size="xs"
+                      radius={8}
                       onClick={() => setFontFamilyId(f.id)}
-                      className={`glass-pill ${fontFamilyId === f.id ? 'active' : ''}`}
                       style={{
                         padding: '6px 8px',
-                        borderRadius: '8px',
                         textAlign: 'left',
-                        display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'flex-start',
+                        width: '100%',
                         fontFamily: f.family,
+                        whiteSpace: 'normal',
                       }}
                     >
                       <span style={{ fontSize: '0.76rem', fontWeight: 700 }}>{f.name}</span>
                       <span style={{ fontSize: '0.62rem', color: 'var(--text-tertiary)', fontFamily: 'var(--font-sans)' }}>{f.desc}</span>
-                    </button>
+                    </SpecularButton>
                   ))}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 3. FlowCV Content Spacing & Density */}
-              <div className="glass-card" style={{ padding: '12px 14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '12px 14px' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Maximize2 size={13} style={{ color: 'var(--brand-emerald)' }} /> Content Density
                 </div>
-                <div style={{ display: 'flex', gap: '4px' }}>
-                  {['compact', 'balanced', 'spacious'].map((d) => (
-                    <button
-                      key={d}
-                      onClick={() => setDensity(d)}
-                      className={`glass-pill ${density === d ? 'active' : ''}`}
-                      style={{ flex: 1, fontSize: '0.72rem', padding: '5px 8px', textTransform: 'capitalize', justifyContent: 'center' }}
-                    >
-                      {d}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                <LuxuryTabBar
+                  stretch
+                  variant="segmented"
+                  size="sm"
+                  layoutId="resumeDensityTab"
+                  activeId={density}
+                  onChange={setDensity}
+                  tabs={[
+                    { id: 'compact', label: 'Compact' },
+                    { id: 'balanced', label: 'Balanced' },
+                    { id: 'spacious', label: 'Spacious' },
+                  ]}
+                />
+              </SpotlightCard>
 
               {/* 4. Header Layout & Monogram Shape */}
-              <div className="glass-card" style={{ padding: '12px 14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '12px 14px' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Sliders size={13} style={{ color: 'var(--brand-amber)' }} /> Header & Monogram
+                  <Sliders size={13} style={{ color: 'var(--brand-amber)' }} /> Header &amp; Monogram
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div>
-                    <label style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '3px' }}>Header Style</label>
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                      {['split', 'centered', 'minimal'].map((s) => (
-                        <button
-                          key={s}
-                          onClick={() => setHeaderStyle(s)}
-                          className={`glass-pill ${headerStyle === s ? 'active' : ''}`}
-                          style={{ flex: 1, fontSize: '0.66rem', padding: '4px 6px', textTransform: 'capitalize', justifyContent: 'center' }}
-                        >
-                          {s}
-                        </button>
-                      ))}
-                    </div>
+                    <label className="luxury-kicker" style={{ fontSize: '0.62rem', display: 'block', marginBottom: '4px' }}>Header Style</label>
+                    <LuxuryTabBar
+                      stretch
+                      variant="segmented"
+                      size="sm"
+                      layoutId="resumeHeaderStyleTab"
+                      activeId={headerStyle}
+                      onChange={setHeaderStyle}
+                      tabs={[
+                        { id: 'split', label: 'Split' },
+                        { id: 'centered', label: 'Centered' },
+                        { id: 'minimal', label: 'Minimal' },
+                      ]}
+                    />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '3px' }}>Avatar Shape</label>
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                      {['squircle', 'circle', 'none'].map((a) => (
-                        <button
-                          key={a}
-                          onClick={() => setAvatarShape(a)}
-                          className={`glass-pill ${avatarShape === a ? 'active' : ''}`}
-                          style={{ flex: 1, fontSize: '0.66rem', padding: '4px 6px', textTransform: 'capitalize', justifyContent: 'center' }}
-                        >
-                          {a}
-                        </button>
-                      ))}
-                    </div>
+                    <label className="luxury-kicker" style={{ fontSize: '0.62rem', display: 'block', marginBottom: '4px' }}>Avatar Shape</label>
+                    <LuxuryTabBar
+                      stretch
+                      variant="segmented"
+                      size="sm"
+                      layoutId="resumeAvatarTab"
+                      activeId={avatarShape}
+                      onChange={setAvatarShape}
+                      tabs={[
+                        { id: 'squircle', label: 'Squircle' },
+                        { id: 'circle', label: 'Circle' },
+                        { id: 'none', label: 'None' },
+                      ]}
+                    />
                   </div>
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 5. FlowCV Accent Palette */}
-              <div className="glass-card" style={{ padding: '12px 14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '12px 14px' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Palette size={13} style={{ color: 'var(--brand-ice)' }} /> Accent Theme
                 </div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {FLOWCV_PALETTES.map((p) => (
-                    <button
+                    <SpecularButton
                       key={p.id}
+                      variant="icon"
+                      tint={p.primary}
+                      tintOpacity={1}
+                      lineColor="#ffffff"
+                      baseColor={p.primary}
                       onClick={() => setAccentId(p.id)}
                       style={{
                         width: 26,
                         height: 26,
-                        borderRadius: '50%',
-                        background: p.primary,
                         border: accentId === p.id ? '2px solid #ffffff' : '2px solid transparent',
                         boxShadow: accentId === p.id ? '0 0 10px ' + p.primary : 'none',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        transition: 'transform 0.2s',
                       }}
                       title={p.name}
                     >
                       {accentId === p.id && <Check size={13} style={{ color: '#ffffff' }} />}
-                    </button>
+                    </SpecularButton>
                   ))}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 6. Smaller & Efficient Datasets Selector */}
-              <div className="glass-card" style={{ padding: '12px 14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '12px 14px' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Code2 size={13} style={{ color: 'var(--brand-emerald)' }} /> Dataset Mode
                 </div>
-                <div style={{ display: 'flex', gap: '6px', marginBottom: '6px' }}>
-                  <button
-                    onClick={() => setSkillMode('curated')}
-                    className={`glass-pill ${skillMode === 'curated' ? 'active' : ''}`}
-                    style={{ flex: 1, fontSize: '0.7rem', padding: '5px 8px', justifyContent: 'center' }}
-                  >
-                    Curated Stack (Recommended)
-                  </button>
-                  <button
-                    onClick={() => setSkillMode('all')}
-                    className={`glass-pill ${skillMode === 'all' ? 'active' : ''}`}
-                    style={{ flex: 1, fontSize: '0.7rem', padding: '5px 8px', justifyContent: 'center' }}
-                  >
-                    All Skills ({allCleanSkills.length})
-                  </button>
+                <div style={{ marginBottom: '6px' }}>
+                  <LuxuryTabBar
+                    stretch
+                    variant="segmented"
+                    size="sm"
+                    layoutId="resumeDatasetTab"
+                    activeId={skillMode}
+                    onChange={setSkillMode}
+                    tabs={[
+                      { id: 'curated', label: 'Curated Stack' },
+                      { id: 'all', label: 'All Skills', count: allCleanSkills.length },
+                    ]}
+                  />
                 </div>
                 <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', lineHeight: 1.3 }}>
                   {skillMode === 'curated'
                     ? 'Curated into high-signal categories (Languages, Frameworks, Tools) with 0 noise.'
                     : 'Exhaustive inventory of deduplicated technical skills.'}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 7. Featured Projects Controls */}
-              <div className="glass-card" style={{ padding: '12px 14px' }}>
+              <SpotlightCard className="glass-card" style={{ padding: '12px 14px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Code2 size={13} style={{ color: 'var(--brand-ice)' }} /> Featured Projects ({projects.length})
                   </div>
-                  <button onClick={addProject} className="btn-liquid btn-liquid-ghost" style={{ fontSize: '0.68rem', padding: '2px 8px', gap: '3px' }}>
+                  <SpecularButton variant="ghost" size="xs" onClick={addProject} style={{ fontSize: '0.68rem', padding: '3px 8px', gap: '3px' }}>
                     <Plus size={11} /> Add Project
-                  </button>
+                  </SpecularButton>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   {projects.map((proj) => (
                     <div key={proj.id} style={{ padding: '8px', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-primary)' }}>{proj.title}</span>
-                        <button onClick={() => removeProject(proj.id)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '2px' }}>
-                          <Trash2 size={12} />
-                        </button>
+                        <SpecularButton variant="danger" size="icon" onClick={() => removeProject(proj.id)} style={{ width: 22, height: 22 }} title="Remove project">
+                          <Trash2 size={11} />
+                        </SpecularButton>
                       </div>
                       <div style={{ fontSize: '0.66rem', color: 'var(--brand-ice)', marginTop: '2px' }}>{proj.tech.join(', ')}</div>
                     </div>
                   ))}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* 8. Text Fields & Section Visibility */}
-              <div className="glass-panel" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <SpotlightCard className="glass-panel" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)' }}>Contact & Sections</div>
 
                 <div>
@@ -984,7 +965,7 @@ export default function ResumeBuilder() {
                     </label>
                   </div>
                 </div>
-              </div>
+              </SpotlightCard>
             </div>
           )}
         </div>
@@ -1438,7 +1419,7 @@ export default function ResumeBuilder() {
             )}
           </div>
         </div>
-      </div>
+      </AnimatedContent>
     </div>
   )
 }

@@ -8,14 +8,23 @@
 
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
-  Sparkles, Search, Award, Upload, ArrowRight, FileText, CheckCircle2,
-  Code2, Cpu, Wrench, BookOpen, Layers, ShieldCheck, ChevronRight,
-  ExternalLink, Filter, HelpCircle
+  Sparkles, Search, Award, Upload, FileText,
+  Code2, Cpu, Wrench, BookOpen, Layers, ShieldCheck,
+  ExternalLink, Filter, Table2, LayoutGrid
 } from 'lucide-react'
 import api from '../lib/api.js'
+import SpotlightCard from '../components/common/SpotlightCard.jsx'
+import SpecularButton from '../components/common/SpecularButton.jsx'
+import LuxuryTabBar from '../components/common/LuxuryTabBar.jsx'
+import AnimatedContent from '../components/common/AnimatedContent.jsx'
+import FadeContent from '../components/common/FadeContent.jsx'
+import PageHeader from '../components/ui/PageHeader.jsx'
+import MetricStripCard from '../components/ui/MetricStripCard.jsx'
+import { LoadingSkeleton, EmptyState } from '../components/ui/StateViews.jsx'
+import DataTable from '../components/ui/DataTable.jsx'
 
 // Domain classification mapping
 const categorizeSkill = (name = '') => {
@@ -75,6 +84,7 @@ export default function Skills() {
   const [filterQuery, setFilterQuery] = useState('')
   const [selectedDocId, setSelectedDocId] = useState('all')
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('All')
+  const [skillsViewMode, setSkillsViewMode] = useState('cards')
 
   // Load analytics & full portfolio data
   const { data: analytics, isLoading: analyticsLoading } = useQuery({
@@ -88,6 +98,19 @@ export default function Skills() {
     queryFn: () => api.getPortfolio(),
     placeholderData: (prev) => prev,
   })
+
+  const { data: skillGraph } = useQuery({
+    queryKey: ['portfolio-skill-graph'],
+    queryFn: () => api.getPortfolioSkillGraph(),
+  })
+
+  const skillEvidenceByLower = useMemo(() => {
+    const map = {}
+    ;(skillGraph?.skills || []).forEach((s) => {
+      map[s.skill.toLowerCase()] = s
+    })
+    return map
+  }, [skillGraph])
 
   const certificates = useMemo(() => portfolio?.certificates || [], [portfolio])
 
@@ -196,55 +219,107 @@ export default function Skills() {
 
   const isLoading = analyticsLoading && portfolioLoading
 
+  const domainCounts = useMemo(() => {
+    const counts = {
+      Languages: 0,
+      'Frameworks & ML': 0,
+      'Tools & Databases': 0,
+      multiDoc: 0,
+    }
+    activeSkillsList.forEach((s) => {
+      if (counts[s.category] != null) counts[s.category] += 1
+      const ev = skillEvidenceByLower[s.name.toLowerCase()]
+      if (ev?.independently_verified || (s.docs && s.docs.length > 1) || s.count > 1) {
+        counts.multiDoc += 1
+      }
+    })
+    return counts
+  }, [activeSkillsList, skillEvidenceByLower])
+
+  const getProvenanceLabel = (item) => {
+    const evInfo = skillEvidenceByLower[item.name.toLowerCase()]
+    if (evInfo?.evidence_tier) {
+      return evInfo.evidence_tier.replaceAll('_', ' ')
+    }
+    const evidenceDocs = Math.max(item.docs?.length || 0, Number(item.count || 1))
+    if (evidenceDocs >= 3) return 'Repeatedly Demonstrated'
+    if (evidenceDocs === 2) return 'Evidence-Supported'
+    return 'Mentioned'
+  }
+
   if (isLoading) {
     return (
-      <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 36, height: 36, borderRadius: '50%', border: '2px solid var(--brand-ice)', borderTopColor: 'transparent', animation: 'spin 0.8s linear infinite' }} />
+      <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto' }}>
+        <LoadingSkeleton cards={5} rows={4} />
       </div>
     )
   }
 
   return (
     <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto', height: '100%', maxHeight: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      {/* Top Header Bar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '10px', flexShrink: 0 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
-            <span className="status-beacon" />
-            <span style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-ice)' }}>
-              Entity Extraction & Accreditation Intelligence
-            </span>
-            <span className="badge badge-primary" style={{ fontSize: '0.68rem', padding: '1px 7px' }}>
-              {activeSkillsList.length} Skills Identified
-            </span>
-          </div>
-          <h1 className="spatial-hero-title" style={{ fontSize: '1.45rem', margin: 0 }}>
-            Skills & Competencies Intelligence
-          </h1>
-        </div>
+      <PageHeader
+        kicker="Entity Extraction & Provenance"
+        title="Skills &"
+        emphasis="Competencies"
+        subtitle="Competencies traced directly to supporting documents, distinguishing single mentions from multi-document evidence."
+        badge={
+          <span className="badge badge-primary" style={{ fontSize: '0.68rem', padding: '1px 7px' }}>
+            {activeSkillsList.length} Identified
+          </span>
+        }
+        tabs={
+          <LuxuryTabBar
+            layoutId="skillsViewModeTab"
+            variant="pill"
+            size="sm"
+            activeId={skillsViewMode}
+            onChange={setSkillsViewMode}
+            tabs={[
+              { id: 'cards', label: 'Skill Cards', icon: LayoutGrid },
+              { id: 'matrix', label: 'Evidence Matrix', icon: Table2 },
+            ]}
+          />
+        }
+        actions={
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ position: 'relative', width: '200px' }}>
+              <Search size={13} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+              <input
+                className="glass-input-spatial"
+                placeholder="Search skills..."
+                value={filterQuery}
+                onChange={(e) => setFilterQuery(e.target.value)}
+                style={{ paddingLeft: '30px', paddingRight: '10px', paddingTop: '6px', paddingBottom: '6px', fontSize: '0.78rem', borderRadius: 'var(--radius-full)' }}
+              />
+            </div>
 
-        {/* Action Button & Search Filter */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div style={{ position: 'relative', width: '220px' }}>
-            <Search size={13} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-            <input
-              className="glass-input-spatial"
-              placeholder="Search detected skills..."
-              value={filterQuery}
-              onChange={(e) => setFilterQuery(e.target.value)}
-              style={{ paddingLeft: '30px', paddingRight: '10px', paddingTop: '6px', paddingBottom: '6px', fontSize: '0.78rem', borderRadius: 'var(--radius-full)' }}
-            />
+            <SpecularButton variant="primary" size="xs" autoAnimate onClick={() => navigate('/upload')} style={{ padding: '6px 14px', fontSize: '0.78rem' }}>
+              <Upload size={13} />
+              <span>Upload Document</span>
+            </SpecularButton>
           </div>
+        }
+      />
 
-          <button onClick={() => navigate('/upload')} className="btn-liquid btn-liquid-primary" style={{ padding: '6px 14px', fontSize: '0.8rem' }}>
-            <Upload size={13} />
-            <span>Upload Document</span>
-          </button>
-        </div>
+      {/* Skills Overview KPI Strip */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+          gap: '8px',
+          marginBottom: '10px',
+          flexShrink: 0,
+        }}
+      >
+        <MetricStripCard label="Total Extracted" value={activeSkillsList.length} icon={Sparkles} sublabel="In current view" />
+        <MetricStripCard label="Languages" value={domainCounts.Languages} icon={Code2} sublabel="Core programming" />
+        <MetricStripCard label="Frameworks & ML" value={domainCounts['Frameworks & ML']} icon={Cpu} sublabel="Libraries & AI" />
+        <MetricStripCard label="Tools & Databases" value={domainCounts['Tools & Databases']} icon={Wrench} sublabel="Infra & data" />
+        <MetricStripCard label="Evidence-Backed" value={domainCounts.multiDoc} icon={ShieldCheck} badge="2+ Docs" sublabel="Multi-record provenance" />
       </div>
 
       {/* DOCUMENT SELECTOR STRIP (Interactive Certificate Filter — 100% Visible & Clickable) */}
-      <div
+      <SpotlightCard
         className="glass-panel"
         style={{
           padding: '10px 14px',
@@ -254,8 +329,6 @@ export default function Skills() {
           flexDirection: 'column',
           gap: '8px',
           flexShrink: 0,
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: '1px solid var(--glass-border)',
         }}
       >
         {/* Top bar of selector: Label + Dropdown selector for instant 1-click access to ALL documents */}
@@ -277,7 +350,7 @@ export default function Skills() {
                 fontSize: '0.74rem',
                 padding: '4px 10px',
                 borderRadius: '8px',
-                background: 'rgba(15, 23, 42, 0.95)',
+                background: '#0E3B2E',
                 border: '1px solid var(--glass-border)',
                 color: 'var(--text-primary)',
                 cursor: 'pointer',
@@ -285,7 +358,7 @@ export default function Skills() {
                 minWidth: '240px',
               }}
             >
-              <option value="all" style={{ background: '#0f172a', color: '#fff' }}>
+              <option value="all" style={{ background: '#0E3B2E', color: '#D6F7E8' }}>
                 ✨ All Documents ({certificates.length}) — {Object.keys(skillToDocsMap).length || 22} total skills
               </option>
               {certificates.map((cert) => {
@@ -295,7 +368,7 @@ export default function Skills() {
                 const isIdDoc = ['aadhaar', 'voter_id', 'voter', 'pan'].includes(docType)
                 const isResume = docType === 'resume'
                 return (
-                  <option key={cert.id} value={cert.id} style={{ background: '#0f172a', color: '#fff' }}>
+                  <option key={cert.id} value={cert.id} style={{ background: '#0E3B2E', color: '#D6F7E8' }}>
                     {isResume ? '📄' : isIdDoc ? '💳' : '🏆'} {shortTitle} {count > 0 ? `(${count} skills)` : '(Identity Record)'}
                   </option>
                 )
@@ -310,90 +383,61 @@ export default function Skills() {
           </div>
         </div>
 
-        {/* Document Filter Pills: Wrapped so ALL 6 pills are completely visible and clickable */}
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <button
-            onClick={() => {
-              setSelectedDocId('all')
-              setActiveCategoryFilter('All')
-            }}
-            className={`glass-pill ${selectedDocId === 'all' ? 'active' : ''}`}
-            style={{ fontSize: '0.74rem', padding: '5px 12px', display: 'flex', alignItems: 'center', gap: '6px' }}
-          >
-            <Sparkles size={12} />
-            <span>All Documents ({certificates.length})</span>
-            <span style={{ fontSize: '0.64rem', background: 'rgba(56, 189, 248, 0.2)', padding: '1px 6px', borderRadius: '8px', fontWeight: 700 }}>
-              {Object.keys(skillToDocsMap).length || 22} skills
-            </span>
-          </button>
-
-          {certificates.map((cert) => {
-            const count = getSkillCount(cert)
-            const shortTitle = getCleanCertTitle(cert)
-            const docType = (cert.document_type || '').toLowerCase()
-            const isIdDoc = ['aadhaar', 'voter_id', 'voter', 'pan'].includes(docType)
-            const isResume = docType === 'resume'
-
-            return (
-              <button
-                key={cert.id}
-                onClick={() => {
-                  setSelectedDocId(cert.id)
-                  setActiveCategoryFilter('All')
-                }}
-                className={`glass-pill ${selectedDocId === cert.id ? 'active' : ''}`}
-                style={{
-                  fontSize: '0.74rem',
-                  padding: '5px 12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  border: selectedDocId === cert.id ? '1px solid var(--brand-ice)' : '1px solid var(--glass-border)',
-                }}
-                title={cert.title}
-              >
-                {isResume ? <FileText size={12} style={{ color: 'var(--brand-cyan)' }} /> : isIdDoc ? <ShieldCheck size={12} style={{ color: 'var(--brand-emerald)' }} /> : <Award size={12} style={{ color: 'var(--brand-amber)' }} />}
-                <span>{shortTitle}</span>
-                <span
-                  style={{
-                    fontSize: '0.64rem',
-                    background: count > 0 ? 'rgba(56, 189, 248, 0.15)' : 'rgba(255, 255, 255, 0.08)',
-                    color: count > 0 ? 'var(--brand-ice)' : 'var(--text-tertiary)',
-                    padding: '1px 6px',
-                    borderRadius: '8px',
-                    fontWeight: 700,
-                  }}
-                >
-                  {count > 0 ? `${count} skills` : 'ID Card'}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
+        {/* Document Filter Tabs: Single-row frosted horizontal bar */}
+        <LuxuryTabBar
+          layoutId="skillsDocTab"
+          size="sm"
+          activeId={selectedDocId}
+          onChange={(id) => {
+            setSelectedDocId(id)
+            setActiveCategoryFilter('All')
+          }}
+          tabs={[
+            {
+              id: 'all',
+              label: `All Documents (${certificates.length})`,
+              icon: Sparkles,
+              count: Object.keys(skillToDocsMap).length || activeSkillsList.length,
+            },
+            ...certificates.map((cert) => {
+              const count = getSkillCount(cert)
+              const docType = (cert.document_type || '').toLowerCase()
+              const isIdDoc = ['aadhaar', 'voter_id', 'voter', 'pan'].includes(docType)
+              const isResume = docType === 'resume'
+              return {
+                id: cert.id,
+                label: getCleanCertTitle(cert),
+                icon: isResume ? FileText : isIdDoc ? ShieldCheck : Award,
+                count: count > 0 ? count : 'ID',
+                title: cert.title,
+              }
+            }),
+          ]}
+        />
+      </SpotlightCard>
 
       {/* SELECTED DOCUMENT DETAIL BANNER (When viewing a specific certificate) */}
       {selectedCert && (
         <motion.div
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
-          className="glass-panel glass-specular-glow"
-          style={{
-            padding: '10px 14px',
-            marginBottom: '10px',
-            borderRadius: '14px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '10px',
-            flexShrink: 0,
-            border: '1px solid rgba(56, 189, 248, 0.2)',
-            background: 'linear-gradient(90deg, rgba(56, 189, 248, 0.08), rgba(99, 102, 241, 0.04))',
-          }}
         >
+          <SpotlightCard
+            className="glass-panel glass-specular-glow"
+            style={{
+              padding: '10px 14px',
+              marginBottom: '10px',
+              borderRadius: '14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+              flexShrink: 0,
+            }}
+          >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: 34, height: 34, borderRadius: '10px', background: 'rgba(56, 189, 248, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand-ice)', flexShrink: 0 }}>
+            <div style={{ width: 34, height: 34, borderRadius: '10px', background: 'rgba(94, 190, 151, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand-ice)', flexShrink: 0 }}>
               {selectedCert.document_type === 'resume' ? <FileText size={16} /> : selectedCert.document_type?.includes('aadhaar') || selectedCert.document_type?.includes('voter') ? <ShieldCheck size={16} /> : <Award size={16} />}
             </div>
             <div>
@@ -412,47 +456,117 @@ export default function Skills() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <button
+            <SpecularButton
+              variant="cyan"
+              size="xs"
               onClick={() => navigate(`/portfolio?certId=${selectedCert.id}`)}
-              className="btn-liquid btn-liquid-secondary"
-              style={{ fontSize: '0.74rem', padding: '5px 12px', display: 'flex', alignItems: 'center', gap: '5px' }}
+              style={{ fontSize: '0.74rem', padding: '5px 12px', gap: '5px' }}
             >
               <span>View in Portfolio</span>
               <ExternalLink size={12} />
-            </button>
-            <button
+            </SpecularButton>
+            <SpecularButton
+              variant="ghost"
+              size="xs"
               onClick={() => setSelectedDocId('all')}
-              className="glass-pill"
               style={{ fontSize: '0.72rem', padding: '4px 10px' }}
             >
               Back to All Skills
-            </button>
+            </SpecularButton>
           </div>
+          </SpotlightCard>
         </motion.div>
       )}
 
-      {/* Category Filter Pills (When multiple categories exist) */}
+      {/* Domain Category Tabs (When multiple categories exist) */}
       {categoriesPresent.length > 2 && (
-        <div style={{ display: 'flex', gap: '6px', marginBottom: '10px', overflowX: 'auto', flexShrink: 0, paddingBottom: '2px' }}>
-          {categoriesPresent.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setActiveCategoryFilter(cat)}
-              className={`glass-pill ${activeCategoryFilter === cat ? 'active' : ''}`}
-              style={{ fontSize: '0.72rem', padding: '4px 10px' }}
-            >
-              {cat}
-            </button>
-          ))}
+        <div style={{ marginBottom: '10px', flexShrink: 0 }}>
+          <LuxuryTabBar
+            layoutId="skillsDomainTab"
+            variant="editorial"
+            size="sm"
+            activeId={activeCategoryFilter}
+            onChange={setActiveCategoryFilter}
+            tabs={categoriesPresent.map((cat) => {
+              const domainIcon =
+                cat === 'Languages'
+                  ? Code2
+                  : cat === 'Frameworks & ML'
+                    ? Cpu
+                    : cat === 'Tools & Databases'
+                      ? Wrench
+                      : cat === 'Engineering Concepts'
+                        ? Layers
+                        : cat === 'Professional Competencies'
+                          ? BookOpen
+                          : Sparkles
+              return {
+                id: cat,
+                label: cat,
+                icon: domainIcon,
+                count:
+                  cat === 'All'
+                    ? activeSkillsList.length
+                    : activeSkillsList.filter((s) => s.category === cat).length,
+              }
+            })}
+          />
         </div>
       )}
 
-      {/* SKILLS CONSTELLATION GRID (Single Screen, Internally Scrollable) */}
+      {/* SKILLS CONSTELLATION GRID / PROVENANCE MATRIX */}
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: '4px' }}>
-        {filteredSkills.length > 0 ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
+        {filteredSkills.length > 0 && skillsViewMode === 'matrix' ? (
+          <div className="ui-editorial-surface" style={{ padding: '8px 12px' }}>
+            <DataTable
+              rows={filteredSkills}
+              rowKey={(r) => r.name}
+              emptyText="No skills match criteria."
+              columns={[
+                {
+                  key: 'name',
+                  label: 'Skill',
+                  render: (r) => <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{r.name}</span>,
+                },
+                { key: 'category', label: 'Domain Category' },
+                {
+                  key: 'provenance',
+                  label: 'Evidence Tier',
+                  render: (r) => (
+                    <span className="glass-pill" style={{ fontSize: '0.68rem', padding: '2px 8px', color: r.count > 1 || (r.docs?.length || 0) > 1 ? 'var(--brand-emerald)' : 'var(--text-secondary)' }}>
+                      {getProvenanceLabel(r)}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'docs',
+                  label: 'Supporting Evidence',
+                  render: (r) => (
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                      {r.docs?.length > 0 ? r.docs.map((d) => getCleanCertTitle(d)).slice(0, 2).join(', ') + (r.docs.length > 2 ? ` +${r.docs.length - 2}` : '') : 'Portfolio profile'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'count',
+                  label: 'Mentions',
+                  align: 'right',
+                  render: (r) => (
+                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {Math.max(r.docs?.length || 0, Number(r.count || 1))}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        ) : filteredSkills.length > 0 ? (
+          <AnimatedContent trigger="mount" distance={16} duration={0.45} stagger={0.03} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
             {filteredSkills.map((item) => {
               const IconComponent = item.icon || Sparkles
+              const tier = getProvenanceLabel(item)
+              const evInfo = skillEvidenceByLower[item.name.toLowerCase()]
+              const isMulti = evInfo?.independently_verified || (item.docs?.length || 0) > 1 || item.count > 1
 
               return (
                 <motion.div
@@ -460,119 +574,109 @@ export default function Skills() {
                   layout
                   initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  whileHover={{ y: -2, borderColor: 'var(--brand-ice)' }}
-                  className="glass-card-spatial glass-specular-glow"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    padding: '12px 14px',
-                    borderRadius: '14px',
-                    border: '1px solid var(--glass-border)',
-                    background: 'var(--glass-elevated)',
-                    position: 'relative',
-                    overflow: 'hidden',
-                  }}
                 >
-                  {/* Top: Icon + Skill Name + Category Badge */}
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div
+                  <div
+                    className="ui-editorial-surface"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      height: '100%',
+                      padding: '12px 14px',
+                      borderRadius: '14px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                          <div
+                            style={{
+                              width: 30,
+                              height: 30,
+                              borderRadius: '9px',
+                              background: 'var(--glass-pill)',
+                              border: '1px solid var(--glass-border)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: item.color,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <IconComponent size={14} />
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {item.name}
+                            </div>
+                            <div style={{ fontSize: '0.67rem', color: 'var(--text-tertiary)', fontWeight: 600, marginTop: '2px' }}>
+                              {item.category}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span
+                          className="glass-pill"
                           style={{
-                            width: 32,
-                            height: 32,
-                            borderRadius: '10px',
-                            background: `rgba(${item.color === 'var(--brand-cyan)' ? '6, 182, 212' : item.color === 'var(--brand-emerald)' ? '16, 185, 129' : '99, 102, 241'}, 0.15)`,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: item.color,
+                            fontSize: '0.63rem',
+                            padding: '2px 7px',
                             flexShrink: 0,
+                            color: isMulti ? 'var(--brand-emerald)' : 'var(--text-secondary)',
                           }}
+                          title="Evidence strength based on extracted document citations"
                         >
-                          <IconComponent size={15} />
-                        </div>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)', lineHeight: 1.2 }}>
-                            {item.name}
-                          </div>
-                          <div style={{ fontSize: '0.68rem', color: item.color, fontWeight: 600, marginTop: '2px' }}>
-                            {item.category}
-                          </div>
-                        </div>
+                          {tier}
+                        </span>
                       </div>
 
-                      <span
-                        className="glass-pill active"
-                        style={{
-                          fontSize: '0.66rem',
-                          padding: '2px 7px',
-                          flexShrink: 0,
-                          background: item.count > 1 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(56, 189, 248, 0.12)',
-                          color: item.count > 1 ? 'var(--brand-emerald)' : 'var(--brand-ice)',
-                        }}
-                      >
-                        {item.count > 1 ? `${item.count}× Verified` : 'Verified'}
-                      </span>
-                    </div>
-
-                    {/* Source Certificates Attribution */}
-                    <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid rgba(255, 255, 255, 0.05)' }}>
-                      <div style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                        Detected In:
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                        {item.docs && item.docs.length > 0 ? (
-                          item.docs.map((doc, idx) => (
-                            <span
-                              key={idx}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setSelectedDocId(doc.id)
-                              }}
-                              style={{
-                                fontSize: '0.68rem',
-                                color: 'var(--text-secondary)',
-                                background: 'rgba(255, 255, 255, 0.04)',
-                                border: '1px solid var(--glass-border)',
-                                padding: '2px 6px',
-                                borderRadius: '6px',
-                                cursor: 'pointer',
-                                transition: 'all 0.15s',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                              }}
-                              title="Click to view this document's skills"
-                              onMouseEnter={(e) => {
-                                e.currentTarget.style.color = 'var(--brand-ice)'
-                                e.currentTarget.style.borderColor = 'var(--brand-ice)'
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.color = 'var(--text-secondary)'
-                                e.currentTarget.style.borderColor = 'var(--glass-border)'
-                              }}
-                            >
-                              <FileText size={10} style={{ opacity: 0.7 }} />
-                              <span style={{ maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {(doc.title || 'Document').replace(/Student Portfolio & Skill Profile — /g, '').replace(/FlowCV Resume — /g, '')}
+                      <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid var(--glass-border)' }}>
+                        <div style={{ fontSize: '0.64rem', color: 'var(--text-tertiary)', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          Supporting Documents:
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                          {item.docs && item.docs.length > 0 ? (
+                            item.docs.map((doc, idx) => (
+                              <span
+                                key={idx}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setSelectedDocId(doc.id)
+                                }}
+                                style={{
+                                  fontSize: '0.68rem',
+                                  color: 'var(--text-secondary)',
+                                  background: 'var(--glass-pill)',
+                                  border: '1px solid var(--glass-border)',
+                                  padding: '2px 7px',
+                                  borderRadius: '6px',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '3px',
+                                }}
+                                title="Click to filter by this credential"
+                              >
+                                <FileText size={10} style={{ opacity: 0.7 }} />
+                                <span style={{ maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {(doc.title || 'Document').replace(/Student Portfolio & Skill Profile — /g, '').replace(/FlowCV Resume — /g, '')}
+                                </span>
                               </span>
-                            </span>
-                          ))
-                        ) : (
-                          <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>Accredited Portfolio</span>
-                        )}
+                            ))
+                          ) : (
+                            <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>Accredited Portfolio</span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
                 </motion.div>
               )
             })}
-          </div>
+          </AnimatedContent>
         ) : selectedCert ? (
           /* Empty state for a specific document (e.g. Identity Document with 0 programming skills) */
-          <div className="glass-panel" style={{ textAlign: 'center', padding: '40px 24px', borderRadius: '20px', maxWidth: '640px', margin: '30px auto' }}>
+          <FadeContent trigger="mount" effect="focus" duration={0.6}>
+          <SpotlightCard className="glass-panel" style={{ textAlign: 'center', padding: '40px 24px', borderRadius: '20px', maxWidth: '640px', margin: '30px auto' }}>
             <ShieldCheck size={40} style={{ color: 'var(--brand-emerald)', marginBottom: '12px' }} />
             <h2 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
               Verified Identity Credential
@@ -582,29 +686,24 @@ export default function Skills() {
               It validates your identity and legal accreditation without embedding software technical skills.
             </p>
             <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>
-              <button onClick={() => navigate(`/portfolio?certId=${selectedCert.id}`)} className="btn-liquid btn-liquid-primary" style={{ padding: '7px 16px', fontSize: '0.8rem' }}>
+              <SpecularButton variant="primary" size="xs" onClick={() => navigate(`/portfolio?certId=${selectedCert.id}`)} style={{ padding: '7px 16px', fontSize: '0.8rem' }}>
                 <ExternalLink size={13} />
                 <span>Inspect Credential Record</span>
-              </button>
-              <button onClick={() => setSelectedDocId('all')} className="btn-liquid btn-liquid-secondary" style={{ padding: '7px 16px', fontSize: '0.8rem' }}>
+              </SpecularButton>
+              <SpecularButton variant="ghost" size="xs" onClick={() => setSelectedDocId('all')} style={{ padding: '7px 16px', fontSize: '0.8rem' }}>
                 <span>Back to All Skills</span>
-              </button>
+              </SpecularButton>
             </div>
-          </div>
+          </SpotlightCard>
+          </FadeContent>
         ) : (
-          /* General empty state */
-          <div className="glass-panel" style={{ textAlign: 'center', padding: '48px 24px', borderRadius: '24px' }}>
-            <Sparkles size={36} style={{ color: 'var(--brand-ice)', marginBottom: '12px' }} />
-            <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              No Skills Matching Criteria
-            </h2>
-            <p style={{ color: 'var(--text-secondary)', maxWidth: '420px', margin: '0 auto 18px', fontSize: '0.86rem' }}>
-              Try adjusting your search filter or select another uploaded document from the selector above.
-            </p>
-            <button onClick={() => { setFilterQuery(''); setActiveCategoryFilter('All'); setSelectedDocId('all') }} className="btn-liquid btn-liquid-primary" style={{ padding: '8px 18px', fontSize: '0.84rem' }}>
-              Reset Filters
-            </button>
-          </div>
+          <EmptyState
+            icon={Sparkles}
+            title="No skills matching criteria"
+            description="Try adjusting your search filter or select another uploaded credential above."
+            actionLabel="Reset Filters"
+            onAction={() => { setFilterQuery(''); setActiveCategoryFilter('All'); setSelectedDocId('all') }}
+          />
         )}
       </div>
     </div>
