@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user_dep
 from app.database.connection import get_db
-from app.models.certificate import Certificate
+from app.models.certificate import Certificate, ChatMessage, Conversation
 from app.models.user import User
 from app.services.academic_reconciliation_service import build_academic_trajectory
 from app.services.rag_service import answer_portfolio_query
@@ -75,6 +75,36 @@ async def chat_message(
         {"id": c["document_id"], "title": c["title"], "page": c["page"], "is_confirmed": c["is_confirmed"]}
         for c in rag_res.get("citations", [])
     ]
+
+    # Persist conversation turn cleanly to Supabase PostgreSQL
+    try:
+        conv = (
+            db.query(Conversation)
+            .filter(Conversation.user_id == user.id)
+            .order_by(Conversation.updated_at.desc())
+            .first()
+        )
+        if not conv:
+            conv = Conversation(user_id=user.id, title=(data.message.strip()[:80] or "Career Advisor Chat"))
+            db.add(conv)
+            db.flush()
+        db.add(ChatMessage(
+            conversation_id=conv.id,
+            user_id=user.id,
+            role="user",
+            content=data.message.strip(),
+            context_certificate_ids=[r["id"] for r in referenced],
+        ))
+        db.add(ChatMessage(
+            conversation_id=conv.id,
+            user_id=user.id,
+            role="assistant",
+            content=rag_res["reply"],
+            context_certificate_ids=[r["id"] for r in referenced],
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
 
     return ChatMessageResponse(
         reply=rag_res["reply"],

@@ -57,92 +57,15 @@ async def get_public_portfolio(username: str, db: Session = Depends(get_db)):
 
 
 def _build_portfolio(user: User, db: Session, public_only: bool = False) -> PortfolioResponse:
-    """Build portfolio data for a user with real-time MongoDB Atlas synchronization."""
+    """Build portfolio data for a user from Supabase PostgreSQL."""
     query = db.query(Certificate).filter(Certificate.user_id == user.id)
     if public_only:
         query = query.filter(Certificate.is_public == True)
     certs = list(query.order_by(Certificate.created_at.desc()).all())
 
-    # Reconcile MongoDB Atlas records with SQLite so external or real-time Atlas uploads always show
-    try:
-        from app.repositories.certificate_repository import CertificateRepository
-        cert_repo = CertificateRepository()
-        mongo_certs = cert_repo.find_by_user(user.id, public_only=public_only)
-        existing_ids = {c.id for c in certs}
-        for m in mongo_certs:
-            m_id = m.get("id") or str(m.get("_id"))
-            if m_id and m_id not in existing_ids:
-                new_c = Certificate(
-                    id=m_id,
-                    user_id=user.id,
-                    title=m.get("title", ""),
-                    original_filename=m.get("original_filename", ""),
-                    file_path=m.get("file_path", ""),
-                    file_type=m.get("file_type", ""),
-                    file_size=m.get("file_size", 0),
-                    category=m.get("category", ""),
-                    document_type=m.get("document_type", "certificate"),
-                    recipient_name=m.get("recipient_name", ""),
-                    organization=m.get("organization", ""),
-                    institution=m.get("institution", ""),
-                    event=m.get("event", ""),
-                    issue_date=m.get("issue_date", ""),
-                    duration=m.get("duration", ""),
-                    certificate_id_extracted=m.get("certificate_id_extracted", ""),
-                    achievement_level=m.get("achievement_level", ""),
-                    ai_category=m.get("ai_category", ""),
-                    ai_confidence=m.get("ai_confidence", 0.0),
-                    ai_confidence_level=m.get("ai_confidence_level", "medium"),
-                    ai_important_terms=m.get("ai_important_terms", []),
-                    status=m.get("status", "completed"),
-                    is_reviewed=m.get("is_reviewed", False),
-                    is_public=m.get("is_public", False),
-                    raw_ocr_text=m.get("raw_ocr_text", ""),
-                    clean_text=m.get("clean_text", ""),
-                    ocr_regions=m.get("ocr_regions", []),
-                    extracted_skills=m.get("extracted_skills") or m.get("skills", []),
-                    extraction_data=m.get("extraction_data", {}),
-                    explanation_data=m.get("explanation_data", {}),
-                    duplicate_hash=m.get("duplicate_hash", ""),
-                    quality_score=m.get("quality_score", {}),
-                    processing_time_ms=m.get("processing_time_ms", 0.0),
-                    model_version=m.get("model_version", "1.0.0"),
-                )
-                db.add(new_c)
-                db.commit()
-                db.refresh(new_c)
-                certs.append(new_c)
-                existing_ids.add(m_id)
-    except Exception as e:
-        print(f"Notice: MongoDB certs sync in _build_portfolio: {e}")
-
     skills = list(db.query(StudentSkill).filter(
         StudentSkill.user_id == user.id
     ).all())
-
-    # Reconcile MongoDB Atlas skills
-    try:
-        from app.repositories.user_repository import SkillRepository
-        skill_repo = SkillRepository()
-        mongo_skills = skill_repo.get_user_skills(user.id)
-        existing_skills = {s.skill_name.lower() for s in skills}
-        for ms in mongo_skills:
-            s_name = ms.get("skill_name")
-            if s_name and s_name.lower() not in existing_skills:
-                new_s = StudentSkill(
-                    user_id=user.id,
-                    skill_name=s_name,
-                    proficiency=ms.get("proficiency", "intermediate"),
-                    verified=ms.get("verified", False),
-                    occurrence_count=ms.get("occurrence_count", 1),
-                )
-                db.add(new_s)
-                db.commit()
-                db.refresh(new_s)
-                skills.append(new_s)
-                existing_skills.add(s_name.lower())
-    except Exception as e:
-        print(f"Notice: MongoDB skills sync: {e}")
 
     # Category distribution
     cat_dist = Counter(c.category for c in certs if c.category)

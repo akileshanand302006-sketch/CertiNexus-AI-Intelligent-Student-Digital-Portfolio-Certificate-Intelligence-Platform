@@ -1,100 +1,119 @@
 """
-CertiNexus AI — Certificate Database Models
+CertiNexus AI — Certificate, Skill, Achievement, Conversation & ML Models
+Aligned with Supabase PostgreSQL migration 001_supabase_schema.sql.
 """
 
 import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, JSON
+    BigInteger,
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    JSON,
+    String,
+    Text,
+    Uuid,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
 from app.database.connection import Base
+
+JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 
 class Certificate(Base):
     __tablename__ = "certificates"
 
-    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
 
-    # File info
-    original_filename = Column(String(255))
-    file_path = Column(String(500))
-    file_type = Column(String(20))
-    file_size = Column(Integer)
+    # File & Supabase Storage metadata
+    original_filename = Column(String(255), default="")
+    file_path = Column(String(500), default="")
+    storage_bucket = Column(String(100), default="student-documents")
+    storage_path = Column(String(500), default="")
+    file_type = Column(String(50), default="")
+    file_size = Column(BigInteger, default=0)
+    file_sha256 = Column(String(64), default="")
 
     # Extracted info
-    title = Column(String(500))
-    recipient_name = Column(String(500))
-    organization = Column(String(500))
-    institution = Column(String(500))
-    event = Column(String(500))
-    issue_date = Column(String(100))
-    duration = Column(String(100))
-    certificate_id_extracted = Column(String(200))
-    achievement_level = Column(String(100))
-    ai_summary = Column(Text)
+    title = Column(String(500), default="")
+    recipient_name = Column(String(500), default="")
+    organization = Column(String(500), default="")
+    institution = Column(String(500), default="")
+    event = Column(String(500), default="")
+    issue_date = Column(String(100), default="")
+    duration = Column(String(100), default="")
+    certificate_id_extracted = Column(String(200), default="")
+    achievement_level = Column(String(100), default="")
+    ai_summary = Column(Text, default="")
 
     # AI Classification & Document Type
-    document_type = Column(String(50), default="certificate")  # certificate, resume, transcript, general_document
-    category = Column(String(100))
-    ai_category = Column(String(100))  # Original AI prediction
-    ai_confidence = Column(Float)
-    ai_confidence_level = Column(String(20))  # high, medium, low
-    ai_important_terms = Column(JSON)
+    document_type = Column(String(50), default="certificate")
+    category = Column(String(100), default="Unclassified")
+    ai_category = Column(String(100), default="")
+    ai_confidence = Column(Float, default=0.0)
+    ai_confidence_level = Column(String(20), default="medium")
+    ai_important_terms = Column(JSONType, default=list)
 
     # Status
     status = Column(String(50), default="uploaded")
-    # uploaded, ocr_processing, extracting, classifying, completed, failed, review_required
     is_reviewed = Column(Boolean, default=False)
-    is_correction = Column(Boolean, default=False)  # User corrected the AI prediction
+    is_correction = Column(Boolean, default=False)
 
     # OCR
-    raw_ocr_text = Column(Text)
-    clean_text = Column(Text)
+    raw_ocr_text = Column(Text, default="")
+    clean_text = Column(Text, default="")
 
     # Skills
-    extracted_skills = Column(JSON)  # List of skill strings
+    extracted_skills = Column(JSONType, default=list)
 
     # Metadata
-    model_version = Column(String(50))
-    processing_time_ms = Column(Float)
-    ocr_engine = Column(String(50))
+    model_version = Column(String(50), default="1.0.0")
+    processing_time_ms = Column(Float, default=0.0)
+    ocr_engine = Column(String(50), default="")
 
     # Visibility
-    is_public = Column(Boolean, default=False)
+    is_public = Column(Boolean, default=True)
 
     # Advanced Intelligence & Document Pipeline
-    ocr_regions = Column(JSON)
-    extraction_data = Column(JSON)
-    explanation_data = Column(JSON)
-    duplicate_hash = Column(String(64), index=True)
-    quality_score = Column(JSON)
+    ocr_regions = Column(JSONType, default=list)
+    extraction_data = Column(JSONType, default=dict)
+    explanation_data = Column(JSONType, default=dict)
+    duplicate_hash = Column(String(64), default="", index=True)
+    quality_score = Column(JSONType, default=dict)
 
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # Relationships
     user = relationship("User", back_populates="certificates")
     entities = relationship("ExtractedEntity", back_populates="certificate", cascade="all, delete-orphan")
     regions = relationship("OCRRegion", back_populates="certificate", cascade="all, delete-orphan")
     corrections = relationship("UserCorrection", back_populates="certificate", cascade="all, delete-orphan")
+    achievement = relationship("Achievement", back_populates="certificate", uselist=False, cascade="all, delete-orphan")
 
 
 class StudentSkill(Base):
     __tablename__ = "student_skills"
 
-    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     skill_name = Column(String(200), nullable=False)
-    skill_category = Column(String(100))  # Programming, AI/ML, Web, etc.
+    skill_category = Column(String(100), default="Technical")
     confidence = Column(Float, default=1.0)
-    source_certificate_id = Column(String(36))
-    first_detected = Column(DateTime, default=datetime.utcnow)
-    last_detected = Column(DateTime, default=datetime.utcnow)
+    source_certificate_id = Column(Uuid(as_uuid=False), ForeignKey("certificates.id", ondelete="SET NULL"), nullable=True)
+    proficiency = Column(String(50), default="intermediate")
+    verified = Column(Boolean, default=False)
+    first_detected = Column(DateTime(timezone=True), default=datetime.utcnow)
+    last_detected = Column(DateTime(timezone=True), default=datetime.utcnow)
     occurrence_count = Column(Integer, default=1)
 
     user = relationship("User", back_populates="skills")
@@ -103,41 +122,42 @@ class StudentSkill(Base):
 class ModelFeedback(Base):
     __tablename__ = "model_feedback"
 
-    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    certificate_id = Column(String(36), ForeignKey("certificates.id"))
-    original_prediction = Column(String(100))
-    original_confidence = Column(Float)
-    corrected_label = Column(String(100))
-    model_version = Column(String(50))
-    created_at = Column(DateTime, default=datetime.utcnow)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    certificate_id = Column(Uuid(as_uuid=False), ForeignKey("certificates.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    original_prediction = Column(String(100), default="")
+    original_confidence = Column(Float, default=0.0)
+    corrected_label = Column(String(100), default="")
+    model_version = Column(String(50), default="")
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
 
 
 class Experiment(Base):
     __tablename__ = "experiments"
 
-    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    experiment_id = Column(String(50))
-    date = Column(String(50))
-    dataset_version = Column(String(50))
-    feature_set = Column(String(100))
-    model = Column(String(100))
-    parameters = Column(JSON)
-    validation_accuracy = Column(Float)
-    macro_f1 = Column(Float)
-    training_time = Column(Float)
-    observations = Column(Text)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    experiment_id = Column(String(100), nullable=False, index=True)
+    date = Column(String(50), default="")
+    dataset_version = Column(String(50), default="")
+    feature_set = Column(String(100), default="")
+    model = Column(String(100), default="")
+    parameters = Column(JSONType, default=dict)
+    validation_accuracy = Column(Float, default=0.0)
+    macro_f1 = Column(Float, default=0.0)
+    training_time = Column(Float, default=0.0)
+    observations = Column(Text, default="")
 
 
 class OCRRegion(Base):
     __tablename__ = "ocr_regions"
 
-    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    certificate_id = Column(String(36), ForeignKey("certificates.id"), nullable=False, index=True)
-    text = Column(String(500))
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    certificate_id = Column(Uuid(as_uuid=False), ForeignKey("certificates.id", ondelete="CASCADE"), nullable=False, index=True)
+    text = Column(Text, default="")
     confidence = Column(Float, default=1.0)
-    bbox = Column(JSON)
+    bbox = Column(JSONType, default=list)
     order_index = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
 
     certificate = relationship("Certificate", back_populates="regions")
 
@@ -145,16 +165,16 @@ class OCRRegion(Base):
 class ExtractedEntity(Base):
     __tablename__ = "extracted_entities"
 
-    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    certificate_id = Column(String(36), ForeignKey("certificates.id"), nullable=False, index=True)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    certificate_id = Column(Uuid(as_uuid=False), ForeignKey("certificates.id", ondelete="CASCADE"), nullable=False, index=True)
     entity_type = Column(String(50), nullable=False, index=True)
-    text = Column(String(500), nullable=False)
+    text = Column(Text, nullable=False)
     confidence = Column(Float, default=1.0)
-    source = Column(String(50), default="rule_ner")
+    source = Column(String(50), default="regex")
     start_char = Column(Integer, default=0)
     end_char = Column(Integer, default=0)
-    metadata_json = Column(JSON)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    metadata_json = Column(JSONType, default=dict)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
 
     certificate = relationship("Certificate", back_populates="entities")
 
@@ -162,13 +182,89 @@ class ExtractedEntity(Base):
 class UserCorrection(Base):
     __tablename__ = "user_corrections"
 
-    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    certificate_id = Column(String(36), ForeignKey("certificates.id"), nullable=False, index=True)
-    user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    certificate_id = Column(Uuid(as_uuid=False), ForeignKey("certificates.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     field_name = Column(String(100), nullable=False)
-    original_value = Column(Text)
-    corrected_value = Column(Text)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    original_value = Column(Text, default="")
+    corrected_value = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
 
     certificate = relationship("Certificate", back_populates="corrections")
 
+
+class Achievement(Base):
+    __tablename__ = "achievements"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    certificate_id = Column(Uuid(as_uuid=False), ForeignKey("certificates.id", ondelete="CASCADE"), unique=True, nullable=True)
+    title = Column(String(500), nullable=False)
+    category = Column(String(100), default="")
+    organization = Column(String(500), default="")
+    achievement_level = Column(String(100), default="")
+    issue_date = Column(String(100), default="")
+    verified = Column(Boolean, default=False)
+    metadata_json = Column("metadata", JSONType, default=dict)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+
+    user = relationship("User", back_populates="achievements")
+    certificate = relationship("Certificate", back_populates="achievement")
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(255), default="Career Advisor Chat")
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = relationship("User", back_populates="conversations")
+    messages = relationship("ChatMessage", back_populates="conversation", cascade="all, delete-orphan")
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    conversation_id = Column(Uuid(as_uuid=False), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = Column(String(30), nullable=False)
+    content = Column(Text, nullable=False)
+    context_certificate_ids = Column(JSONType, default=list)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+
+    conversation = relationship("Conversation", back_populates="messages")
+
+
+class ResumeRecord(Base):
+    __tablename__ = "resumes"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(255), default="ATS Resume")
+    focus = Column(String(50), default="sde")
+    template = Column(String(50), default="modern")
+    structured_data = Column(JSONType, default=dict)
+    storage_bucket = Column(String(100), default="generated-resumes")
+    storage_path = Column(String(500), default="")
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = relationship("User", back_populates="resumes")
+
+
+class GeneratedReport(Base):
+    __tablename__ = "generated_reports"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    certificate_id = Column(Uuid(as_uuid=False), ForeignKey("certificates.id", ondelete="SET NULL"), nullable=True)
+    report_type = Column(String(50), default="portfolio")
+    format = Column(String(20), default="pdf")
+    storage_bucket = Column(String(100), default="generated-reports")
+    storage_path = Column(String(500), default="")
+    file_size = Column(BigInteger, default=0)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)

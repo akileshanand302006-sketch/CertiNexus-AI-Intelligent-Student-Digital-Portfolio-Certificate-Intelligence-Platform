@@ -12,11 +12,12 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from app.api.auth import get_current_user_dep
+from app.database.connection import get_db
+from app.models.certificate import Experiment
 from app.models.user import User
-from app.repositories.experiment_repository import ExperimentRepository
+from sqlalchemy.orm import Session
 
 router = APIRouter()
-exp_repo = ExperimentRepository()
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 ML_DIR = os.path.join(PROJECT_ROOT, "ml")
@@ -67,52 +68,66 @@ async def get_ml_models(user: User = Depends(get_current_user_dep)):
 
 
 @router.get("/experiments")
-async def get_ml_experiments(user: User = Depends(get_current_user_dep)):
+async def get_ml_experiments(
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
     """
-    Get experimental benchmark logs across all 9 experimental matrices from MongoDB Atlas.
+    Get experimental benchmark logs across all experimental matrices from Supabase PostgreSQL.
     GET /api/ml/experiments
     """
-    # 1. Check MongoDB Atlas model_experiments collection
+    # 1. Check PostgreSQL experiments table
     try:
-        mongo_exps = exp_repo.get_all_experiments()
-        if mongo_exps:
-            # Clean MongoDB ObjectId for JSON serialization
-            for ex in mongo_exps:
-                if "_id" in ex:
-                    ex["_id"] = str(ex["_id"])
+        db_exps = db.query(Experiment).order_by(Experiment.id.asc()).all()
+        if db_exps:
+            serialized = [
+                {
+                    "id": ex.id,
+                    "experiment_id": ex.experiment_id,
+                    "date": ex.date,
+                    "dataset_version": ex.dataset_version,
+                    "feature_set": ex.feature_set,
+                    "model": ex.model,
+                    "parameters": ex.parameters or {},
+                    "validation_accuracy": ex.validation_accuracy,
+                    "macro_f1": ex.macro_f1,
+                    "training_time": ex.training_time,
+                    "observations": ex.observations,
+                }
+                for ex in db_exps
+            ]
             return {
-                "source": "mongodb_atlas",
-                "experiments": mongo_exps,
-                "total": len(mongo_exps),
+                "source": "supabase_postgresql",
+                "experiments": serialized,
+                "total": len(serialized),
             }
     except Exception as e:
-        print(f"Notice: MongoDB Atlas experiment fetch notice: {e}")
+        print(f"Notice: PostgreSQL experiment fetch notice: {e}")
 
-    # 2. From benchmark_results.json and seed MongoDB Atlas
+    # 2. From benchmark_results.json and seed PostgreSQL
     bench_path = os.path.join(EVAL_DIR, "benchmark_results.json")
     if os.path.exists(bench_path):
         with open(bench_path, "r", encoding="utf-8") as f:
             bdata = json.load(f)
             results = bdata.get("results", [])
 
-            # Background sync to MongoDB Atlas
             try:
                 for r in results:
-                    exp_repo.log_experiment({
-                        "experiment_id": f"{r.get('model')}__{r.get('feature_set')}",
-                        "classifier": r.get("model"),
-                        "feature_representation": r.get("feature_set"),
-                        "accuracy": r.get("test_accuracy", 0.0),
-                        "macro_precision": r.get("test_macro_precision", 0.0),
-                        "macro_recall": r.get("test_macro_recall", 0.0),
-                        "macro_f1": r.get("test_macro_f1", 0.0),
-                        "weighted_f1": r.get("test_weighted_f1", 0.0),
-                        "training_time": r.get("train_time_sec", 0.0),
-                        "inference_time": r.get("inference_time_ms", 0.0),
-                        "hyperparameters": r.get("best_params", {}),
-                    })
+                    db.add(Experiment(
+                        experiment_id=f"{r.get('model')}__{r.get('feature_set')}",
+                        date=str(bdata.get("timestamp") or ""),
+                        dataset_version="v1",
+                        feature_set=str(r.get("feature_set") or ""),
+                        model=str(r.get("model") or ""),
+                        parameters=r.get("best_params") or {},
+                        validation_accuracy=float(r.get("test_accuracy") or r.get("accuracy") or 0.0),
+                        macro_f1=float(r.get("test_macro_f1") or r.get("macro_f1") or 0.0),
+                        training_time=float(r.get("train_time_sec") or r.get("training_time") or 0.0),
+                        observations="Seeded from benchmark_results.json",
+                    ))
+                db.commit()
             except Exception:
-                pass
+                db.rollback()
 
             return {
                 "source": "benchmark_suite",

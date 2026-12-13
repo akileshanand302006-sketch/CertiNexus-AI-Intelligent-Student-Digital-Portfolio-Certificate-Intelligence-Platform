@@ -65,9 +65,30 @@ export default class ErrorBoundary extends React.Component {
             <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px' }}>
               View Temporarily Interrupted
             </h2>
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '20px' }}>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: this.state.error?.message ? '10px' : '20px' }}>
               CertiNexus AI encountered an interface rendering delay. Click below to instantly re-initialize this view.
             </p>
+            {this.state.error?.message && (
+              <pre
+                style={{
+                  fontSize: '0.72rem',
+                  fontFamily: 'var(--font-code, monospace)',
+                  color: 'var(--brand-rose, #f87171)',
+                  background: 'rgba(0, 0, 0, 0.3)',
+                  border: '1px solid rgba(248, 113, 113, 0.25)',
+                  borderRadius: '10px',
+                  padding: '8px 10px',
+                  marginBottom: '16px',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  textAlign: 'left',
+                  maxHeight: '100px',
+                  overflowY: 'auto',
+                }}
+              >
+                {this.state.error.message}
+              </pre>
+            )}
             <SpecularButton
               variant="primary"
               size="sm"

@@ -206,19 +206,24 @@ export default function AIChatbot() {
               size="sm"
               radius={50}
               onClick={() => setIsOpen(true)}
+              aria-label="Open CertiNexus AI Assistant"
               style={{
-                padding: '12px 20px',
+                padding: '10px 18px',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '10px',
+                gap: '9px',
+                background: 'linear-gradient(180deg, #34D399 0%, #10B981 100%)',
+                color: '#050B09',
+                border: '1px solid rgba(52, 211, 153, 0.55)',
+                boxShadow: '0 10px 28px -6px rgba(16, 185, 129, 0.55)',
               }}
               title="Open CertiNexus AI Assistant"
             >
               <div style={{ position: 'relative' }}>
-                <Bot size={20} />
-                <span className="status-beacon" style={{ position: 'absolute', top: -3, right: -3, width: 8, height: 8 }} />
+                <Bot size={18} />
+                <span className="status-beacon" style={{ position: 'absolute', top: -3, right: -3, width: 7, height: 7 }} />
               </div>
-              <span style={{ fontWeight: 700, fontSize: '0.88rem', letterSpacing: '0.02em' }}>
+              <span style={{ fontFamily: "'Sora', sans-serif", fontWeight: 700, fontSize: '0.84rem', letterSpacing: '0.01em' }}>
                 AI Assistant
               </span>
             </SpecularButton>
@@ -256,8 +261,9 @@ export default function AIChatbot() {
                 flexDirection: 'column',
                 borderRadius: '28px',
                 overflow: 'hidden',
-                boxShadow: '0 20px 60px rgba(7, 29, 22, 0.65), 0 0 40px rgba(94, 190, 151, 0.16)',
-                background: 'var(--glass-elevated)',
+                boxShadow: '0 24px 64px rgba(3, 8, 6, 0.72), 0 0 32px rgba(16, 185, 129, 0.16)',
+                background: 'var(--surface-1, #0A1411)',
+                border: '1px solid var(--border-strong, rgba(52, 211, 153, 0.25))',
               }}
             >
             {/* Header */}

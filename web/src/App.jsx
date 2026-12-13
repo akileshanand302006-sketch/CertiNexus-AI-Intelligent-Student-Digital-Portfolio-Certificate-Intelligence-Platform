@@ -1,25 +1,33 @@
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
+import { Toaster as SonnerToaster } from 'sonner'
 import { AuthProvider, useAuth } from './lib/auth.jsx'
 import { ThemeProvider, useTheme } from './context/ThemeContext.jsx'
 import Landing from './pages/Landing.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
-import Dashboard from './pages/Dashboard.jsx'
-import CertificateUpload from './pages/CertificateUpload.jsx'
-import Certificates from './pages/Certificates.jsx'
-import CertificateDetails from './pages/CertificateDetails.jsx'
-import Skills from './pages/Skills.jsx'
-import Analytics from './pages/Analytics.jsx'
-import Portfolio from './pages/Portfolio.jsx'
-import PublicPortfolio from './pages/PublicPortfolio.jsx'
-import MLResearch from './pages/MLResearch.jsx'
-import ResumeBuilder from './pages/ResumeBuilder.jsx'
-import AIAssistant from './pages/AIAssistant.jsx'
 import AppLayout from './components/layout/AppLayout.jsx'
 import EmeraldBackground from './components/scene/EmeraldBackground.jsx'
 import GlowCursor from './components/common/GlowCursor.jsx'
+import { LoadingSkeleton } from './components/ui/StateViews.jsx'
+
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'))
+const CertificateUpload = lazy(() => import('./pages/CertificateUpload.jsx'))
+const CertificateDetails = lazy(() => import('./pages/CertificateDetails.jsx'))
+const Skills = lazy(() => import('./pages/Skills.jsx'))
+const Analytics = lazy(() => import('./pages/Analytics.jsx'))
+const Portfolio = lazy(() => import('./pages/Portfolio.jsx'))
+const PublicPortfolio = lazy(() => import('./pages/PublicPortfolio.jsx'))
+const MLResearch = lazy(() => import('./pages/MLResearch.jsx'))
+const ResumeBuilder = lazy(() => import('./pages/ResumeBuilder.jsx'))
+const AIAssistant = lazy(() => import('./pages/AIAssistant.jsx'))
+
+function ThemeSyncedSonner() {
+  const { resolvedTheme } = useTheme()
+  return <SonnerToaster position="bottom-left" theme={resolvedTheme || 'dark'} richColors />
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -76,26 +84,28 @@ export default function App() {
             <div className="spatial-grid-overlay" />
             <EmeraldBackground />
             <GlobalGlowCursor />
-            <Routes>
-              <Route path="/" element={<Landing />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/register" element={<Register />} />
-              <Route path="/portfolio/:username" element={<PublicPortfolio />} />
+            <Suspense fallback={<div style={{ padding: '110px 24px 48px', maxWidth: 1280, margin: '0 auto' }}><LoadingSkeleton rows={4} /></div>}>
+              <Routes>
+                <Route path="/" element={<Landing />} />
+                <Route path="/login" element={<Login />} />
+                <Route path="/register" element={<Register />} />
+                <Route path="/portfolio/:username" element={<PublicPortfolio />} />
 
-              {/* Protected routes */}
-              <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-                <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/upload" element={<CertificateUpload />} />
-                <Route path="/portfolio" element={<Portfolio />} />
-                <Route path="/certificates" element={<Navigate to="/portfolio" replace />} />
-                <Route path="/certificates/:id" element={<CertificateDetails />} />
-                <Route path="/skills" element={<Skills />} />
-                <Route path="/analytics" element={<Analytics />} />
-                <Route path="/resume" element={<ResumeBuilder />} />
-                <Route path="/assistant" element={<AIAssistant />} />
-                <Route path="/research" element={<MLResearch />} />
-              </Route>
-            </Routes>
+                {/* Protected routes */}
+                <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+                  <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/upload" element={<CertificateUpload />} />
+                  <Route path="/portfolio" element={<Portfolio />} />
+                  <Route path="/certificates" element={<Navigate to="/portfolio" replace />} />
+                  <Route path="/certificates/:id" element={<CertificateDetails />} />
+                  <Route path="/skills" element={<Skills />} />
+                  <Route path="/analytics" element={<Analytics />} />
+                  <Route path="/resume" element={<ResumeBuilder />} />
+                  <Route path="/assistant" element={<AIAssistant />} />
+                  <Route path="/research" element={<MLResearch />} />
+                </Route>
+              </Routes>
+            </Suspense>
             <Toaster
               position="bottom-right"
               toastOptions={{
@@ -110,6 +120,7 @@ export default function App() {
                 },
               }}
             />
+            <ThemeSyncedSonner />
           </AuthProvider>
         </BrowserRouter>
       </ThemeProvider>

@@ -1,7 +1,7 @@
 """
 CertiNexus AI — FastAPI Backend Application
 
-Main entry point for the API server.
+Main entry point for the API server powered by Supabase PostgreSQL & Storage.
 """
 
 import os
@@ -10,7 +10,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 # Add project root and backend to path for ML and app imports
 _backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -20,37 +19,32 @@ for _p in [_project_root, _backend_dir]:
         sys.path.insert(0, _p)
 
 from app.api import admin, analytics, auth, certificates, chat, ml, portfolio, resume, search, users
-from app.database.connection import create_tables
-from app.core.database import db_manager, check_mongodb_health
 from app.core.config import settings
+from app.database.connection import check_database_health, create_tables
+from app.services.supabase_service import check_storage_health
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application startup and shutdown."""
-    # 1. Initialize MongoDB Atlas connection
-    mongo_ok = db_manager.connect()
-    if mongo_ok:
-        print(f"Connected to MongoDB Atlas: {settings.MONGODB_DATABASE}")
+    db_health = check_database_health()
+    if db_health.get("status") == "healthy":
+        print(f"Connected to {db_health.get('database')} ({db_health.get('database_name')})")
     else:
-        print(f"MongoDB Atlas notice: {db_manager.connection_error or 'degraded mode'}")
+        print(f"Database notice: {db_health.get('error', 'degraded mode')}")
 
-    # 2. Initialize fallback SQLite tables if used
+    storage_health = check_storage_health()
+    if storage_health.get("connected"):
+        print(f"Connected to Supabase Storage buckets: {storage_health.get('buckets')}")
+
     try:
         create_tables()
-        print("Fallback SQLite schema verified")
     except Exception as e:
-        print(f"Fallback SQLite schema notice: {e}")
+        print(f"Database metadata verification notice: {e}")
 
-    # 3. Create upload directory
-    upload_dir = settings.STORAGE_PATH
-    os.makedirs(upload_dir, exist_ok=True)
-
+    os.makedirs(settings.STORAGE_PATH, exist_ok=True)
     yield
-
-    # Shutdown: gracefully close MongoDB connection
-    db_manager.disconnect()
-    print("Application shutting down: MongoDB connection closed")
+    print("Application shutting down gracefully")
 
 
 app = FastAPI(
@@ -89,15 +83,17 @@ app.include_router(ml.router, prefix="/api/ml", tags=["ML Intelligence"])
 @app.get("/api/health")
 async def health_check():
     """
-    MongoDB Atlas & Backend health check endpoint.
+    Supabase PostgreSQL, Storage & Backend health check endpoint.
     Reports connectivity status without leaking credentials.
     """
-    health = check_mongodb_health()
+    db_health = check_database_health()
+    storage_health = check_storage_health()
     return {
-        "status": health["status"],
-        "database": health["database"],
-        "database_name": health.get("database_name", "certinexus"),
+        "status": db_health["status"],
+        "database": db_health["database"],
+        "database_name": db_health.get("database_name", "postgres"),
+        "storage": "supabase" if storage_health.get("connected") else settings.STORAGE_TYPE,
+        "storage_buckets": storage_health.get("buckets", []),
         "service": "CertiNexus AI",
         "version": settings.VERSION,
     }
-

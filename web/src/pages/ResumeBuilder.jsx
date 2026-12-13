@@ -17,6 +17,8 @@
  * - High-res Retina PDF compilation with fallback
  */
 
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { ZoomIn, ChevronDown } from 'lucide-react'
 import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -36,6 +38,10 @@ import SpecularButton from '../components/common/SpecularButton.jsx'
 import LuxuryTabBar from '../components/common/LuxuryTabBar.jsx'
 import AnimatedContent from '../components/common/AnimatedContent.jsx'
 import FadeContent from '../components/common/FadeContent.jsx'
+import PageContainer from '../components/ui-kit/PageContainer.jsx'
+import SectionCard from '../components/ui-kit/SectionCard.jsx'
+import SegmentedTabs from '../components/ui-kit/SegmentedTabs.jsx'
+import { RadialGauge } from '../components/ui-kit/Charts.jsx'
 
 // FlowCV Color Accent Palettes
 const FLOWCV_PALETTES = [
@@ -374,32 +380,43 @@ export default function ResumeBuilder() {
   }
 
   return (
-    <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto', height: '100%', maxHeight: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <PageContainer className="resume-studio-root">
       {/* Top Header Bar */}
-      <div className="page-header no-print" style={{ marginBottom: '8px', flexShrink: 0 }}>
+      <div className="page-header no-print" style={{ marginBottom: '4px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-          <FadeContent trigger="mount" effect="focus" duration={0.6}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
-              <span className="luxury-kicker">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+              <span className="ei-eyebrow">
                 Career &amp; ATS Architecture Studio
               </span>
-              <span className="badge badge-success" style={{ fontSize: '0.68rem', padding: '1px 8px' }}>
-                <CheckCircle2 size={11} /> {atsScoreData.score}% ATS Optimized
+              <span
+                className="tabular-nums"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  padding: '2px 10px',
+                  borderRadius: '999px',
+                  background: 'color-mix(in srgb, var(--primary) 16%, transparent)',
+                  color: 'var(--primary-hi)',
+                  border: '1px solid color-mix(in srgb, var(--primary) 30%, transparent)',
+                }}
+              >
+                <CheckCircle2 size={12} /> {atsScoreData.score}% ATS Optimized
               </span>
             </div>
-            <h1 className="spatial-hero-title" style={{ fontSize: '1.75rem', margin: 0 }}>
-              Executive <em>Resume Studio</em>
+            <h1 style={{ fontFamily: "'Sora', sans-serif", fontSize: '1.75rem', fontWeight: 700, margin: 0, color: 'var(--text-1)', letterSpacing: '-0.02em' }}>
+              Executive Resume Studio
             </h1>
           </div>
-          </FadeContent>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {/* ATS Domain Focus Selector */}
-            <LuxuryTabBar
+            {/* Group 1: ATS Domain Focus */}
+            <SegmentedTabs
               layoutId="resumeFocusTab"
-              size="sm"
-              activeId={atsFocus}
+              value={atsFocus}
               onChange={setAtsFocus}
               tabs={[
                 { id: 'sde', label: 'SDE Focus', icon: Code2 },
@@ -407,83 +424,110 @@ export default function ResumeBuilder() {
               ]}
             />
 
-            {/* Server-Side Single-Column ATS PDF & DOCX Export */}
-            <SpecularButton
-              variant="cyan"
-              size="xs"
-              onClick={() => api.exportAtsResume({ focus: atsFocus, custom_summary: customSummary || undefined }, 'pdf').catch((e) => toast.error(e.message))}
-              style={{ gap: '5px', padding: '6px 12px', fontSize: '0.78rem' }}
-              title="Export single-column black-and-white ATS PDF"
-            >
-              <Download size={13} />
-              <span>ATS PDF</span>
-            </SpecularButton>
+            {/* Group 2: Canvas Zoom */}
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <ZoomIn size={14} style={{ color: 'var(--text-3)' }} aria-hidden="true" />
+              <SegmentedTabs
+                layoutId="resumeZoomTab"
+                value={String(zoomLevel)}
+                onChange={(val) => setZoomLevel(Number(val))}
+                tabs={[85, 100, 115].map((z) => ({ id: String(z), label: `${z}%` }))}
+              />
+            </div>
 
-            <SpecularButton
-              variant="ghost"
-              size="xs"
-              onClick={() => api.exportAtsResume({ focus: atsFocus, custom_summary: customSummary || undefined }, 'docx').catch((e) => toast.error(e.message))}
-              style={{ gap: '5px', padding: '6px 12px', fontSize: '0.78rem' }}
-              title="Export single-column ATS DOCX"
-            >
-              <Download size={13} />
-              <span>ATS DOCX</span>
-            </SpecularButton>
-
-            {/* Canvas Zoom Selector */}
-            <LuxuryTabBar
-              layoutId="resumeZoomTab"
-              size="sm"
-              activeId={zoomLevel}
-              onChange={setZoomLevel}
-              tabs={[85, 100, 115].map((z) => ({ id: z, label: `${z}%` }))}
-            />
-
-            {/* 1-Click "Add to Portfolio" Button */}
+            {/* Group 3: Portfolio Sync */}
             <SpecularButton
               variant="ghost"
               size="xs"
+              radius={11}
               onClick={handleSaveToPortfolio}
               disabled={savingToPortfolio}
-              style={{ gap: '6px', padding: '6px 14px', fontSize: '0.82rem' }}
               title="Save this FlowCV resume to your Digital Portfolio tab"
             >
-              {savingToPortfolio ? <Loader2 size={14} className="spin-slow" /> : <FolderPlus size={14} style={{ color: 'var(--brand-emerald)' }} />}
+              {savingToPortfolio ? <Loader2 size={14} className="animate-spin" /> : <FolderPlus size={14} style={{ color: 'var(--primary-hi)' }} />}
               <span>{savingToPortfolio ? 'Saving...' : 'Add to Portfolio'}</span>
             </SpecularButton>
 
-            {/* Download PDF Button */}
-            <SpecularButton
-              variant="primary"
-              size="xs"
-              autoAnimate
-              onClick={handleDownloadPdf}
-              disabled={downloading}
-              style={{ gap: '6px', padding: '6px 16px', fontSize: '0.82rem' }}
-            >
-              {downloading ? <Loader2 size={14} className="spin-slow" /> : <Download size={14} />}
-              <span>{downloading ? 'Compiling PDF...' : 'Download PDF'}</span>
-            </SpecularButton>
+            {/* Group 4: Split Export Menu (PDF + ATS PDF / ATS DOCX) */}
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <SpecularButton
+                variant="primary"
+                size="xs"
+                radius={11}
+                autoAnimate
+                onClick={handleDownloadPdf}
+                disabled={downloading}
+              >
+                {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                <span>{downloading ? 'Compiling PDF...' : 'Download PDF'}</span>
+              </SpecularButton>
+
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button
+                    type="button"
+                    aria-label="More ATS export formats"
+                    title="Export single-column ATS PDF or DOCX"
+                    className="ei-btn-soft"
+                    style={{ width: '38px', padding: 0, justifyContent: 'center' }}
+                  >
+                    <ChevronDown size={15} />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content className="uk-dropdown-content" sideOffset={6} align="end" style={{ padding: '6px', minWidth: '190px' }}>
+                    <DropdownMenu.Item
+                      onSelect={() => api.exportAtsResume({ focus: atsFocus, custom_summary: customSummary || undefined }, 'pdf').catch((e) => toast.error(e.message))}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        fontSize: '0.8rem',
+                        cursor: 'pointer',
+                        outline: 'none',
+                      }}
+                    >
+                      <Download size={13} style={{ color: 'var(--primary-hi)' }} />
+                      <span>Export ATS PDF (Single-Col)</span>
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      onSelect={() => api.exportAtsResume({ focus: atsFocus, custom_summary: customSummary || undefined }, 'docx').catch((e) => toast.error(e.message))}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        fontSize: '0.8rem',
+                        cursor: 'pointer',
+                        outline: 'none',
+                      }}
+                    >
+                      <Download size={13} style={{ color: 'var(--info)' }} />
+                      <span>Export ATS DOCX</span>
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Main 2-Column Studio Grid (Sidebar Controls + FlowCV Canvas) */}
-      <AnimatedContent
-        trigger="mount"
-        distance={20}
-        duration={0.55}
-        stagger={0.08}
-        style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '12px', flex: 1, minHeight: 0, overflow: 'hidden' }}
+      <div
+        className="ei-bento-grid"
+        style={{ alignItems: 'start' }}
       >
         {/* LEFT COLUMN: FlowCV Customizer Sidebar */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', height: '100%', minHeight: 0, overflowY: 'auto', paddingRight: '4px' }}>
+        <div className="ei-col-4 no-print" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {/* Top Switcher: AI Skill Suggestions vs Studio Design */}
-          <LuxuryTabBar
+          <SegmentedTabs
             stretch
-            size="sm"
             layoutId="resumeSidebarTab"
-            activeId={sidebarTab}
+            value={sidebarTab}
             onChange={setSidebarTab}
             tabs={[
               { id: 'suggestions', label: 'AI Suggestions', icon: Sparkles, count: allCleanSkills.length },
@@ -493,209 +537,178 @@ export default function ResumeBuilder() {
 
           {/* TAB 1: AI SUGGESTIONS DERIVED FROM DETECTED SKILLS */}
           {sidebarTab === 'suggestions' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {/* ATS Readiness Gauge */}
-              <SpotlightCard className="glass-card" style={{ padding: '12px 14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <ShieldCheck size={14} style={{ color: 'var(--brand-emerald)' }} /> ATS Readiness Score
+              <SectionCard
+                title="ATS Readiness Score"
+                icon={ShieldCheck}
+                variant="highlight"
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+                  <RadialGauge value={atsScoreData.score} size={92} strokeWidth={8} label="ATS" />
+                  <div style={{ flex: '1 1 160px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                    {atsScoreData.checks.map((chk, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.73rem', color: chk.pass ? 'var(--text-1)' : 'var(--text-3)' }}>
+                        <CheckCircle2 size={12} style={{ color: chk.pass ? 'var(--primary-hi)' : 'var(--text-3)', flexShrink: 0 }} />
+                        <span>{chk.label}</span>
+                      </div>
+                    ))}
                   </div>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--brand-emerald)' }}>
-                    {atsScoreData.score}%
-                  </span>
                 </div>
-                <div style={{ height: '6px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '4px', overflow: 'hidden', marginBottom: '8px' }}>
-                  <div style={{ height: '100%', width: `${atsScoreData.score}%`, background: 'linear-gradient(90deg, var(--brand-emerald), var(--brand-ice))', borderRadius: '4px', transition: 'width 0.4s' }} />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  {atsScoreData.checks.map((chk, idx) => (
-                    <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', color: chk.pass ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
-                      <CheckCircle2 size={11} style={{ color: chk.pass ? 'var(--brand-emerald)' : 'var(--text-tertiary)', flexShrink: 0 }} />
-                      <span>{chk.label}</span>
-                    </div>
-                  ))}
-                </div>
-              </SpotlightCard>
+              </SectionCard>
 
               {/* 1. Skill Match & Role Fit */}
-              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Target size={14} style={{ color: 'var(--brand-ice)' }} />
-                    <span>Target Role Fit</span>
-                  </div>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--brand-emerald)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Zap size={11} /> High Match
-                  </span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <SectionCard title="Target Role Fit" icon={Target}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {aiSkillSuggestions.roles.map((r, idx) => (
                     <div
                       key={idx}
                       style={{
-                        padding: '8px 10px',
+                        padding: '9px 11px',
                         borderRadius: '10px',
-                        background: 'rgba(255, 255, 255, 0.03)',
-                        border: '1px solid var(--glass-border)',
+                        background: 'var(--surface-2)',
+                        border: '1px solid var(--border)',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)' }}>{r.title}</span>
-                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--brand-emerald)', background: 'rgba(16, 185, 129, 0.12)', padding: '1px 6px', borderRadius: '6px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px', gap: '6px' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-1)' }}>{r.title}</span>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--primary-hi)', background: 'color-mix(in srgb, var(--primary) 15%, transparent)', padding: '2px 7px', borderRadius: '999px' }}>
                           {r.fit}
                         </span>
                       </div>
-                      <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>
                         Core: {r.match}
                       </div>
                     </div>
                   ))}
                 </div>
-              </SpotlightCard>
+              </SectionCard>
 
               {/* 2. 1-Click ATS Headlines */}
-              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Compass size={14} style={{ color: 'var(--brand-cyan)' }} /> 1-Click Headlines
-                </div>
-                <p style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', margin: '0 0 8px' }}>
-                  Click to adopt an ATS-optimized headline:
-                </p>
+              <SectionCard title="1-Click Headlines" subtitle="Adopt an ATS-optimized headline" icon={Compass}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   {aiSkillSuggestions.headlines.map((hl, idx) => (
-                    <div
+                    <button
+                      type="button"
                       key={idx}
                       onClick={() => {
                         setCustomHeadline(hl)
                         toast.success('Adopted headline!')
                       }}
                       style={{
-                        padding: '7px 9px',
-                        borderRadius: '8px',
-                        background: customHeadline === hl ? 'rgba(94, 190, 151, 0.14)' : 'rgba(214, 247, 232, 0.04)',
-                        border: customHeadline === hl ? '1px solid var(--brand-ice)' : '1px solid var(--glass-border)',
+                        padding: '8px 10px',
+                        borderRadius: '9px',
+                        background: customHeadline === hl ? 'color-mix(in srgb, var(--primary) 16%, var(--surface-2))' : 'var(--surface-2)',
+                        border: customHeadline === hl ? '1px solid var(--primary-hi)' : '1px solid var(--border)',
                         cursor: 'pointer',
-                        fontSize: '0.74rem',
-                        color: customHeadline === hl ? 'var(--brand-ice)' : 'var(--text-secondary)',
-                        lineHeight: 1.3,
-                        transition: 'all 0.15s',
+                        fontSize: '0.76rem',
+                        color: customHeadline === hl ? 'var(--primary-hi)' : 'var(--text-1)',
+                        textAlign: 'left',
+                        lineHeight: 1.35,
                       }}
                     >
                       {hl}
-                    </div>
+                    </button>
                   ))}
                 </div>
-              </SpotlightCard>
+              </SectionCard>
 
               {/* 3. 1-Click Tailored Summaries */}
-              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <BookOpen size={14} style={{ color: 'var(--brand-primary-light)' }} /> Tailored Summaries
-                </div>
-                <p style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', margin: '0 0 8px' }}>
-                  Tailored to your verified technical skills:
-                </p>
+              <SectionCard title="Tailored Summaries" subtitle="Auto-composed from your credentials" icon={BookOpen}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  {aiSkillSuggestions.summaries.map((s, idx) => (
-                    <div
+                  {aiSkillSuggestions.summaries.length === 0 ? (
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-3)' }}>Upload a resume or click Compile ATS to generate evidence summaries.</div>
+                  ) : aiSkillSuggestions.summaries.map((s, idx) => (
+                    <button
+                      type="button"
                       key={idx}
                       onClick={() => {
                         setCustomSummary(s.text)
                         toast.success(`Adopted ${s.tag} summary!`)
                       }}
                       style={{
-                        padding: '8px 10px',
-                        borderRadius: '8px',
-                        background: customSummary === s.text ? 'rgba(46, 125, 91, 0.18)' : 'rgba(214, 247, 232, 0.04)',
-                        border: customSummary === s.text ? '1px solid var(--brand-primary-light)' : '1px solid var(--glass-border)',
+                        padding: '9px 10px',
+                        borderRadius: '9px',
+                        background: customSummary === s.text ? 'color-mix(in srgb, var(--primary) 16%, var(--surface-2))' : 'var(--surface-2)',
+                        border: customSummary === s.text ? '1px solid var(--primary-hi)' : '1px solid var(--border)',
                         cursor: 'pointer',
-                        transition: 'all 0.15s',
+                        textAlign: 'left',
                       }}
                     >
-                      <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '3px' }}>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-1)', marginBottom: '3px' }}>
                         {s.tag}
                       </div>
-                      <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-2)', lineHeight: 1.4 }}>
                         {s.text}
                       </div>
-                    </div>
+                    </button>
                   ))}
                 </div>
-              </SpotlightCard>
+              </SectionCard>
 
               {/* 4. Experience Bullets Additions */}
-              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Zap size={14} style={{ color: 'var(--brand-amber)' }} /> Quantified Action Bullets
-                </div>
-                <p style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', margin: '0 0 8px' }}>
-                  Click to add or remove bullets:
-                </p>
+              <SectionCard title="Action Bullets" subtitle="Toggle verified credential bullets" icon={Zap}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   {aiSkillSuggestions.bullets.map((bullet, idx) => {
                     const isAdded = experienceBullets.includes(bullet)
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={idx}
                         onClick={() => toggleExperienceBullet(bullet)}
                         style={{
-                          padding: '7px 9px',
-                          borderRadius: '8px',
-                          background: isAdded ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255, 255, 255, 0.03)',
-                          border: isAdded ? '1px solid var(--brand-emerald)' : '1px solid var(--glass-border)',
+                          padding: '8px 10px',
+                          borderRadius: '9px',
+                          background: isAdded ? 'color-mix(in srgb, var(--primary) 14%, var(--surface-2))' : 'var(--surface-2)',
+                          border: isAdded ? '1px solid var(--primary)' : '1px solid var(--border)',
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'flex-start',
-                          gap: '6px',
-                          fontSize: '0.72rem',
-                          color: isAdded ? 'var(--text-primary)' : 'var(--text-secondary)',
-                          lineHeight: 1.3,
+                          gap: '7px',
+                          fontSize: '0.74rem',
+                          color: 'var(--text-1)',
+                          textAlign: 'left',
+                          lineHeight: 1.35,
                         }}
                       >
                         <span style={{
-                          fontSize: '0.65rem',
-                          padding: '1px 5px',
-                          borderRadius: '4px',
-                          background: isAdded ? 'var(--brand-emerald)' : 'rgba(255,255,255,0.08)',
-                          color: isAdded ? '#071D16' : 'var(--text-tertiary)',
+                          fontSize: '0.66rem',
+                          padding: '1px 6px',
+                          borderRadius: '5px',
+                          background: isAdded ? 'var(--primary)' : 'var(--surface-1)',
+                          color: isAdded ? '#050B09' : 'var(--text-3)',
                           fontWeight: 700,
                           flexShrink: 0,
                         }}>
                           {isAdded ? '✓ Added' : '+ Add'}
                         </span>
                         <span>{bullet}</span>
-                      </div>
+                      </button>
                     )
                   })}
                 </div>
-              </SpotlightCard>
+              </SectionCard>
 
               {/* 5. Missing High-Value Industry Skills */}
-              <SpotlightCard className="glass-card" style={{ padding: '14px' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Lightbulb size={14} style={{ color: 'var(--brand-cyan)' }} /> High-Demand Additions
-                </div>
-                <p style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', margin: '0 0 8px' }}>
-                  Click to add complementary skills:
-                </p>
+              <SectionCard title="High-Demand Additions" subtitle="Click to add or remove from resume" icon={Lightbulb}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {aiSkillSuggestions.complementarySkills.map((skill) => {
                     const isIncluded = extraSkills.includes(skill)
                     return (
-                      <SpecularButton
+                      <button
+                        type="button"
                         key={skill}
-                        variant={isIncluded ? 'cyan' : 'ghost'}
-                        size="xs"
                         onClick={() => toggleExtraSkill(skill)}
-                        style={{ fontSize: '0.72rem', padding: '4px 10px', gap: '4px' }}
+                        className={isIncluded ? 'ei-btn-soft' : 'ei-btn-ghost'}
+                        style={{ height: '30px', padding: '0 10px', fontSize: '0.74rem' }}
                       >
-                        {isIncluded ? <Check size={11} /> : <Plus size={11} />}
+                        {isIncluded ? <Check size={12} /> : <Plus size={12} />}
                         <span>{skill}</span>
-                      </SpecularButton>
+                      </button>
                     )
                   })}
                 </div>
-              </SpotlightCard>
+              </SectionCard>
             </div>
           )}
 
@@ -970,18 +983,30 @@ export default function ResumeBuilder() {
           )}
         </div>
 
-        {/* RIGHT COLUMN: FlowCV High-Resolution Canvas (Smooth Internal Scrolling) */}
-        <div style={{ display: 'flex', justifyContent: 'center', height: '100%', minHeight: 0, overflowY: 'auto', paddingRight: '4px' }}>
+        {/* RIGHT COLUMN: FlowCV High-Resolution Canvas on Dotted Studio Mat */}
+        <div
+          className="ei-col-8"
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            padding: '20px',
+            borderRadius: '18px',
+            border: '1px solid var(--border)',
+            background: 'radial-gradient(color-mix(in srgb, var(--text-3) 22%, transparent) 1px, transparent 1px), var(--surface-1)',
+            backgroundSize: '18px 18px',
+            overflowX: 'auto',
+          }}
+        >
           <div
             id="resume-sheet"
             style={{
               width: '100%',
-              maxWidth: '820px',
+              maxWidth: '794px',
               minHeight: '1050px',
               background: '#ffffff',
               color: '#0f172a',
               borderRadius: '8px',
-              boxShadow: '0 20px 40px -10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08)',
+              boxShadow: '0 24px 56px -14px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(15, 23, 42, 0.08)',
               fontFamily: activeFont.family,
               lineHeight: spacingStyle.lineHeight,
               position: 'relative',
@@ -1023,22 +1048,30 @@ export default function ResumeBuilder() {
                       Contact
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '0.76rem', color: '#475569' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Mail size={12} style={{ color: activeColor.primary, flexShrink: 0 }} />
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.email || 'dharshana.dd13@gmail.com'}</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Phone size={12} style={{ color: activeColor.primary, flexShrink: 0 }} />
-                        <span>{customPhone}</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <MapPin size={12} style={{ color: activeColor.primary, flexShrink: 0 }} />
-                        <span>{customLocation}</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Globe size={12} style={{ color: activeColor.primary, flexShrink: 0 }} />
-                        <span>certinexus.ai/{user?.username || 'dharshana'}</span>
-                      </div>
+                      {(atsCompiled?.header?.email || user?.email) && (
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                          <Mail size={12} style={{ color: activeColor.primary, flexShrink: 0, marginTop: '3px' }} />
+                          <span style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{atsCompiled?.header?.email || user?.email}</span>
+                        </div>
+                      )}
+                      {customPhone?.trim() && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <Phone size={12} style={{ color: activeColor.primary, flexShrink: 0 }} />
+                          <span>{customPhone}</span>
+                        </div>
+                      )}
+                      {customLocation?.trim() && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <MapPin size={12} style={{ color: activeColor.primary, flexShrink: 0 }} />
+                          <span>{customLocation}</span>
+                        </div>
+                      )}
+                      {user?.username && (
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                          <Globe size={12} style={{ color: activeColor.primary, flexShrink: 0, marginTop: '3px' }} />
+                          <span style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>certinexus.ai/portfolio/{user.username}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1275,11 +1308,15 @@ export default function ResumeBuilder() {
                     </div>
                   </div>
 
-                  <div style={{ textAlign: headerStyle === 'centered' ? 'center' : 'right', fontSize: '0.76rem', color: '#475569', lineHeight: 1.45 }}>
-                    <div><strong>Email:</strong> {user?.email || 'dharshana.dd13@gmail.com'}</div>
-                    <div><strong>Phone:</strong> {customPhone}</div>
-                    <div><strong>Location:</strong> {customLocation}</div>
-                    <div><strong>Portfolio:</strong> certinexus.ai/{user?.username || 'dharshana'}</div>
+                  <div style={{ textAlign: headerStyle === 'centered' ? 'center' : 'right', fontSize: '0.76rem', color: '#475569', lineHeight: 1.45, maxWidth: '280px' }}>
+                    {(atsCompiled?.header?.email || user?.email) && (
+                      <div style={{ overflowWrap: 'anywhere' }}><strong>Email:</strong> {atsCompiled?.header?.email || user?.email}</div>
+                    )}
+                    {customPhone?.trim() && <div><strong>Phone:</strong> {customPhone}</div>}
+                    {customLocation?.trim() && <div><strong>Location:</strong> {customLocation}</div>}
+                    {user?.username && (
+                      <div style={{ overflowWrap: 'anywhere' }}><strong>Portfolio:</strong> certinexus.ai/portfolio/{user.username}</div>
+                    )}
                   </div>
                 </div>
 
@@ -1419,7 +1456,7 @@ export default function ResumeBuilder() {
             )}
           </div>
         </div>
-      </AnimatedContent>
-    </div>
+      </div>
+    </PageContainer>
   )
 }

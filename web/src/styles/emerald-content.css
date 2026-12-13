@@ -1,0 +1,309 @@
+/* ============================================================
+   CERTINEXUS AI — "EMERALD INTELLIGENCE" DESIGN TOKENS & SCOPED SYSTEM
+   Strictly scoped to .app-content (never alters navbar, html, body, or background).
+   ============================================================ */
+
+.app-content {
+  --bg: #050B09;
+  --surface-1: #0A1411;
+  --surface-2: #0F1D18;
+  --surface-glass: rgba(16, 30, 25, 0.55);
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(52, 211, 153, 0.28);
+  --text-1: #ECFDF5;
+  --text-2: #A3BDB3;
+  --text-3: #6B8A7E;
+  --primary: #10B981;
+  --primary-hi: #34D399;
+  --primary-glow: rgba(16, 185, 129, 0.35);
+  --info: #22D3EE;
+  --warn: #F5B942;
+  --danger: #F87171;
+  --ai: #A78BFA;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 12px 32px -12px rgba(0, 0, 0, 0.6);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --font-heading: 'Sora', 'Plus Jakarta Sans', -apple-system, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-code: 'JetBrains Mono', monospace;
+
+  /* Bridge legacy variable references cleanly inside .app-content */
+  --text-primary: var(--text-1);
+  --text-secondary: var(--text-2);
+  --text-tertiary: var(--text-3);
+  --text-muted: var(--text-3);
+  --glass-border: var(--border);
+  --glass-border-light: var(--border-strong);
+  --glass-border-accent: var(--border-strong);
+  --glass-base: var(--surface-1);
+  --glass-panel: var(--surface-glass);
+  --glass-elevated: var(--surface-2);
+  --glass-pill: rgba(255, 255, 255, 0.05);
+  --brand-emerald: var(--primary-hi);
+  --brand-ice: var(--primary-hi);
+  --brand-cyan: var(--info);
+  --brand-amber: var(--warn);
+  --brand-rose: var(--danger);
+  --brand-primary-light: var(--primary-hi);
+
+  font-family: var(--font-sans);
+  color: var(--text-1);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-top: 92px !important;
+  scroll-padding-top: 92px;
+  padding-bottom: 96px !important;
+  padding-left: 16px !important;
+  padding-right: 16px !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+}
+
+[data-theme="light"] .app-content {
+  --bg: #F4F8F6;
+  --surface-1: #FFFFFF;
+  --surface-2: #ECF3EF;
+  --surface-glass: rgba(255, 255, 255, 0.82);
+  --border: rgba(10, 20, 17, 0.09);
+  --border-strong: rgba(5, 150, 105, 0.32);
+  --text-1: #0A1411;
+  --text-2: #3A5248;
+  --text-3: #5E786E;
+  --primary: #059669;
+  --primary-hi: #10B981;
+  --primary-glow: rgba(5, 150, 105, 0.2);
+  --info: #0891B2;
+  --warn: #D97706;
+  --danger: #DC2626;
+  --ai: #7C3AED;
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 26px -12px rgba(10, 20, 17, 0.14);
+
+  --glass-pill: rgba(10, 20, 17, 0.045);
+}
+
+/* Typography & Clipping Prevention Inside .app-content */
+.app-content h1,
+.app-content h2,
+.app-content h3,
+.app-content h4 {
+  font-family: var(--font-heading);
+  letter-spacing: -0.02em;
+  overflow: visible;
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  -webkit-text-fill-color: initial;
+  color: var(--text-1);
+}
+
+.app-content .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.app-content .ei-eyebrow {
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text-3);
+}
+
+/* Focus Accessibility */
+.app-content button:focus-visible,
+.app-content a:focus-visible,
+.app-content input:focus-visible,
+.app-content select:focus-visible,
+.app-content textarea:focus-visible,
+.app-content [role="tab"]:focus-visible {
+  outline: 2px solid var(--primary-hi);
+  outline-offset: 2px;
+}
+
+/* Elevation Hierarchy (Level 1 solid | Level 2 glass | Level 3 active/hover) */
+.ei-card-solid {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.ei-card-glass {
+  background: var(--surface-glass);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.ei-card-highlight {
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card), 0 0 28px -12px var(--primary-glow);
+}
+
+.ei-card-interactive:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+/* Shared 12-column responsive PageContainer matching floating navbar edges */
+.ei-page-container {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.ei-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.ei-col-12 { grid-column: span 12 / span 12; }
+.ei-col-8  { grid-column: span 8 / span 8; }
+.ei-col-7  { grid-column: span 7 / span 7; }
+.ei-col-6  { grid-column: span 6 / span 6; }
+.ei-col-5  { grid-column: span 5 / span 5; }
+.ei-col-4  { grid-column: span 4 / span 4; }
+
+.ei-kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ei-kpi-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* Responsive Breakpoints (1440 / 1024-1439 / 768-1023 / <=767) */
+@media (max-width: 1200px) {
+  .ei-kpi-grid-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1023px) {
+  .ei-col-8,
+  .ei-col-7,
+  .ei-col-6,
+  .ei-col-5,
+  .ei-col-4 {
+    grid-column: span 12 / span 12;
+  }
+  .ei-kpi-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ei-kpi-grid-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .app-content {
+    padding-top: 78px !important;
+    padding-bottom: 104px !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+  .ei-kpi-grid-4,
+  .ei-kpi-grid-5 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Shared accessible buttons & badges scoped inside .app-content and dialogs */
+.ei-btn-primary,
+.ei-btn-ghost,
+.ei-btn-soft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 150ms var(--ease-out), border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  white-space: nowrap;
+}
+
+.ei-btn-primary {
+  border: 1px solid color-mix(in srgb, var(--primary-hi) 60%, transparent);
+  background: linear-gradient(180deg, var(--primary-hi) 0%, var(--primary) 100%);
+  color: #050B09;
+  box-shadow: 0 6px 20px -6px var(--primary-glow);
+}
+
+[data-theme="light"] .ei-btn-primary {
+  color: #FFFFFF;
+}
+
+.ei-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -6px var(--primary-glow);
+}
+
+.ei-btn-ghost {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.ei-btn-ghost:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface-2));
+}
+
+.ei-btn-soft {
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface-2));
+  color: var(--primary-hi);
+}
+
+.ei-btn-soft:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 20%, var(--surface-2));
+}
+
+.ei-btn-primary:disabled,
+.ei-btn-ghost:disabled,
+.ei-btn-soft:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+/* Override trapped vertical viewport locking inside legacy wrappers */
+.app-content .single-screen-tab-wrapper,
+.app-content .assistant-page-wrapper {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* Print safety */
+@media print {
+  .app-content {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+}

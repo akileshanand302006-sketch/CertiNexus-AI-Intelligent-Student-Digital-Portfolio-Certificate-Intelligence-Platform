@@ -1,11 +1,11 @@
 """
-CertiNexus AI — User Database Models
+CertiNexus AI — User Database Models (Supabase PostgreSQL + SQLAlchemy)
 """
 
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, String, Text
+from sqlalchemy import Boolean, Column, DateTime, String, Text, Uuid
 from sqlalchemy.orm import relationship
 
 from app.database.connection import Base
@@ -14,25 +14,29 @@ from app.database.connection import Base
 class User(Base):
     __tablename__ = "users"
 
-    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    auth_user_id = Column(Uuid(as_uuid=False), unique=True, nullable=True, index=True)
     email = Column(String(255), unique=True, nullable=False, index=True)
     username = Column(String(100), unique=True, nullable=False, index=True)
-    hashed_password = Column(String(255), nullable=False)
-    full_name = Column(String(255), nullable=True)
-    bio = Column(Text, nullable=True)
-    avatar_url = Column(String(500), nullable=True)
-    institution = Column(String(255), nullable=True)
-    department = Column(String(255), nullable=True)
-    graduation_year = Column(String(10), nullable=True)
-    role = Column(String(20), default="student")  # student, admin
+    hashed_password = Column(String(255), nullable=False, default="")
+    full_name = Column(String(255), nullable=True, default="")
+    bio = Column(Text, nullable=True, default="")
+    avatar_url = Column(String(500), nullable=True, default="")
+    institution = Column(String(255), nullable=True, default="")
+    department = Column(String(255), nullable=True, default="")
+    graduation_year = Column(String(20), nullable=True, default="")
+    role = Column(String(20), default="student")
     is_active = Column(Boolean, default=True)
-    portfolio_public = Column(Boolean, default=False)
-    portfolio_theme = Column(String(50), default="liquid-glass")
+    portfolio_public = Column(Boolean, default=True)
+    portfolio_theme = Column(String(50), default="obsidian")
 
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # Relationships
     certificates = relationship("Certificate", back_populates="user", cascade="all, delete-orphan")
     skills = relationship("StudentSkill", back_populates="user", cascade="all, delete-orphan")
+    achievements = relationship("Achievement", back_populates="user", cascade="all, delete-orphan")
+    conversations = relationship("Conversation", back_populates="user", cascade="all, delete-orphan")
+    resumes = relationship("ResumeRecord", back_populates="user", cascade="all, delete-orphan")

@@ -1,714 +1,644 @@
-/**
- * CertiNexus AI — Student Intelligence Command Center
- * Editorial KPI strip, category telemetry, recent document activity,
- * growth milestones, and quick module launchpad backed strictly by stored records.
- */
-
-import { useState, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  Award, Sparkles, FolderOpen, TrendingUp, Upload, ArrowRight,
-  Zap, LayoutDashboard, Compass, FileText, ShieldCheck, BarChart3,
-  Bot, GraduationCap, Clock, FlaskConical
-} from 'lucide-react'
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts'
-import api from '../lib/api.js'
-import { useAuth } from '../lib/auth.jsx'
-import SpotlightCard from '../components/common/SpotlightCard.jsx'
-import SpecularButton from '../components/common/SpecularButton.jsx'
-import AnimatedContent from '../components/common/AnimatedContent.jsx'
-import LuxuryTabBar from '../components/common/LuxuryTabBar.jsx'
-import PageHeader from '../components/ui/PageHeader.jsx'
-import MetricStripCard from '../components/ui/MetricStripCard.jsx'
-import { LoadingSkeleton, EmptyState, ErrorState } from '../components/ui/StateViews.jsx'
-import { StatusBadge, ConfidenceBadge } from '../components/ui/StatusBadges.jsx'
-import DataTable from '../components/ui/DataTable.jsx'
-
-const DASHBOARD_TABS = [
-  { id: 'overview', label: 'Command Center', icon: LayoutDashboard },
-  { id: 'activity', label: 'Recent Documents', icon: Clock },
-  { id: 'telemetry', label: 'Domain Telemetry', icon: Compass },
-]
-
-const CHART_PALETTE = [
-  '#5EBE97', '#2E7D5B', '#8CD9B9', '#174D38',
-  '#4AA681', '#A8E6CE', '#34d399', '#6fb699',
-]
-
-const formatShortDate = (iso) => {
-  if (!iso) return 'Recent'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10)
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-}
+  ArrowRight,
+  Award,
+  BarChart3,
+  Bot,
+  Brain,
+  Briefcase,
+  CheckCircle2,
+  Cpu,
+  FileSpreadsheet,
+  FlaskConical,
+  FolderKanban,
+  Layers,
+  ScanLine,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import { useAuth } from '../lib/auth.jsx';
+import { cleanDocumentTitle, useSkillStats } from '../hooks/useSkillStats.js';
+import { getCategoryMeta } from '../lib/categoryMeta.js';
+import PageContainer from '../components/ui-kit/PageContainer.jsx';
+import SectionCard from '../components/ui-kit/SectionCard.jsx';
+import StatCard from '../components/ui-kit/StatCard.jsx';
+import { CategoryBadge } from '../components/ui-kit/CategoryBadge.jsx';
+import { ConfidenceMeter } from '../components/ui-kit/AiIndicators.jsx';
+import { SkillChip } from '../components/ui-kit/SkillEvidence.jsx';
+import { DonutChart, RadialGauge } from '../components/ui-kit/Charts.jsx';
+import DocumentViewerSheet from '../components/ui-kit/DocumentViewerSheet.jsx';
+import { GradientText } from '../components/reactbits/ShinyGradientText.jsx';
+import RotatingText from '../components/reactbits/RotatingText.jsx';
+import GlassSurface from '../components/common/GlassSurface.jsx';
+import BorderGlow from '../components/common/BorderGlow.jsx';
+import SpecularButton from '../components/common/SpecularButton.jsx';
+import { ErrorState, LoadingSkeleton } from '../components/ui/StateViews.jsx';
 
 export default function Dashboard() {
-  const { user } = useAuth()
-  const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState('overview')
-
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const {
-    data: analytics,
-    isLoading: analyticsLoading,
-    isError: analyticsError,
-    error: analyticsErrObj,
-    refetch: refetchAnalytics,
-  } = useQuery({
-    queryKey: ['analytics'],
-    queryFn: () => api.getAnalytics(),
-    placeholderData: (prev) => prev,
-  })
+    uniqueSkills,
+    totalDetections,
+    verifiedSkillsCount,
+    skillsList,
+    certificates,
+    documentCount,
+    domainCount,
+    completeness,
+    analytics,
+    isLoading,
+    isError,
+    error,
+    refetchAll,
+  } = useSkillStats();
 
-  const { data: portfolio, isLoading: portfolioLoading } = useQuery({
-    queryKey: ['portfolio'],
-    queryFn: () => api.getPortfolio(),
-    placeholderData: (prev) => prev,
-  })
+  const [selectedCert, setSelectedCert] = useState(null);
 
-  const { data: academicTrajectory } = useQuery({
-    queryKey: ['academic-trajectory'],
-    queryFn: () => api.getAcademicTrajectory(),
-    placeholderData: (prev) => prev,
-  })
+  const firstName = useMemo(() => {
+    const raw = user?.full_name || user?.username || 'Scholar';
+    return String(raw).trim().split(/\s+/)[0];
+  }, [user]);
 
-  const certificates = useMemo(() => portfolio?.certificates || [], [portfolio])
-  const verifiedCount = useMemo(
-    () =>
-      certificates.filter(
-        (c) => c.verified === true || ['verified', 'confirmed'].includes(String(c.status || '').toLowerCase())
-      ).length,
-    [certificates]
-  )
-  const recentDocs = useMemo(
-    () =>
-      [...certificates]
-        .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-        .slice(0, 6),
-    [certificates]
-  )
+  const categoryChartData = useMemo(() => {
+    const dist = analytics?.category_distribution;
+    if (Array.isArray(dist) && dist.length > 0) {
+      return dist.map((item) => {
+        const meta = getCategoryMeta(item.category || item.name);
+        return {
+          name: meta.label,
+          rawName: item.category || item.name,
+          value: Number(item.count ?? item.value ?? 0),
+          color: meta.color,
+          icon: meta.icon,
+        };
+      }).filter((d) => d.value > 0);
+    }
+    if (dist && typeof dist === 'object' && !Array.isArray(dist)) {
+      const entries = Object.entries(dist).map(([name, count]) => {
+        const meta = getCategoryMeta(name);
+        return {
+          name: meta.label,
+          rawName: name,
+          value: Number(count || 0),
+          color: meta.color,
+          icon: meta.icon,
+        };
+      }).filter((d) => d.value > 0);
+      if (entries.length > 0) return entries.sort((a, b) => b.value - a.value);
+    }
 
-  const catData = useMemo(
-    () =>
-      Object.entries(analytics?.category_distribution || {}).map(([name, value]) => ({
-        name,
-        value,
-      })),
-    [analytics]
-  )
-  const totalCatDocs = useMemo(() => catData.reduce((acc, curr) => acc + curr.value, 0), [catData])
+    const map = new Map();
+    certificates.forEach((cert) => {
+      const meta = getCategoryMeta(cert.category, cert.document_type);
+      const prev = map.get(meta.label) || { name: meta.label, rawName: cert.category, value: 0, color: meta.color, icon: meta.icon };
+      prev.value += 1;
+      map.set(meta.label, prev);
+    });
+    return Array.from(map.values()).sort((a, b) => b.value - a.value);
+  }, [analytics, certificates]);
 
-  const firstName = (user?.full_name || user?.username || 'Student').split(' ')[0]
-  const completeness = Math.round(analytics?.portfolio_completeness ?? portfolio?.portfolio_completeness ?? 0)
-  const isLoading = analyticsLoading && portfolioLoading
+  const nextBestActions = useMemo(() => {
+    const present = new Set(certificates.map((c) => (c.document_type || c.category || '').toLowerCase()));
+    const suggestions = [];
+    if (!present.has('resume') && !categoryChartData.some((c) => c.name.includes('Resume'))) {
+      suggestions.push({ label: 'Upload Resume / CV', to: '/upload?type=resume' });
+    }
+    if (!present.has('marksheet') && !categoryChartData.some((c) => c.name.includes('Marksheet'))) {
+      suggestions.push({ label: 'Add Academic Marksheet', to: '/upload?type=marksheet' });
+    }
+    if (!categoryChartData.some((c) => c.name.includes('Internship'))) {
+      suggestions.push({ label: 'Add Internship Letter', to: '/upload?type=internship' });
+    }
+    if (!categoryChartData.some((c) => c.name.includes('Workshop') || c.name.includes('Course'))) {
+      suggestions.push({ label: 'Scan Course Certificate', to: '/upload' });
+    }
+    if (suggestions.length === 0) {
+      suggestions.push({ label: 'Generate ATS Resume', to: '/resume' });
+    }
+    return suggestions.slice(0, 3);
+  }, [certificates, categoryChartData]);
+
+  const recentUploads = useMemo(() => certificates.slice(0, 5), [certificates]);
+  const topSkills = useMemo(() => skillsList.slice(0, 14), [skillsList]);
+
+  const verifiedRecordsCount = analytics?.verified_count ?? certificates.filter((c) => !c.needs_review).length;
+  const reviewCount = analytics?.review_required_count ?? certificates.filter((c) => c.needs_review).length;
 
   if (isLoading) {
     return (
-      <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto' }}>
-        <LoadingSkeleton cards={5} rows={5} />
-      </div>
-    )
+      <PageContainer>
+        <LoadingSkeleton rows={4} />
+      </PageContainer>
+    );
   }
 
-  if (analyticsError && !analytics) {
+  if (isError) {
     return (
-      <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto' }}>
-        <ErrorState
-          title="Could not load dashboard telemetry"
-          message={analyticsErrObj?.message || 'Unable to fetch analytics metrics.'}
-          onRetry={refetchAnalytics}
-        />
-      </div>
-    )
+      <PageContainer>
+        <ErrorState message={error?.message || 'Unable to load workspace intelligence.'} onRetry={refetchAll} />
+      </PageContainer>
+    );
   }
-
-  const quickModules = [
-    { label: 'Upload Documents', desc: 'Scan & classify', icon: Upload, to: '/upload', primary: true },
-    { label: 'Digital Portfolio', desc: 'Credentials & timeline', icon: Award, to: '/portfolio' },
-    { label: 'Skills Intelligence', desc: 'Provenance & taxonomy', icon: Sparkles, to: '/skills' },
-    { label: 'Resume Studio', desc: 'ATS builder & export', icon: FileText, to: '/resume' },
-    { label: 'Portfolio Analytics', desc: 'Distributions & trends', icon: BarChart3, to: '/analytics' },
-    { label: 'AI Assistant', desc: 'Evidence career chat', icon: Bot, to: '/assistant' },
-  ]
 
   return (
-    <div className="single-screen-tab-wrapper" style={{ maxWidth: 1240, width: '100%', margin: '0 auto' }}>
-      {/* Editorial Header */}
-      <PageHeader
-        kicker="Student Intelligence Command Center"
-        title="Welcome back,"
-        emphasis={firstName}
-        subtitle={`${user?.institution || 'CertiNexus Scholar'} • Transform uploaded certificates, academic marksheets, and resumes into verified structured intelligence.`}
-        tabs={
-          <LuxuryTabBar
-            tabs={DASHBOARD_TABS}
-            activeId={activeTab}
-            onChange={setActiveTab}
-            layoutId="dashboardViewTab"
-            variant="pill"
-            size="sm"
-          />
-        }
-        actions={
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <SpecularButton
-              variant="primary"
-              size="xs"
-              autoAnimate
-              onClick={() => navigate('/upload')}
-              style={{ padding: '7px 14px', fontSize: '0.8rem', gap: '6px' }}
-            >
-              <Upload size={14} />
-              <span>Upload Documents</span>
-            </SpecularButton>
-            <SpecularButton
-              variant="ghost"
-              size="xs"
-              onClick={() => navigate('/portfolio')}
-              style={{ padding: '7px 14px', fontSize: '0.8rem', gap: '6px' }}
-            >
-              <Award size={14} />
-              <span>View Portfolio</span>
-            </SpecularButton>
-          </div>
-        }
-      />
-
-      {/* 5-Column Editorial KPI Strip */}
-      <AnimatedContent
-        trigger="mount"
-        distance={14}
-        duration={0.45}
-        stagger={0.04}
+    <PageContainer>
+      {/* Hero Banner */}
+      <BorderGlow
+        borderRadius={20}
+        glowRadius={32}
+        glowIntensity={0.95}
+        edgeSensitivity={26}
+        animated
+        colors={['#34D399', '#10B981', '#22D3EE']}
+        glowColor="155 64 52"
+      >
+      <GlassSurface
+        width="100%"
+        height="auto"
+        borderRadius={20}
+        blur={12}
+        backgroundOpacity={0.18}
+        distortionScale={-160}
+        displace={0.4}
+        refraction
+        className="glass-surface--panel ei-card-highlight"
+        style={{ border: 'none', boxShadow: 'none' }}
+      >
+      <section
         style={{
+          padding: '24px 26px',
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
-          gap: '10px',
-          marginBottom: '12px',
-          flexShrink: 0,
+          gridTemplateColumns: 'minmax(0, 1.5fr) minmax(250px, 0.85fr)',
+          gap: '24px',
+          alignItems: 'center',
+          width: '100%',
         }}
       >
-        <MetricStripCard
-          label="Documents Processed"
-          value={analytics?.total_certificates || 0}
-          icon={FileText}
-          badge="Indexed"
-          sublabel="Stored in vault"
-          onClick={() => navigate('/portfolio')}
-        />
-        <MetricStripCard
-          label="Verified Credentials"
-          value={verifiedCount}
-          icon={ShieldCheck}
-          badge={certificates.length ? `${Math.round((verifiedCount / Math.max(1, certificates.length)) * 100)}%` : '0%'}
-          sublabel="Confirmed records"
-          accentColor="var(--brand-emerald)"
-          onClick={() => navigate('/portfolio')}
-        />
-        <MetricStripCard
-          label="Skills Identified"
-          value={analytics?.total_skills || 0}
-          icon={Sparkles}
-          badge="NLP"
-          sublabel="Cross-document normalized"
-          onClick={() => navigate('/skills')}
-        />
-        <MetricStripCard
-          label="Achievement Domains"
-          value={analytics?.total_categories || 0}
-          icon={FolderOpen}
-          badge="Active"
-          sublabel="Document taxonomy"
-          onClick={() => setActiveTab('telemetry')}
-        />
-        <MetricStripCard
-          label="Portfolio Completion"
-          value={completeness}
-          suffix="%"
-          icon={TrendingUp}
-          badge="Readiness"
-          sublabel={academicTrajectory?.latest_printed_cgpa != null ? `CGPA ${academicTrajectory.latest_printed_cgpa}` : 'Profile strength'}
-          onClick={() => navigate('/analytics')}
-        />
-      </AnimatedContent>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
+          <div className="ei-eyebrow">
+            <Sparkles size={13} style={{ color: 'var(--primary-hi)' }} />
+            <span>CertiNexus Document Intelligence</span>
+          </div>
 
-      {/* Main Content Area */}
-      <AnimatedContent
-        key={`dash-tab-${activeTab}`}
-        trigger="mount"
-        distance={16}
-        duration={0.45}
-        style={{
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-      >
-        {activeTab === 'overview' && (
-          <div
+          <h1
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1.38fr) minmax(0, 1fr)',
-              gap: '12px',
-              flex: 1,
-              minHeight: 0,
-              overflow: 'hidden',
+              fontFamily: "'Sora', sans-serif",
+              fontSize: 'clamp(1.6rem, 2.7vw, 2.25rem)',
+              fontWeight: 700,
+              letterSpacing: '-0.025em',
+              lineHeight: 1.15,
+              margin: 0,
+              color: 'var(--text-1)',
+              overflow: 'visible',
             }}
           >
-            {/* Left Column: Category Distribution + Recent Documents Feed */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0, overflow: 'hidden' }}>
-              {/* Achievement Category Distribution */}
-              <SpotlightCard
-                className="glass-panel"
-                style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', minHeight: 0 }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexShrink: 0 }}>
-                  <div>
-                    <h2 className="luxury-serif" style={{ fontSize: '1.18rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                      Achievement Overview
-                    </h2>
-                    <span style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)' }}>
-                      Real-time document taxonomy across stored records
-                    </span>
-                  </div>
-                  <SpecularButton variant="ghost" size="xs" onClick={() => navigate('/analytics')} style={{ fontSize: '0.72rem', padding: '4px 10px' }}>
-                    Full Analytics <ArrowRight size={12} />
-                  </SpecularButton>
-                </div>
+            Welcome back, <GradientText>{firstName}</GradientText>
+          </h1>
 
-                {catData.length > 0 ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: '132px minmax(0, 1fr)', alignItems: 'center', gap: '14px' }}>
-                    <div style={{ height: 128, width: 132, position: 'relative', margin: '0 auto' }}>
-                      <ResponsiveContainer width={132} height={128}>
-                        <PieChart>
-                          <Pie
-                            data={catData}
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={38}
-                            outerRadius={58}
-                            paddingAngle={3}
-                            dataKey="value"
-                            stroke="transparent"
-                            isAnimationActive={false}
-                          >
-                            {catData.map((_, idx) => (
-                              <Cell key={idx} fill={CHART_PALETTE[idx % CHART_PALETTE.length]} />
-                            ))}
-                          </Pie>
-                          <Tooltip
-                            contentStyle={{
-                              background: 'var(--glass-elevated)',
-                              borderColor: 'var(--glass-border-light)',
-                              borderRadius: '10px',
-                              fontSize: '0.76rem',
-                            }}
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
-                      <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', textAlign: 'center', pointerEvents: 'none' }}>
-                        <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1 }}>{totalCatDocs}</div>
-                        <div style={{ fontSize: '0.58rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginTop: '2px' }}>Docs</div>
-                      </div>
-                    </div>
+          <div
+            style={{
+              fontSize: '0.94rem',
+              color: 'var(--text-2)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              flexWrap: 'wrap',
+              minHeight: '26px',
+            }}
+          >
+            <RotatingText
+              texts={[
+                `${documentCount} records structured across ${domainCount} achievement domains`,
+                `${uniqueSkills} unique skills normalized from ${totalDetections} document detections`,
+                'Deep OCR layout extraction paired with traditional ML categorization',
+              ]}
+              interval={3400}
+            />
+          </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '142px', overflowY: 'auto', paddingRight: '4px' }}>
-                      {catData.map((item, idx) => {
-                        const pct = totalCatDocs > 0 ? Math.round((item.value / totalCatDocs) * 100) : 0
-                        const color = CHART_PALETTE[idx % CHART_PALETTE.length]
-                        return (
-                          <div key={item.name} style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.76rem' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
-                                <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flexShrink: 0 }} />
-                                <span style={{ fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                  {item.name}
-                                </span>
-                              </div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                                <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>{item.value}</span>
-                                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', fontWeight: 600, color, minWidth: '30px', textAlign: 'right' }}>
-                                  {pct}%
-                                </span>
-                              </div>
-                            </div>
-                            <div style={{ height: 4, width: '100%', borderRadius: 99, background: 'var(--glass-pill)', overflow: 'hidden' }}>
-                              <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: 99 }} />
-                            </div>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ) : (
-                  <EmptyState
-                    icon={FolderOpen}
-                    title="No categories indexed yet"
-                    description="Upload your first certificate or academic record to inspect domain distribution."
-                    actionLabel="Upload First Document"
-                    onAction={() => navigate('/upload')}
-                  />
-                )}
-              </SpotlightCard>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginTop: '4px' }}>
+            <SpecularButton
+              variant="primary"
+              size="sm"
+              radius={12}
+              autoAnimate
+              onClick={() => navigate('/upload')}
+            >
+              <ScanLine size={16} />
+              <span>Scan Certificate</span>
+            </SpecularButton>
 
-              {/* Recent Documents Activity */}
-              <div
-                className="ui-editorial-surface"
-                style={{ padding: '14px 18px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexShrink: 0 }}>
-                  <div>
-                    <h2 className="luxury-serif" style={{ fontSize: '1.15rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                      Recent Document Activity
-                    </h2>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
-                      Latest processed credentials &amp; extraction confidence
-                    </span>
-                  </div>
-                  <SpecularButton variant="ghost" size="xs" onClick={() => setActiveTab('activity')} style={{ fontSize: '0.72rem', padding: '4px 10px' }}>
-                    View All ({certificates.length})
-                  </SpecularButton>
-                </div>
+            <SpecularButton
+              variant="ghost"
+              size="sm"
+              radius={12}
+              onClick={() => navigate('/portfolio')}
+            >
+              <Award size={15} style={{ color: 'var(--primary-hi)' }} />
+              <span>Digital Portfolio</span>
+            </SpecularButton>
 
-                {recentDocs.length > 0 ? (
-                  <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px', paddingRight: '4px' }}>
-                    {recentDocs.slice(0, 5).map((doc) => (
-                      <div
-                        key={doc.id}
-                        onClick={() => navigate(`/certificates/${doc.id}`)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '10px',
-                          padding: '8px 10px',
-                          borderRadius: '10px',
-                          border: '1px solid var(--glass-border)',
-                          background: 'var(--glass-pill)',
-                          cursor: 'pointer',
-                          transition: 'border-color 0.16s ease, background 0.16s ease',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                          <div
-                            style={{
-                              width: 30,
-                              height: 30,
-                              borderRadius: '8px',
-                              background: 'var(--glass-base)',
-                              border: '1px solid var(--glass-border)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: 'var(--brand-emerald)',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <FileText size={14} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {doc.title || doc.original_filename || 'Untitled Document'}
-                            </div>
-                            <div style={{ fontSize: '0.69rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <span>{doc.category || doc.document_type || 'Uncategorized'}</span>
-                              <span>•</span>
-                              <span>{formatShortDate(doc.created_at || doc.issue_date)}</span>
-                            </div>
-                          </div>
-                        </div>
+            <SpecularButton
+              variant="cyan"
+              size="sm"
+              radius={12}
+              onClick={() => navigate('/resume')}
+            >
+              <FileSpreadsheet size={15} style={{ color: 'var(--info)' }} />
+              <span>Resume Studio</span>
+            </SpecularButton>
+          </div>
+        </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                          <ConfidenceBadge confidence={doc.ai_confidence} />
-                          <StatusBadge status={doc.status} verified={doc.verified} size="xs" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <EmptyState
-                    icon={Upload}
-                    title="No uploaded documents yet"
-                    description="Start by uploading a PDF or image certificate, marksheet, or resume."
-                    actionLabel="Go to Upload"
-                    onAction={() => navigate('/upload')}
-                  />
-                )}
-              </div>
+        {/* Right Hero Completeness + Next Actions */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '18px',
+            padding: '16px 18px',
+            borderRadius: '16px',
+            border: '1px solid var(--border)',
+            background: 'var(--surface-1)',
+            flexWrap: 'wrap',
+          }}
+        >
+          <RadialGauge
+            value={completeness}
+            size={112}
+            strokeWidth={9}
+            label="Readiness"
+          />
+          <div style={{ flex: '1 1 150px', display: 'flex', flexDirection: 'column', gap: '7px', minWidth: 0 }}>
+            <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-3)' }}>
+              Next Recommended Steps
             </div>
-
-            {/* Right Column: Student Growth Milestones + Quick Actions */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0, overflow: 'hidden' }}>
-              {/* Growth & Milestones */}
-              <div className="ui-editorial-surface" style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: '10px', flexShrink: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <h2 className="luxury-serif" style={{ fontSize: '1.15rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                    Student Growth &amp; Milestones
-                  </h2>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand-emerald)' }}>
-                    {completeness}% Ready
-                  </span>
-                </div>
-
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '4px' }}>
-                    <span>Portfolio Completeness</span>
-                    <span>{certificates.length} document{certificates.length === 1 ? '' : 's'} indexed</span>
-                  </div>
-                  <div style={{ height: 6, borderRadius: 99, background: 'var(--glass-pill)', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${Math.min(100, completeness)}%`,
-                        height: '100%',
-                        borderRadius: 99,
-                        background: 'linear-gradient(90deg, var(--brand-primary), var(--brand-emerald))',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {academicTrajectory?.total_marksheets > 0 && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '8px 12px',
-                      borderRadius: '10px',
-                      background: 'var(--glass-pill)',
-                      border: '1px solid var(--glass-border)',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <GraduationCap size={15} style={{ color: 'var(--brand-emerald)' }} />
-                      <div>
-                        <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                          Academic Record ({academicTrajectory.total_marksheets} Marksheets)
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>
-                          {academicTrajectory.arrear_reconciliation?.total_subjects_tracked || 0} subjects tracked
-                        </div>
-                      </div>
-                    </div>
-                    {academicTrajectory.latest_printed_cgpa != null && (
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 700, color: 'var(--brand-emerald)' }}>
-                        CGPA {academicTrajectory.latest_printed_cgpa}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {portfolio?.skills?.length > 0 && (
-                  <div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginBottom: '5px', display: 'flex', justifyContent: 'space-between' }}>
-                      <span>Top Extracted Competencies</span>
-                      <span style={{ color: 'var(--brand-emerald)', cursor: 'pointer' }} onClick={() => navigate('/skills')}>
-                        Explore all ({portfolio.skills.length}) →
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                      {portfolio.skills.slice(0, 7).map((s, idx) => (
-                        <span key={idx} className="glass-pill" style={{ fontSize: '0.71rem', padding: '3px 9px' }}>
-                          {s.skill_name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Intelligent Quick Actions Grid */}
-              <SpotlightCard
-                className="glass-panel"
-                style={{ padding: '14px 18px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+            {nextBestActions.map((act) => (
+              <Link
+                key={act.label}
+                to={act.to}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '6px',
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-2)',
+                  color: 'var(--text-1)',
+                  fontSize: '0.78rem',
+                  fontWeight: 500,
+                  textDecoration: 'none',
+                }}
               >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <h2 className="luxury-serif" style={{ fontSize: '1.15rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                      Intelligent Quick Actions
-                    </h2>
-                    <Zap size={14} style={{ color: 'var(--brand-emerald)' }} />
-                  </div>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{act.label}</span>
+                <ArrowRight size={12} style={{ color: 'var(--primary-hi)', flexShrink: 0 }} />
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+      </GlassSurface>
+      </BorderGlow>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '7px' }}>
-                    {quickModules.map((mod) => {
-                      const ModIcon = mod.icon
-                      return (
-                        <button
-                          key={mod.to}
-                          type="button"
-                          onClick={() => navigate(mod.to)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            padding: '8px 10px',
-                            borderRadius: '10px',
-                            border: `1px solid ${mod.primary ? 'var(--glass-border-accent)' : 'var(--glass-border)'}`,
-                            background: mod.primary ? 'rgba(94, 190, 151, 0.10)' : 'var(--glass-pill)',
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                            transition: 'all 0.16s ease',
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: 28,
-                              height: 28,
-                              borderRadius: '8px',
-                              background: 'var(--glass-base)',
-                              border: '1px solid var(--glass-border)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: 'var(--brand-emerald)',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <ModIcon size={14} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '0.77rem', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {mod.label}
-                            </div>
-                            <div style={{ fontSize: '0.67rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {mod.desc}
-                            </div>
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
+      {/* KPI Strip */}
+      <section className="ei-kpi-grid-4" aria-label="Workspace key metrics">
+        <StatCard
+          label="Accredited Records"
+          value={documentCount}
+          helper={`${verifiedRecordsCount} verified · ${reviewCount} review`}
+          icon={Award}
+          iconColor="var(--primary-hi)"
+          spotlight
+          onClick={() => navigate('/portfolio')}
+        />
+        <StatCard
+          label="Unique Skills Normalized"
+          value={uniqueSkills}
+          helper={`${totalDetections} detections · ${verifiedSkillsCount} verified`}
+          icon={Sparkles}
+          iconColor="var(--info)"
+          spotlight
+          onClick={() => navigate('/skills')}
+        />
+        <StatCard
+          label="Achievement Domains"
+          value={domainCount}
+          helper="ML classified document classes"
+          icon={Layers}
+          iconColor="#38BDF8"
+          spotlight
+          onClick={() => navigate('/analytics')}
+        />
+        <StatCard
+          label="Portfolio Completeness"
+          value={Math.round(completeness)}
+          unit="%"
+          helper={completeness >= 75 ? 'Strong multi-domain coverage' : 'Add credentials to strengthen'}
+          progress={completeness}
+          icon={CheckCircle2}
+          iconColor="var(--primary-hi)"
+          spotlight
+          onClick={() => navigate('/analytics')}
+        />
+      </section>
 
-                {/* Research Lab Benchmark Shortcut */}
-                <div
+      {/* Main 12-column Bento */}
+      <section className="ei-bento-grid">
+        {/* Category Distribution */}
+        <SectionCard
+          className="ei-col-7"
+          title="Category Distribution"
+          subtitle="Click any domain to inspect matching documents in Portfolio"
+          icon={BarChart3}
+          actions={(
+            <Link to="/analytics" className="ei-btn-ghost" style={{ height: '32px', padding: '0 10px', fontSize: '0.76rem' }}>
+              <span>Deep Dive</span>
+              <ArrowRight size={13} />
+            </Link>
+          )}
+        >
+          {categoryChartData.length > 0 ? (
+            <DonutChart
+              data={categoryChartData}
+              centerLabel="Records"
+              onSliceClick={(entry) => navigate(`/portfolio?category=${encodeURIComponent(entry.name)}`)}
+            />
+          ) : (
+            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-3)', fontSize: '0.86rem' }}>
+              Upload your first certificate, marksheet, or resume to populate domain distribution.
+            </div>
+          )}
+        </SectionCard>
+
+        {/* Recent Uploads Feed */}
+        <SectionCard
+          className="ei-col-5"
+          title="Recent Intelligence Captures"
+          subtitle="Latest documents processed by the OCR & ML pipeline"
+          icon={ScanLine}
+          actions={(
+            <Link to="/upload" className="ei-btn-soft" style={{ height: '32px', padding: '0 10px', fontSize: '0.76rem' }}>
+              <Upload size={13} />
+              <span>Upload</span>
+            </Link>
+          )}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {recentUploads.map((cert) => {
+              const title = cleanDocumentTitle(cert);
+              return (
+                <button
+                  key={cert.id}
+                  type="button"
+                  onClick={() => setSelectedCert(cert)}
+                  className="ei-card-interactive"
                   style={{
-                    marginTop: '8px',
-                    padding: '8px 12px',
-                    borderRadius: '10px',
-                    background: 'var(--glass-pill)',
-                    border: '1px solid var(--glass-border)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: '8px',
+                    gap: '12px',
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface-2)',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    width: '100%',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                    <FlaskConical size={14} style={{ color: 'var(--brand-emerald)', flexShrink: 0 }} />
-                    <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      Inspect Empirical ML Evaluation &amp; Dataset Storage
-                    </span>
-                  </div>
-                  <SpecularButton variant="ghost" size="xs" onClick={() => navigate('/research')} style={{ padding: '4px 10px', fontSize: '0.72rem' }}>
-                    Open ML Lab
-                  </SpecularButton>
-                </div>
-              </SpotlightCard>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'activity' && (
-          <div className="ui-editorial-surface" style={{ padding: '16px 20px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <div>
-                <h2 className="luxury-serif" style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                  Uploaded Documents Registry ({certificates.length})
-                </h2>
-                <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
-                  Click any document row to inspect extracted layout fields, source OCR evidence, or review status
-                </span>
-              </div>
-              <SpecularButton variant="primary" size="xs" onClick={() => navigate('/upload')} style={{ padding: '6px 12px' }}>
-                <Upload size={13} /> New Upload
-              </SpecularButton>
-            </div>
-            <DataTable
-              onRowClick={(row) => navigate(`/certificates/${row.id}`)}
-              rows={recentDocs}
-              emptyText="No uploaded documents found."
-              columns={[
-                {
-                  key: 'title',
-                  label: 'Document Title',
-                  render: (r) => (
-                    <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                      {r.title || r.original_filename || 'Untitled Document'}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'category',
-                  label: 'Category',
-                  render: (r) => r.category || r.document_type || 'General',
-                },
-                {
-                  key: 'created_at',
-                  label: 'Processed',
-                  render: (r) => formatShortDate(r.created_at || r.issue_date),
-                },
-                {
-                  key: 'ai_confidence',
-                  label: 'Confidence',
-                  render: (r) => <ConfidenceBadge confidence={r.ai_confidence} />,
-                },
-                {
-                  key: 'status',
-                  label: 'Status',
-                  render: (r) => <StatusBadge status={r.status} verified={r.verified} size="xs" />,
-                },
-              ]}
-            />
-          </div>
-        )}
-
-        {activeTab === 'telemetry' && (
-          <SpotlightCard className="glass-panel" style={{ padding: '18px 22px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <div>
-                <h2 className="luxury-serif" style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                  Domain Distribution Telemetry
-                </h2>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-                  {totalCatDocs} total records mapped across {catData.length} recognized categories
-                </span>
-              </div>
-              <SpecularButton variant="ghost" size="xs" onClick={() => navigate('/portfolio')}>
-                Inspect in Portfolio <ArrowRight size={13} />
-              </SpecularButton>
-            </div>
-
-            {catData.length > 0 ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
-                {catData.map((item, idx) => {
-                  const pct = totalCatDocs > 0 ? Math.round((item.value / totalCatDocs) * 100) : 0
-                  const color = CHART_PALETTE[idx % CHART_PALETTE.length]
-                  return (
-                    <div key={item.name} className="ui-editorial-surface" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)' }}>{item.name}</span>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 700, color }}>{pct}%</span>
-                      </div>
-                      <div style={{ height: 6, borderRadius: 99, background: 'var(--glass-pill)', overflow: 'hidden' }}>
-                        <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: 99 }} />
-                      </div>
-                      <span style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)' }}>
-                        {item.value} indexed document{item.value === 1 ? '' : 's'}
-                      </span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                        color: 'var(--text-1)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {title}
                     </div>
-                  )
-                })}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
+                      <CategoryBadge category={cert.category} documentType={cert.document_type} />
+                    </div>
+                  </div>
+                  <div style={{ flexShrink: 0, minWidth: '88px' }}>
+                    {cert.ai_confidence != null ? (
+                      <ConfidenceMeter confidence={cert.ai_confidence} />
+                    ) : (
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-3)' }}>View</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </SectionCard>
+
+        {/* AI Pipeline Overview */}
+        <SectionCard
+          className="ei-col-7"
+          title="Document AI Architecture"
+          subtitle="Live execution flow combining Deep Learning OCR + Traditional ML classification"
+          icon={Cpu}
+          iconColor="var(--ai)"
+          actions={(
+            <Link to="/research" className="ei-btn-ghost" style={{ height: '32px', padding: '0 10px', fontSize: '0.76rem' }}>
+              <FlaskConical size={13} />
+              <span>ML Lab</span>
+            </Link>
+          )}
+        >
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gap: '10px',
+            }}
+          >
+            {[
+              {
+                stage: '01 · Ingestion',
+                title: 'OpenCV Normalize',
+                metric: `${documentCount} files`,
+                detail: 'Orientation, deskew, PDF raster',
+              },
+              {
+                stage: '02 · Deep Learning',
+                title: 'Layout & OCR',
+                metric: `${verifiedRecordsCount} parsed`,
+                detail: 'Reading order & marksheet tables',
+              },
+              {
+                stage: '03 · Traditional ML',
+                title: 'Category Classifier',
+                metric: `${domainCount} active domains`,
+                detail: 'RVL-CDIP + TF-IDF ensemble',
+              },
+              {
+                stage: '04 · Structuring',
+                title: 'Skill Normalization',
+                metric: `${uniqueSkills} unique skills`,
+                detail: `${totalDetections} cross-doc detections`,
+              },
+            ].map((item) => (
+              <div
+                key={item.stage}
+                style={{
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-2)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '5px',
+                }}
+              >
+                <span style={{ fontFamily: 'var(--font-code)', fontSize: '0.68rem', color: 'var(--primary-hi)', fontWeight: 700 }}>
+                  {item.stage}
+                </span>
+                <span style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-1)' }}>{item.title}</span>
+                <span className="tabular-nums" style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-1)' }}>
+                  {item.metric}
+                </span>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-3)', lineHeight: 1.35 }}>{item.detail}</span>
               </div>
-            ) : (
-              <EmptyState icon={Compass} title="No domain telemetry recorded" actionLabel="Upload Document" onAction={() => navigate('/upload')} />
-            )}
-          </SpotlightCard>
-        )}
-      </AnimatedContent>
-    </div>
-  )
+            ))}
+          </div>
+        </SectionCard>
+
+        {/* Quick Navigation + AI Career Advice */}
+        <SectionCard
+          className="ei-col-5"
+          title="Quick Navigation"
+          subtitle="Jump directly to workspace modules or ask the AI Career Advisor"
+          icon={FolderKanban}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '12px' }}>
+            {[
+              { label: 'Scan Document', sub: 'OCR & Extract', icon: Upload, to: '/upload' },
+              { label: 'Portfolio', sub: `${documentCount} records`, icon: Award, to: '/portfolio' },
+              { label: 'Skills Graph', sub: `${uniqueSkills} unique`, icon: Brain, to: '/skills' },
+              { label: 'Analytics', sub: `${Math.round(completeness)}% ready`, icon: BarChart3, to: '/analytics' },
+            ].map((nav) => {
+              const Icon = nav.icon;
+              return (
+                <Link
+                  key={nav.to}
+                  to={nav.to}
+                  className="ei-card-interactive"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface-2)',
+                    textDecoration: 'none',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '30px',
+                      height: '30px',
+                      borderRadius: '8px',
+                      background: 'color-mix(in srgb, var(--primary) 14%, transparent)',
+                      color: 'var(--primary-hi)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Icon size={14} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-1)' }}>{nav.label}</div>
+                    <div style={{ fontSize: '0.71rem', color: 'var(--text-3)' }}>{nav.sub}</div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              padding: '12px 14px',
+              borderRadius: '12px',
+              border: '1px solid color-mix(in srgb, var(--primary) 30%, var(--border))',
+              background: 'color-mix(in srgb, var(--primary) 10%, var(--surface-2))',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+              <Bot size={18} style={{ color: 'var(--primary-hi)', flexShrink: 0 }} />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.83rem', fontWeight: 700, color: 'var(--text-1)' }}>Ask AI Career Advisor</div>
+                <div style={{ fontSize: '0.73rem', color: 'var(--text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  Role readiness, skill gaps & certificate roadmap
+                </div>
+              </div>
+            </div>
+            <SpecularButton
+              variant="primary"
+              size="xs"
+              radius={10}
+              onClick={() => navigate('/assistant?prompt=Evaluate%20my%20uploaded%20credentials%20for%20SDE%20vs%20AI%2FML%20roles')}
+              style={{ flexShrink: 0 }}
+            >
+              <span>Ask AI</span>
+              <ArrowRight size={13} />
+            </SpecularButton>
+          </div>
+        </SectionCard>
+
+        {/* Normalized Skills Strip */}
+        <SectionCard
+          className="ei-col-12"
+          title={`Top Extracted Competencies (${uniqueSkills} unique skills · ${totalDetections} detections)`}
+          subtitle="Cross-verified across your academic marksheets, certificates, and resumes"
+          icon={Briefcase}
+          actions={(
+            <Link to="/skills" className="ei-btn-ghost" style={{ height: '32px', padding: '0 10px', fontSize: '0.76rem' }}>
+              <span>Explore All {uniqueSkills}</span>
+              <ArrowRight size={13} />
+            </Link>
+          )}
+        >
+          {topSkills.length > 0 ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {topSkills.map((sk) => (
+                <SkillChip
+                  key={sk.name}
+                  skill={sk}
+                  onClick={() => navigate(`/skills?q=${encodeURIComponent(sk.name)}`)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-3)' }}>
+              Skills are automatically extracted whenever you upload a certificate, marksheet, or resume.
+            </p>
+          )}
+        </SectionCard>
+      </section>
+
+      <DocumentViewerSheet
+        cert={selectedCert}
+        open={Boolean(selectedCert)}
+        onOpenChange={(open) => !open && setSelectedCert(null)}
+        user={user}
+        onNavigateInspector={(id) => navigate(`/certificates/${id}`)}
+      />
+    </PageContainer>
+  );
 }

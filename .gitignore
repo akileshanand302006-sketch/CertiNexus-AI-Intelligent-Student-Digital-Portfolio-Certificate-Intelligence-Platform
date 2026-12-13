@@ -103,3 +103,5 @@ scratch/
 *.sw?
 .DS_Store
 Thumbs.db
+backend/backups/
+backups/

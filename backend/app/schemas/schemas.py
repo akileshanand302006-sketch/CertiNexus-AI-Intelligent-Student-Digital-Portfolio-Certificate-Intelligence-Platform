@@ -5,7 +5,7 @@ CertiNexus AI — Pydantic Schemas
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 # ============================================================
@@ -179,6 +179,11 @@ class SkillResponse(BaseModel):
     occurrence_count: int = 1
     first_detected: Optional[datetime] = None
     last_detected: Optional[datetime] = None
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def _coerce_id_to_str(cls, value: Any) -> str:
+        return str(value) if value is not None else ""
 
     class Config:
         from_attributes = True

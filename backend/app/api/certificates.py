@@ -5,6 +5,7 @@ Handles upload, processing, CRUD, and AI classification.
 """
 
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -18,11 +19,20 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user_dep
+from app.core.config import settings
 from app.database.connection import SessionLocal, get_db
 from app.services.authenticity_service import assess_document_authenticity, validate_verification_url
 from app.services.processing_queue import event_bus
 from app.services.report_service import generate_document_report_docx, generate_document_report_pdf
+from app.services.supabase_service import (
+    create_signed_url,
+    delete_object,
+    download_bytes,
+    is_supabase_storage_enabled,
+    upload_bytes,
+)
 from app.models.certificate import (
+    Achievement,
     Certificate,
     ExtractedEntity,
     ModelFeedback,
@@ -47,25 +57,8 @@ for _p in [PROJECT_ROOT, os.path.join(PROJECT_ROOT, "backend")]:
         sys.path.insert(0, _p)
 
 from app.services.entity_extractor import extract_certificate_entities
-from app.repositories import (
-    CertificateRepository,
-    OCRRepository,
-    EntityRepository,
-    ClassificationRepository,
-    CorrectionRepository,
-    ProcessingJobRepository,
-    SkillRepository,
-)
 
 router = APIRouter()
-
-cert_repo = CertificateRepository()
-ocr_repo = OCRRepository()
-entity_repo = EntityRepository()
-classification_repo = ClassificationRepository()
-correction_repo = CorrectionRepository()
-job_repo = ProcessingJobRepository()
-skill_repo = SkillRepository()
 
 ALLOWED_TYPES = {
     "application/pdf",
@@ -177,14 +170,24 @@ async def upload_certificate(
     content = await file.read()
     _validate_file_bytes(content, file_ext, content_type)
 
-    # Save file securely outside DB
+    # Save local working copy for OCR/ML and upload to private Supabase Storage
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     file_ext = os.path.splitext(file.filename or "file")[1]
+    cert_id = str(uuid.uuid4())
     file_id = str(uuid.uuid4())
     file_path = os.path.abspath(os.path.join(UPLOAD_DIR, f"{file_id}{file_ext}"))
+    file_sha256 = hashlib.sha256(content).hexdigest()
 
     with open(file_path, "wb") as f:
         f.write(content)
+
+    storage_bucket = settings.SUPABASE_DOCS_BUCKET
+    storage_path = f"{user.id}/{cert_id}/{file_id}{file_ext}"
+    if is_supabase_storage_enabled():
+        try:
+            upload_bytes(storage_bucket, storage_path, content, file.content_type)
+        except Exception as exc:
+            print(f"Notice: Supabase Storage upload notice for {cert_id}: {exc}")
 
     # Create default title from original filename
     base_title = os.path.splitext(file.filename or "Document")[0]
@@ -192,12 +195,16 @@ async def upload_certificate(
 
     # Create certificate record
     cert = Certificate(
+        id=cert_id,
         user_id=user.id,
         title=clean_title,
         original_filename=file.filename,
         file_path=file_path,
+        storage_bucket=storage_bucket,
+        storage_path=storage_path,
         file_type=file.content_type,
         file_size=len(content),
+        file_sha256=file_sha256,
         status="uploaded",
     )
     db.add(cert)
@@ -206,23 +213,6 @@ async def upload_certificate(
 
     event_bus.emit(cert.id, "upload_received", 5, "Upload received and stored securely")
     event_bus.emit(cert.id, "validating_file", 12, "File signature and limits validated")
-
-    # Initialize MongoDB Atlas record & processing job
-    try:
-        job_repo.create_job(cert.id)
-        cert_repo.create({
-            "_id": cert.id,
-            "id": cert.id,
-            "user_id": user.id,
-            "title": clean_title,
-            "original_filename": file.filename,
-            "file_path": file_path,
-            "file_type": file.content_type,
-            "file_size": len(content),
-            "status": "uploaded",
-        })
-    except Exception as e:
-        print(f"Notice: MongoDB Atlas initial cert persistence: {e}")
 
     if async_mode:
         asyncio.create_task(asyncio.to_thread(_run_process_in_new_session, cert.id))
@@ -250,10 +240,18 @@ def _process_certificate(cert: Certificate, db: Session):
         # Step 1: Preprocessing, Layout Detection, OCR & Table Reconstruction
         cert.status = "ocr_processing"
         db.commit()
-        try:
-            job_repo.update_stage(cert.id, "ocr")
-        except Exception:
-            pass
+
+        # Hydrate local working file from Supabase Storage if missing on disk
+        if (not cert.file_path or not os.path.exists(cert.file_path)) and getattr(cert, "storage_path", ""):
+            blob = download_bytes(cert.storage_bucket or settings.SUPABASE_DOCS_BUCKET, cert.storage_path)
+            if blob:
+                os.makedirs(UPLOAD_DIR, exist_ok=True)
+                ext = os.path.splitext(cert.original_filename or cert.storage_path)[1] or ".pdf"
+                restored_path = os.path.abspath(os.path.join(UPLOAD_DIR, f"{cert.id}{ext}"))
+                with open(restored_path, "wb") as f:
+                    f.write(blob)
+                cert.file_path = restored_path
+                db.commit()
 
         event_bus.emit(cert.id, "preprocessing_document", 22, "Preprocessing document (orientation, skew, contrast)")
         event_bus.emit(cert.id, "detecting_layout", 35, "Analyzing page layout blocks and columns")
@@ -284,31 +282,12 @@ def _process_certificate(cert: Certificate, db: Session):
         # Step 2: Post-processing & NER
         cert.status = "extracting"
         db.commit()
-        try:
-            job_repo.update_stage(cert.id, "ner")
-        except Exception:
-            pass
 
         from ml.ocr.postprocessor import OCRPostProcessor
         postprocessor = OCRPostProcessor()
         postproc_result = postprocessor.process(raw_text)
         clean_text = postproc_result.cleaned_text or raw_text
         cert.clean_text = clean_text
-
-        try:
-            avg_conf = sum([float(r.get("confidence", 1.0)) for r in (regions_data or [])]) / max(len(regions_data or []), 1)
-            ocr_repo.save_ocr_result({
-                "certificate_id": cert.id,
-                "detector": "LayoutEngine",
-                "ocr_model": ocr_engine,
-                "full_text": raw_text,
-                "cleaned_text": clean_text,
-                "average_confidence": avg_conf,
-                "regions": regions_data or [],
-                "quality_metrics": quality_data or {},
-            })
-        except Exception as e:
-            print(f"Notice: MongoDB OCR persistence: {e}")
 
         # Duplicate text hash
         try:
@@ -336,11 +315,6 @@ def _process_certificate(cert: Certificate, db: Session):
             )
             db.add(ee)
 
-        try:
-            entity_repo.save_entities(cert.id, [e.to_dict() for e in ner_result.entities])
-        except Exception as e:
-            print(f"Notice: MongoDB entity persistence: {e}")
-
         legacy_entities = extract_certificate_entities(raw_text, cert.original_filename or "")
         if legacy_entities.get("ai_summary"):
             cert.ai_summary = legacy_entities["ai_summary"]
@@ -349,10 +323,6 @@ def _process_certificate(cert: Certificate, db: Session):
         cert.status = "classifying"
         db.commit()
         event_bus.emit(cert.id, "classifying_document", 72, "Classifying document across 24 taxonomy categories")
-        try:
-            job_repo.update_stage(cert.id, "classification")
-        except Exception:
-            pass
 
         from ml.classifiers.document_router import DocumentTypeRouter
         from ml.extraction.indian_doc_extractor import IndianDocumentExtractor
@@ -551,28 +521,8 @@ def _process_certificate(cert: Certificate, db: Session):
                 cert.status = "review_required"
                 cert.is_reviewed = False
 
-        # Persist Classification to MongoDB Atlas
-        try:
-            classification_repo.save_classification({
-                "certificate_id": cert.id,
-                "category": cert.category,
-                "confidence": cert.ai_confidence,
-                "confidence_level": cert.ai_confidence_level,
-                "model_name": prediction.get("model", "LinearSVC"),
-                "model_version": cert.model_version,
-                "important_terms": cert.ai_important_terms,
-                "all_probabilities": prediction.get("all_probabilities", []),
-                "top_3_predictions": [p for p in prediction.get("all_probabilities", [])[:3]],
-            })
-        except Exception as e:
-            print(f"Notice: MongoDB classification persistence: {e}")
-
         # Category-specific field extraction for accredited certificates
         if cert.document_type == "certificate":
-            try:
-                job_repo.update_stage(cert.id, "metadata_extraction")
-            except Exception:
-                pass
             try:
                 from ml.extraction.certificate_fields import CategoryFieldExtractor
                 field_extractor = CategoryFieldExtractor()
@@ -606,6 +556,18 @@ def _process_certificate(cert: Certificate, db: Session):
 
         # Step 5: Validation, Authenticity, QR & Duplicate Checks, PDF Forensics
         event_bus.emit(cert.id, "validating_results", 90, "Running QR, duplicate hash, and PDF forensic checks")
+        try:
+            other_certs = db.query(Certificate).filter(
+                Certificate.user_id == cert.user_id, Certificate.id != cert.id
+            ).all()
+        except Exception:
+            # Recover seamlessly if idle connection timed out during long ML/OCR inference
+            db.rollback()
+            cert = db.merge(cert)
+            other_certs = db.query(Certificate).filter(
+                Certificate.user_id == cert.user_id, Certificate.id != cert.id
+            ).all()
+
         other_docs = [
             {
                 "id": d.id,
@@ -613,7 +575,7 @@ def _process_certificate(cert: Certificate, db: Session):
                 "sha256_hash": (d.extraction_data or {}).get("authenticity", {}).get("sha256_hash") if isinstance(d.extraction_data, dict) else None,
                 "perceptual_hash": (d.extraction_data or {}).get("authenticity", {}).get("perceptual_hash") if isinstance(d.extraction_data, dict) else None,
             }
-            for d in db.query(Certificate).filter(Certificate.user_id == cert.user_id, Certificate.id != cert.id).all()
+            for d in other_certs
         ]
         authenticity = assess_document_authenticity(
             file_path=cert.file_path,
@@ -699,10 +661,6 @@ def _process_certificate(cert: Certificate, db: Session):
 
             for skill_name in combined_skills:
                 _update_student_skill(cert.user_id, skill_name, cert.id, db)
-                try:
-                    skill_repo.upsert_skill(cert.user_id, skill_name, cert.id)
-                except Exception as e:
-                    print(f"Notice: MongoDB skill persistence: {e}")
 
         processing_time = (time.time() - start_time) * 1000
         cert.processing_time_ms = processing_time
@@ -713,6 +671,27 @@ def _process_certificate(cert: Certificate, db: Session):
             or authenticity.get("has_duplicates", False)
         )
         cert.status = "review_required" if needs_review else "completed"
+
+        # Synchronize normalized achievement record in PostgreSQL
+        try:
+            ach = db.query(Achievement).filter(Achievement.certificate_id == cert.id).first()
+            if not ach:
+                ach = Achievement(
+                    user_id=cert.user_id,
+                    certificate_id=cert.id,
+                    title=cert.title or cert.original_filename or "Achievement",
+                )
+                db.add(ach)
+            ach.title = cert.title or cert.original_filename or "Achievement"
+            ach.category = cert.category or "Unclassified"
+            ach.organization = cert.organization or ""
+            ach.achievement_level = cert.achievement_level or ""
+            ach.issue_date = cert.issue_date or ""
+            ach.verified = not needs_review
+            ach.metadata_json = {"document_type": cert.document_type}
+        except Exception as exc:
+            print(f"Achievement sync notice: {exc}")
+
         db.commit()
 
         event_bus.emit(
@@ -724,50 +703,17 @@ def _process_certificate(cert: Certificate, db: Session):
             extra={"document_type": cert.document_type, "category": cert.category},
         )
 
-        # Update MongoDB Atlas certificate document & complete job
-        try:
-            job_repo.complete_job(cert.id)
-            cert_repo.update(cert.id, {
-                "title": cert.title,
-                "category": cert.category,
-                "document_type": cert.document_type,
-                "recipient_name": cert.recipient_name,
-                "organization": cert.organization,
-                "institution": cert.institution,
-                "event": cert.event,
-                "issue_date": cert.issue_date,
-                "duration": cert.duration,
-                "certificate_id_extracted": cert.certificate_id_extracted,
-                "achievement_level": cert.achievement_level,
-                "ai_category": cert.ai_category,
-                "ai_confidence": cert.ai_confidence,
-                "ai_confidence_level": cert.ai_confidence_level,
-                "ai_important_terms": cert.ai_important_terms,
-                "status": cert.status,
-                "processing_status": cert.status,
-                "raw_ocr_text": cert.raw_ocr_text,
-                "clean_text": cert.clean_text,
-                "ocr_regions": cert.ocr_regions,
-                "extracted_skills": cert.extracted_skills,
-                "extraction_data": cert.extraction_data,
-                "explanation_data": cert.explanation_data,
-                "duplicate_hash": cert.duplicate_hash,
-                "quality_score": cert.quality_score,
-                "processing_time_ms": cert.processing_time_ms,
-                "model_version": cert.model_version,
-            })
-        except Exception as e:
-            print(f"Notice: MongoDB Atlas cert finalization: {e}")
-
     except Exception as e:
         traceback.print_exc()
-        cert.status = "failed"
-        db.commit()
-        event_bus.emit(cert.id, "failed", 0, f"Processing failed: {e}", status="failed")
         try:
-            job_repo.fail_job(cert.id, str(e))
+            db.rollback()
+            db_cert = db.query(Certificate).filter(Certificate.id == cert.id).first()
+            if db_cert:
+                db_cert.status = "failed"
+                db.commit()
         except Exception:
-            pass
+            db.rollback()
+        event_bus.emit(cert.id, "failed", 0, f"Processing failed: {e}", status="failed")
         print(f"Certificate processing failed: {e}")
 
 
@@ -880,62 +826,13 @@ async def list_certificates(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """List all certificates for the current user, synchronized with MongoDB Atlas."""
-    certs = list(db.query(Certificate).filter(
-        Certificate.user_id == user.id
-    ).order_by(Certificate.created_at.desc()).all())
-
-    try:
-        mongo_certs = cert_repo.find_by_user(user.id)
-        existing_ids = {c.id for c in certs}
-        for m in mongo_certs:
-            m_id = m.get("id") or str(m.get("_id"))
-            if m_id and m_id not in existing_ids:
-                new_c = Certificate(
-                    id=m_id,
-                    user_id=user.id,
-                    title=m.get("title", ""),
-                    original_filename=m.get("original_filename", ""),
-                    file_path=m.get("file_path", ""),
-                    file_type=m.get("file_type", ""),
-                    file_size=m.get("file_size", 0),
-                    category=m.get("category", ""),
-                    document_type=m.get("document_type", "certificate"),
-                    recipient_name=m.get("recipient_name", ""),
-                    organization=m.get("organization", ""),
-                    institution=m.get("institution", ""),
-                    event=m.get("event", ""),
-                    issue_date=m.get("issue_date", ""),
-                    duration=m.get("duration", ""),
-                    certificate_id_extracted=m.get("certificate_id_extracted", ""),
-                    achievement_level=m.get("achievement_level", ""),
-                    ai_category=m.get("ai_category", ""),
-                    ai_confidence=m.get("ai_confidence", 0.0),
-                    ai_confidence_level=m.get("ai_confidence_level", "medium"),
-                    ai_important_terms=m.get("ai_important_terms", []),
-                    status=m.get("status", "completed"),
-                    is_reviewed=m.get("is_reviewed", False),
-                    is_public=m.get("is_public", False),
-                    raw_ocr_text=m.get("raw_ocr_text", ""),
-                    clean_text=m.get("clean_text", ""),
-                    ocr_regions=m.get("ocr_regions", []),
-                    extracted_skills=m.get("extracted_skills") or m.get("skills", []),
-                    extraction_data=m.get("extraction_data", {}),
-                    explanation_data=m.get("explanation_data", {}),
-                    duplicate_hash=m.get("duplicate_hash", ""),
-                    quality_score=m.get("quality_score", {}),
-                    processing_time_ms=m.get("processing_time_ms", 0.0),
-                    model_version=m.get("model_version", "1.0.0"),
-                )
-                db.add(new_c)
-                db.commit()
-                db.refresh(new_c)
-                certs.append(new_c)
-                existing_ids.add(m_id)
-    except Exception as e:
-        print(f"Notice: MongoDB certs sync in list_certificates: {e}")
-
-    return certs
+    """List all certificates for the current user from Supabase PostgreSQL."""
+    return list(
+        db.query(Certificate)
+        .filter(Certificate.user_id == user.id)
+        .order_by(Certificate.created_at.desc())
+        .all()
+    )
 
 
 @router.get("/{certificate_id}", response_model=CertificateResponse)
@@ -950,53 +847,6 @@ async def get_certificate(
         Certificate.user_id == user.id,
     ).first()
     if not cert:
-        # Check MongoDB Atlas fallback
-        try:
-            m = cert_repo.find_by_id(certificate_id)
-            if m and (m.get("user_id") == user.id or m.get("is_public")):
-                m_id = m.get("id") or str(m.get("_id"))
-                new_c = Certificate(
-                    id=m_id,
-                    user_id=user.id,
-                    title=m.get("title", ""),
-                    original_filename=m.get("original_filename", ""),
-                    file_path=m.get("file_path", ""),
-                    file_type=m.get("file_type", ""),
-                    file_size=m.get("file_size", 0),
-                    category=m.get("category", ""),
-                    document_type=m.get("document_type", "certificate"),
-                    recipient_name=m.get("recipient_name", ""),
-                    organization=m.get("organization", ""),
-                    institution=m.get("institution", ""),
-                    event=m.get("event", ""),
-                    issue_date=m.get("issue_date", ""),
-                    duration=m.get("duration", ""),
-                    certificate_id_extracted=m.get("certificate_id_extracted", ""),
-                    achievement_level=m.get("achievement_level", ""),
-                    ai_category=m.get("ai_category", ""),
-                    ai_confidence=m.get("ai_confidence", 0.0),
-                    ai_confidence_level=m.get("ai_confidence_level", "medium"),
-                    ai_important_terms=m.get("ai_important_terms", []),
-                    status=m.get("status", "completed"),
-                    is_reviewed=m.get("is_reviewed", False),
-                    is_public=m.get("is_public", False),
-                    raw_ocr_text=m.get("raw_ocr_text", ""),
-                    clean_text=m.get("clean_text", ""),
-                    ocr_regions=m.get("ocr_regions", []),
-                    extracted_skills=m.get("extracted_skills") or m.get("skills", []),
-                    extraction_data=m.get("extraction_data", {}),
-                    explanation_data=m.get("explanation_data", {}),
-                    duplicate_hash=m.get("duplicate_hash", ""),
-                    quality_score=m.get("quality_score", {}),
-                    processing_time_ms=m.get("processing_time_ms", 0.0),
-                    model_version=m.get("model_version", "1.0.0"),
-                )
-                db.add(new_c)
-                db.commit()
-                db.refresh(new_c)
-                return new_c
-        except Exception:
-            pass
         raise HTTPException(404, "Certificate not found")
     return cert
 
@@ -1038,13 +888,6 @@ async def update_certificate(
 
     db.commit()
     db.refresh(cert)
-
-    # Sync to MongoDB Atlas
-    try:
-        cert_repo.update(cert.id, update_data)
-    except Exception as e:
-        print(f"Notice: MongoDB cert update: {e}")
-
     return cert
 
 
@@ -1065,22 +908,17 @@ async def delete_certificate(
     if not cert:
         raise HTTPException(404, "Certificate not found")
 
-    # Delete file
+    # Delete local file and Supabase Storage object
     if cert.file_path and os.path.exists(cert.file_path):
-        os.remove(cert.file_path)
+        try:
+            os.remove(cert.file_path)
+        except Exception:
+            pass
+    if getattr(cert, "storage_path", ""):
+        delete_object(cert.storage_bucket or settings.SUPABASE_DOCS_BUCKET, cert.storage_path)
 
     db.delete(cert)
     db.commit()
-
-    # Cascade delete in MongoDB Atlas
-    try:
-        cert_repo.delete(cert.id)
-        ocr_repo.delete_by_certificate_id(cert.id)
-        entity_repo.delete_by_certificate_id(cert.id)
-        classification_repo.delete_by_certificate_id(cert.id)
-    except Exception as e:
-        print(f"Notice: MongoDB cert cascade delete: {e}")
-
     return {"status": "deleted"}
 
 
@@ -1097,19 +935,6 @@ async def get_processing_status(
     ).first()
     if not cert:
         raise HTTPException(404, "Certificate not found")
-
-    # Check MongoDB Atlas processing job record
-    try:
-        job = job_repo.get_by_certificate_id(certificate_id)
-        if job:
-            return ProcessingStatus(
-                certificate_id=cert.id,
-                status=job.get("status", cert.status),
-                progress=int(job.get("progress", 0)),
-                message=f"Stage: {job.get('current_stage', cert.status)} ({job.get('status', 'running')})",
-            )
-    except Exception:
-        pass
 
     progress_map = {
         "uploaded": 10, "ocr_processing": 30, "extracting": 50,
@@ -1184,21 +1009,55 @@ async def get_certificate_file(
                     pass
                 break
 
-    if not file_path or not os.path.exists(file_path):
-        raise HTTPException(404, "Certificate file not found on disk")
-
     # Determine accurate media type
     media_type = cert.file_type
     if not media_type or media_type == "application/octet-stream":
-        inferred, _ = mimetypes.guess_type(file_path)
+        inferred, _ = mimetypes.guess_type(file_path or cert.original_filename or "file.pdf")
         media_type = inferred or "application/pdf"
+
+    filename = cert.original_filename or f"certificate-{cert.id}"
+
+    # Stream from Supabase Storage if not cached on local disk
+    if (not file_path or not os.path.exists(file_path)) and getattr(cert, "storage_path", ""):
+        blob = download_bytes(cert.storage_bucket or settings.SUPABASE_DOCS_BUCKET, cert.storage_path)
+        if blob is not None:
+            return Response(
+                content=blob,
+                media_type=media_type,
+                headers={"Content-Disposition": f'inline; filename="{filename}"'},
+            )
+
+    if not file_path or not os.path.exists(file_path):
+        raise HTTPException(404, "Certificate file not found")
 
     return FileResponse(
         path=file_path,
         media_type=media_type,
         content_disposition_type="inline",
-        filename=cert.original_filename or f"certificate-{cert.id}",
+        filename=filename,
     )
+
+
+@router.get("/{certificate_id}/signed-url")
+async def get_certificate_signed_url(
+    certificate_id: str,
+    expires_in: int = Query(300, ge=30, le=3600),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Generate a temporary signed URL for a private certificate object in Supabase Storage."""
+    cert = db.query(Certificate).filter(
+        Certificate.id == certificate_id,
+        Certificate.user_id == user.id,
+    ).first()
+    if not cert:
+        raise HTTPException(404, "Certificate not found")
+    if not getattr(cert, "storage_path", ""):
+        raise HTTPException(404, "No remote storage object associated with this certificate")
+    signed = create_signed_url(cert.storage_bucket or settings.SUPABASE_DOCS_BUCKET, cert.storage_path, expires_in=expires_in)
+    if not signed:
+        raise HTTPException(503, "Unable to generate signed storage URL")
+    return {"signed_url": signed, "expires_in": expires_in}
 
 
 @router.post("/{certificate_id}/confirm", response_model=CertificateResponse)
@@ -1437,25 +1296,6 @@ async def correct_certificate_field(
     cert.is_reviewed = True
     db.commit()
     db.refresh(cert)
-
-    # Sync to MongoDB Atlas user_corrections and certificates collections
-    try:
-        correction_repo.save_correction({
-            "certificate_id": cert.id,
-            "user_id": user.id,
-            "field_name": req.field_name,
-            "original_value": str(orig_val) if orig_val is not None else "",
-            "corrected_value": req.corrected_value,
-            "corrected_by": user.id,
-        })
-        cert_repo.update(cert.id, {
-            req.field_name: req.corrected_value,
-            "is_reviewed": True,
-            "is_correction": cert.is_correction,
-        })
-    except Exception as e:
-        print(f"Notice: MongoDB correction sync: {e}")
-
     return cert
 
 

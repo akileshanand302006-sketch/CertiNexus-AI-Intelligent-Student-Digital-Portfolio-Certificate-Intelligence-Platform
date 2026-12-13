@@ -183,6 +183,39 @@
   gap: 6px;
 }
 
+.glass-surface--panel {
+  overflow: visible !important;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.glass-surface--panel > .glass-surface__content {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  overflow: visible;
+}
+
+.glass-surface--tabs {
+  max-width: 100%;
+  display: inline-flex;
+}
+
+.glass-surface--tabs.uk-seg-tabs--stretch {
+  display: flex;
+  width: 100%;
+}
+
+.glass-surface--tabs > .glass-surface__content {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 4px;
+  max-width: 100%;
+}
+
 .glass-surface--auth {
   overflow: visible !important;
   background: linear-gradient(
