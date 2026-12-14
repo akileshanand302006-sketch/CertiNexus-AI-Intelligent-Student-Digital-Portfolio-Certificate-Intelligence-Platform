@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import GlassSurface from '../common/GlassSurface.jsx';
 import { api } from '../../lib/api.js';
 import { cleanDocumentTitle } from '../../hooks/useSkillStats.js';
 import { CategoryBadge } from './CategoryBadge.jsx';
@@ -201,17 +202,28 @@ export default function DocumentViewerSheet({
               flex: 1,
             }}
           >
-            {/* Preview Column */}
+            {/* Preview Column wrapped in GlassSurface */}
+            <GlassSurface
+              width="100%"
+              height="auto"
+              borderRadius={16}
+              blur={10}
+              opacity={0.93}
+              displace={0.35}
+              backgroundOpacity={0.12}
+              saturation={1.15}
+              refraction={false}
+              className="glass-surface--panel"
+              style={{ border: '1px solid var(--border)', background: 'var(--surface-2)' }}
+            >
             <div
               style={{
-                borderRadius: '16px',
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
                 padding: '14px',
                 display: 'flex',
                 flexDirection: 'column',
                 minHeight: '400px',
                 gap: '12px',
+                width: '100%',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -315,6 +327,7 @@ export default function DocumentViewerSheet({
                 )}
               </div>
             </div>
+            </GlassSurface>
 
             {/* Structured Extraction Column */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>

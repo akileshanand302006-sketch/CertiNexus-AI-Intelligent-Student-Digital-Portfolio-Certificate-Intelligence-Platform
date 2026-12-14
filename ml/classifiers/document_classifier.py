@@ -390,8 +390,9 @@ class MultiPageDocumentClassifier:
         ],
         "academic_marksheet": [
             (r"\b(?:statement\s*of\s*marks|marksheet|mark\s*sheet|grade\s*sheet|grade\s*card|marks\s*statement)\b", 4.5),
-            (r"\b(?:controller\s*of\s*examinations|internal\s*marks|external\s*marks|maximum\s*marks|credits\s*earned)\b", 3.0),
-            (r"\b(?:sgpa|cgpa|subject\s*code|course\s*code)\b", 2.5),
+            (r"\b(?:sslc|secondary\s*school\s*leaving|hsc|higher\s*secondary|matriculation|board\s*of\s*secondary\s*education|cbse|icse)\b", 4.5),
+            (r"\b(?:controller\s*of\s*examinations|internal\s*marks|external\s*marks|maximum\s*marks|credits\s*earned|marks\s*obtained|grand\s*total)\b", 3.0),
+            (r"\b(?:sgpa|cgpa|subject\s*code|course\s*code|register\s*no|roll\s*no|theory|practical)\b", 2.5),
         ],
         "semester_result": [
             (r"\b(?:semester\s*result|provisional\s*result|end\s*semester\s*examination|semester\s*grade)\b", 4.5),
@@ -460,7 +461,7 @@ class MultiPageDocumentClassifier:
         "income_certificate": ["income_cert", "income_certificate"],
         "bank_passbook_document": ["passbook", "bank_statement"],
         "other_administrative_document": ["voter", "epic", "domicile", "bonafide"],
-        "academic_marksheet": ["marksheet", "grade_sheet", "mark_sheet"],
+        "academic_marksheet": ["marksheet", "grade_sheet", "mark_sheet", "sslc", "hsc", "10th_mark", "12th_mark", "board_mark"],
         "semester_result": ["sem_result", "semester_result", "result"],
         "transcript": ["transcript", "consolidated"],
         "timetable": ["timetable", "time_table", "schedule"],
@@ -486,6 +487,14 @@ class MultiPageDocumentClassifier:
         self.abstention_threshold = abstention_threshold
         self.trained_model = LayoutTextDocumentClassifier(trained_model_path)
         self.trained_model.load()
+        if layoutlmv3_path is None:
+            default_lm = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                "models",
+                "layoutlmv3_doc24",
+            )
+            if os.path.isfile(os.path.join(default_lm, "config.json")):
+                layoutlmv3_path = default_lm
         self.layoutlmv3: Optional[LayoutLMv3DocumentClassifier] = None
         if layoutlmv3_path and os.path.exists(layoutlmv3_path):
             lm = LayoutLMv3DocumentClassifier(layoutlmv3_path)
@@ -686,8 +695,62 @@ class MultiPageDocumentClassifier:
         requires_review = (doc_class == "unknown") or (doc_conf < 0.70) or is_mixed
 
         backend = "hybrid_layout_tfidf_ml" if self.trained_model.is_loaded else "layout_heuristic_v2"
-        if self.layoutlmv3 is not None and self.layoutlmv3.is_loaded:
-            backend = f"{backend}+layoutlmv3"
+        img_path = getattr(document_layout, "file_path", None) if document_layout is not None else None
+        is_raster = bool(img_path and str(img_path).lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp")) and os.path.isfile(str(img_path)))
+
+        # Optional multimodal LayoutLMv3 24-class fusion on raster images
+        if is_raster and self.layoutlmv3 is not None and self.layoutlmv3.is_loaded and document_layout is not None:
+            try:
+                from PIL import Image
+                p0 = document_layout.pages[0] if getattr(document_layout, "pages", None) else None
+                words, norm_boxes = [], []
+                if p0 is not None:
+                    for blk in getattr(p0, "blocks", []) or []:
+                        bw = getattr(blk, "words", None) or []
+                        if bw:
+                            for w in bw:
+                                wt = str(getattr(w, "text", "") or "").strip()
+                                nb = getattr(w, "norm_bbox", None)
+                                if wt and nb and len(nb) >= 4:
+                                    words.append(wt)
+                                    norm_boxes.append(nb[:4])
+                        elif getattr(blk, "text", None) and getattr(blk, "norm_bbox", None):
+                            for tok in str(blk.text).split():
+                                words.append(tok)
+                                norm_boxes.append(blk.norm_bbox[:4])
+                if words:
+                    pil_img = Image.open(str(img_path)).convert("RGB")
+                    lm_pred = self.layoutlmv3.predict_page(pil_img, words, norm_boxes)
+                    if lm_pred and lm_pred["predicted_class"] != "unknown":
+                        lm_cat = lm_pred["predicted_class"]
+                        lm_conf = float(lm_pred["confidence"])
+                        if doc_class == "unknown" or (lm_conf >= 0.72 and doc_conf < 0.75):
+                            doc_class = lm_cat
+                            doc_conf = max(doc_conf, lm_conf)
+                            node = IndianDocumentTaxonomy.get_node(doc_class) or node
+                            requires_review = (doc_class == "unknown") or (doc_conf < 0.70) or is_mixed
+                        backend = f"{backend}+layoutlmv3"
+            except Exception:
+                pass
+
+        # Optional YOLO11 Indian ID visual classifier fusion when unknown/low-conf or ID-domain image
+        id_domain = {"aadhaar", "pan", "driving_licence", "other_administrative_document", "unknown"}
+        if is_raster and (doc_class in id_domain or doc_conf < 0.68):
+            try:
+                from ml.extraction.indian_id_vision import get_indian_id_vision_pipeline
+
+                yolo_res = get_indian_id_vision_pipeline().classify_image(str(img_path))
+                if yolo_res and float(yolo_res["confidence"]) >= 0.72:
+                    y_cat = yolo_res["predicted_class"]
+                    y_conf = float(yolo_res["confidence"])
+                    if doc_class == "unknown" or doc_conf < 0.72 or y_cat == doc_class:
+                        doc_class = y_cat
+                        doc_conf = max(doc_conf, y_conf) if y_cat == doc_class else y_conf
+                        node = IndianDocumentTaxonomy.get_node(doc_class) or node
+                        requires_review = (doc_class == "unknown") or (doc_conf < 0.70) or is_mixed
+                    backend = f"{backend}+yolo11_id"
+            except Exception:
+                pass
 
         return DocumentClassificationResult(
             predicted_class=node.code,

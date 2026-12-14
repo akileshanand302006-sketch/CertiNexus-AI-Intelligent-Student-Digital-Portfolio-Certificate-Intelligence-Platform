@@ -212,10 +212,10 @@ export default function AIChatbot() {
                 display: 'flex',
                 alignItems: 'center',
                 gap: '9px',
-                background: 'linear-gradient(180deg, #34D399 0%, #10B981 100%)',
-                color: '#050B09',
-                border: '1px solid rgba(52, 211, 153, 0.55)',
-                boxShadow: '0 10px 28px -6px rgba(16, 185, 129, 0.55)',
+                background: 'linear-gradient(180deg, #5EBE97 0%, #2E7D5B 100%)',
+                color: '#071D16',
+                border: '1px solid rgba(94, 190, 151, 0.55)',
+                boxShadow: '0 10px 28px -6px rgba(94, 190, 151, 0.48)',
               }}
               title="Open CertiNexus AI Assistant"
             >
@@ -261,9 +261,9 @@ export default function AIChatbot() {
                 flexDirection: 'column',
                 borderRadius: '28px',
                 overflow: 'hidden',
-                boxShadow: '0 24px 64px rgba(3, 8, 6, 0.72), 0 0 32px rgba(16, 185, 129, 0.16)',
-                background: 'var(--surface-1, #0A1411)',
-                border: '1px solid var(--border-strong, rgba(52, 211, 153, 0.25))',
+                boxShadow: '0 24px 64px rgba(7, 29, 22, 0.72), 0 0 32px rgba(94, 190, 151, 0.18)',
+                background: 'var(--surface-1, #0E3B2E)',
+                border: '1px solid var(--border-strong, rgba(94, 190, 151, 0.42))',
               }}
             >
             {/* Header */}
@@ -442,7 +442,7 @@ export default function AIChatbot() {
                 style={{
                   padding: '8px 16px',
                   borderTop: '1px solid var(--glass-border)',
-                  background: 'rgba(0, 0, 0, 0.08)',
+                  background: 'rgba(23, 77, 56, 0.42)',
                   display: 'flex',
                   gap: '6px',
                   overflowX: 'auto',

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Command } from 'cmdk';
 import { Check, ChevronDown, LayoutGrid, List, Search, X } from 'lucide-react';
+import GlassSurface from '../common/GlassSurface.jsx';
 import SegmentedTabs from './SegmentedTabs.jsx';
 import { getCategoryMeta } from '../../lib/categoryMeta.js';
 
@@ -38,7 +39,20 @@ export default function FilterBar({
   }, [enableShortcut]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+    <GlassSurface
+      width="100%"
+      height="auto"
+      borderRadius={16}
+      blur={10}
+      opacity={0.93}
+      displace={0.3}
+      backgroundOpacity={0.1}
+      saturation={1.15}
+      refraction={false}
+      className="glass-surface--panel"
+      style={{ width: '100%' }}
+    >
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '10px 12px', width: '100%' }}>
       <div
         style={{
           display: 'flex',
@@ -244,6 +258,7 @@ export default function FilterBar({
         </div>
       )}
     </div>
+    </GlassSurface>
   );
 }
 

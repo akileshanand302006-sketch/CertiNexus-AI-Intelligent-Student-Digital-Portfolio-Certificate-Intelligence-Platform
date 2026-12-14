@@ -30,23 +30,45 @@ export function cleanDocumentTitle(cert) {
  * Single source of truth selector for documents, categories, and skills across all pages.
  * Guarantees consistent unique skill counts and detection counts everywhere.
  */
-export function useSkillStats() {
-  const analyticsQuery = useQuery({
-    queryKey: ['analytics'],
-    queryFn: () => api.getAnalytics(),
-    placeholderData: (prev) => prev,
-  })
+const ACTIVE_PROCESSING_STATUSES = new Set([
+  'uploaded',
+  'queued',
+  'processing',
+  'pending',
+  'ocr_processing',
+  'extracting',
+  'classifying',
+  'analyzing',
+])
 
+export function useSkillStats() {
   const portfolioQuery = useQuery({
     queryKey: ['portfolio'],
     queryFn: () => api.getPortfolio(),
     placeholderData: (prev) => prev,
+    refetchInterval: (query) => {
+      const certs = query.state.data?.certificates || []
+      const anyActive = certs.some((c) => ACTIVE_PROCESSING_STATUSES.has(String(c?.status || '').toLowerCase()))
+      return anyActive ? 2500 : false
+    },
+  })
+
+  const hasActiveCerts = (portfolioQuery.data?.certificates || []).some((c) =>
+    ACTIVE_PROCESSING_STATUSES.has(String(c?.status || '').toLowerCase())
+  )
+
+  const analyticsQuery = useQuery({
+    queryKey: ['analytics'],
+    queryFn: () => api.getAnalytics(),
+    placeholderData: (prev) => prev,
+    refetchInterval: hasActiveCerts ? 2500 : false,
   })
 
   const skillGraphQuery = useQuery({
     queryKey: ['portfolio-skill-graph'],
     queryFn: () => api.getPortfolioSkillGraph(),
     placeholderData: (prev) => prev,
+    refetchInterval: hasActiveCerts ? 3500 : false,
   })
 
   const analytics = analyticsQuery.data

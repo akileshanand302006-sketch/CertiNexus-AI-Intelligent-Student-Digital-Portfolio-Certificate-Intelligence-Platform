@@ -43,7 +43,7 @@ function splitCardStyles(style) {
 
 const THEMES = {
   dark: {
-    surface: 'rgba(14, 59, 46, 0.48)',
+    surface: 'rgba(14, 59, 46, 0.58)',
     border: 'rgba(94, 190, 151, 0.24)',
     shadow: '0 20px 44px -18px rgba(7, 29, 22, 0.85), inset 0 1px 0 rgba(214, 247, 232, 0.16)',
     light: '#5EBE97',
@@ -321,7 +321,7 @@ const SpotlightCard = ({
     <BorderGlow
       ref={rootRef}
       className={`spotlight-card${className ? ` ${className}` : ''}`}
-      backgroundColor={resolvedTheme === 'light' ? '#ECFBF3' : '#0B2A20'}
+      backgroundColor={resolvedTheme === 'light' ? '#ECFBF3' : '#0E3B2E'}
       glowColor={resolvedTheme === 'light' ? '156 54 30' : '155 52 56'}
       colors={resolvedTheme === 'light' ? ['#174D38', '#2E7D5B', '#5EBE97'] : ['#5EBE97', '#2E7D5B', '#D6F7E8']}
       borderRadius={resolvedBorderRadius}

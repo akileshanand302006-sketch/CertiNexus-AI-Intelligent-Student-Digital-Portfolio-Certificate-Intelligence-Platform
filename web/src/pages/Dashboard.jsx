@@ -18,6 +18,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { cleanDocumentTitle, useSkillStats } from '../hooks/useSkillStats.js';
 import { getCategoryMeta } from '../lib/categoryMeta.js';
 import PageContainer from '../components/ui-kit/PageContainer.jsx';
@@ -37,6 +38,7 @@ import { ErrorState, LoadingSkeleton } from '../components/ui/StateViews.jsx';
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const { isDark } = useTheme() ?? { isDark: true };
   const navigate = useNavigate();
   const {
     uniqueSkills,
@@ -151,7 +153,8 @@ export default function Dashboard() {
         glowIntensity={0.95}
         edgeSensitivity={26}
         animated
-        colors={['#34D399', '#10B981', '#22D3EE']}
+        backgroundColor={isDark ? '#0E3B2E' : '#ECFBF3'}
+        colors={isDark ? ['#5EBE97', '#2E7D5B', '#D6F7E8'] : ['#174D38', '#2E7D5B', '#5EBE97']}
         glowColor="155 64 52"
       >
       <GlassSurface

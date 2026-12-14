@@ -97,6 +97,39 @@ class IndianDocumentExtractor:
         handler = extractor_map.get(doc_type, self._extract_generic)
         extracted_data = handler(text, filename, regions)
 
+        # Vision + OpenBharatOCR enrichment for Indian ID/KYC images when file_path is available
+        img_path = getattr(document_layout, "file_path", None) if document_layout is not None else None
+        if (
+            img_path
+            and doc_type in (
+                "aadhaar", "pan", "driving_licence", "voter_id", "voter",
+                "vehicle_rc", "vehicle_registration_certificate", "other_administrative_document",
+            )
+            and str(img_path).lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp"))
+            and os.path.isfile(str(img_path))
+        ):
+            try:
+                from ml.extraction.indian_id_vision import get_indian_id_vision_pipeline
+
+                vis = get_indian_id_vision_pipeline().extract_fields_from_image(str(img_path), doc_type)
+                f_cur = extracted_data.setdefault("fields", {})
+                c_cur = extracted_data.setdefault("confidences", {})
+                p_cur = extracted_data.setdefault("provenance", {})
+                for fk, fv in (vis.get("fields") or {}).items():
+                    if fv is None:
+                        continue
+                    v_conf = float((vis.get("confidences") or {}).get(fk, 0.85))
+                    if f_cur.get(fk) is None or v_conf > float(c_cur.get(fk, 0.0)):
+                        f_cur[fk] = fv
+                        c_cur[fk] = v_conf
+                        if fk in (vis.get("provenance") or {}):
+                            p_cur[fk] = vis["provenance"][fk]
+                if vis.get("boxes"):
+                    extracted_data["vision_boxes"] = vis["boxes"]
+                    p_cur["vision_pipeline"] = f"YOLO+OpenBharatOCR ({len(vis['boxes'])} regions)"
+            except Exception:
+                pass
+
         fields = extracted_data.get("fields", {})
         provenance = extracted_data.get("provenance", {})
         confidences = extracted_data.get("confidences", {})
@@ -262,9 +295,9 @@ class IndianDocumentExtractor:
                     if c_name:
                         candidates_top.append((c_name, s))
 
-        # Explicit Name / To label fallback
+        # Explicit Name / To label fallback (supports bilingual "Name / ... \nFull Name")
         name_label_match = re.search(
-            r"(?:Name|To|श्री|பெயர்|பெறுநர்)\s*[:\s-]?\s*([A-Za-z\s._]+?)(?:\n|DOB|D\.O\.B|MALDOB|S/O|SIO|C/O|D/O|W/O|Enrolment|$)",
+            r"(?<!Father's\s)\b(?:Name|To|श्री|பெயர்|பெறுநர்)\b(?:\s*/[^\n:]{0,15})?\s*[:\-]\s*(?:\r?\n\s*)?([A-Za-z][A-Za-z.\s]{2,45})(?:\n|DOB|D\.O\.B|MALDOB|Date\s*of\s*Birth|S/O|SIO|C/O|D/O|W/O|Enrolment|$)",
             text,
             re.IGNORECASE,
         )
@@ -433,7 +466,7 @@ class IndianDocumentExtractor:
 
         # 3. Father's Name
         father_match = re.search(
-            r"(?:Father['’]?s\s*Name|पिता\s*का\s*नाम)\s*[:\s-]?\s*([A-Za-z\s]+?)(?:\n|DOB|D\.O\.B|Date|$)",
+            r"(?:Father['’]?s\s*Name|पिता\s*का\s*नाम)(?:\s*/[^\n:]{0,15})?\s*[:\-]?\s*(?:\r?\n\s*)?([A-Za-z][A-Za-z.\s]{2,45})(?:\n|DOB|D\.O\.B|Date|$)",
             text,
             re.IGNORECASE,
         )
@@ -450,25 +483,28 @@ class IndianDocumentExtractor:
             fields["guardian_name"] = None
             confidences["guardian_name"] = 0.0
 
-        # 4. Cardholder Name
+        # 4. Cardholder Name (supports bilingual "Name / ... \nFULL NAME")
         name_found = None
-        # Explicit name label match: "Name Rajesh Kumar"
+        # Explicit name label match avoiding Father's Name / Husband's Name
         name_label_match = re.search(
-            r"(?:Name|Cardholder\s*Name|नाम)\s*[:\s-]?\s*([A-Za-z\s]+?)(?:\n|Father|Father['’]?s\s*Name|पिता|DOB|Date|Permanent|$)",
+            r"(?<!Father's\s)(?<!Father’s\s)\b(?:Cardholder\s*Name|Name|नाम)\b(?:\s*/[^\n:]{0,15})?\s*[:\-]?\s*(?:\r?\n\s*|\s+)([A-Za-z][A-Za-z\s.]{2,45})(?:\n|Father|Father['’]?s\s*Name|पिता|DOB|Date|Permanent|$)",
             text,
             re.IGNORECASE,
         )
         if name_label_match:
-            cand = name_label_match.group(1).strip()
-            if 2 <= len(cand.split()) <= 4 and not any(k in cand.lower() for k in ["income tax", "department", "govt", "india", "permanent"]):
+            cand = re.sub(r"[^A-Za-z.\s]", " ", name_label_match.group(1)).strip()
+            cand = re.sub(r"\s+", " ", cand)
+            if 2 <= len(cand.split()) <= 4 and not any(k in cand.lower() for k in ["income tax", "department", "govt", "india", "permanent", "name"]):
                 name_found = cand
 
         if not name_found:
-            for i, line in enumerate(lines):
-                if any(k in line.lower() for k in ["income tax", "department", "govt", "india", "permanent", "account"]):
+            for line in lines:
+                if any(ch.isdigit() or ch in "/:()" for ch in line):
+                    continue
+                if any(k in line.lower() for k in ["income tax", "department", "govt", "india", "permanent", "account", "name", "father", "date", "signature"]):
                     continue
                 words = line.split()
-                if 2 <= len(words) <= 4 and not any(ch.isdigit() for ch in line):
+                if 2 <= len(words) <= 4:
                     name_found = line
                     break
 
@@ -505,13 +541,16 @@ class IndianDocumentExtractor:
 
         lines = [l.strip() for l in text.splitlines() if l.strip()]
 
-        # 1. EPIC Number (typically 3 letters + 7 digits, e.g. RIV3758521 or WBG1234567)
-        epic_match = re.search(r"\b([A-Z]{3}[0-9]{7})\b", text.upper())
+        # 1. EPIC Number (3 letters + 7 digits, handling OCR O/0 confusion cleanly)
+        epic_match = re.search(r"\b([A-Z]{3}[0-9O]{1}[0-9]{6})\b", text.upper())
         if not epic_match:
             epic_match = re.search(r"\b([A-Z]{2,3}[/ -]?[0-9]{7,8})\b", text.upper())
 
         if epic_match:
-            fields["epic_number"] = epic_match.group(1).replace(" ", "").replace("-", "").replace("/", "")
+            raw_ep = epic_match.group(1).replace(" ", "").replace("-", "").replace("/", "")
+            if len(raw_ep) == 10 and raw_ep[3] == "O":
+                raw_ep = raw_ep[:3] + "0" + raw_ep[4:]
+            fields["epic_number"] = raw_ep
             confidences["epic_number"] = 0.97
             provenance["epic_number"] = epic_match.group(0)
         else:
@@ -519,19 +558,20 @@ class IndianDocumentExtractor:
             confidences["epic_number"] = 0.0
             warnings.append("Voter EPIC identity number not detected")
 
-        # 2. Voter / Elector Name
+        # 2. Voter / Elector Name (exclude Father's/Husband's/Guardian's Name and handle bilingual "/")
         name_match = re.search(
-            r"(?:Elector['’]?s\s*Name|Voter\s*Name|Name|பெயர்)\s*[:\s-]?\s*([A-Za-z\s]+?)(?:\n|Father|Husband|DOB|Age|Gender|Sex|$)",
+            r"(?<!Father's\s)(?<!Father’s\s)(?<!Husband's\s)(?<!Husband’s\s)(?<!Guardian's\s)\b(?:Elector['’]?s\s*Name|Voter\s*Name|Name|பெயர்)\b(?:\s*/[^\n:]{0,18})?\s*[:\-]\s*(?:\r?\n\s*)?([A-Za-z][A-Za-z.\s]{2,45})(?:\n|Father|Husband|Guardian|DOB|Age|Gender|Sex|$)",
             text,
             re.IGNORECASE,
         )
         if name_match:
-            cand = name_match.group(1).strip()
-            if 1 <= len(cand.split()) <= 4 and not any(k in cand.lower() for k in ["election", "commission", "india"]):
+            cand = re.sub(r"[^A-Za-z.\s]", " ", name_match.group(1)).strip()
+            cand = re.sub(r"\s+", " ", cand)
+            if 1 <= len(cand.split()) <= 4 and not any(k in cand.lower() for k in ["election", "commission", "india", "name"]):
                 fields["voter_name"] = cand.title()
                 fields["recipient_name"] = cand.title()
-                confidences["voter_name"] = 0.90
-                confidences["recipient_name"] = 0.90
+                confidences["voter_name"] = 0.92
+                confidences["recipient_name"] = 0.92
                 provenance["voter_name"] = name_match.group(0)
             else:
                 fields["voter_name"] = None

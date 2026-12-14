@@ -397,6 +397,21 @@ class LayoutMarksheetExtractor:
         fields["subjects"] = subjects
         confidences["subjects"] = 0.93 if subjects else 0.0
 
+        # 6b. Trained FUNSD+CORD Spatial/LayoutLMv3 KIE Enrichment (fills missed KV & borderless rows)
+        try:
+            from ml.extraction.spatial_kie import enrich_marksheet_with_kie
+
+            enrich_marksheet_with_kie(
+                fields=fields,
+                confidences=confidences,
+                provenance=provenance,
+                warnings=warnings,
+                document_layout=document_layout,
+                clean_name_fn=self._clean_person_name,
+            )
+        except Exception:
+            pass
+
         # 7. Printed SGPA / CGPA / Percentage / Total Credits / Result (distinguish printed vs missing)
         m_sgpa = re.search(r"\bSGPA\b\s*[:=\-]?\s*(\d{1,2}\.\d{1,2})\b", t, re.IGNORECASE)
         m_cgpa = re.search(r"\bCGPA\b\s*[:=\-]?\s*(\d{1,2}\.\d{1,2})\b", t, re.IGNORECASE)

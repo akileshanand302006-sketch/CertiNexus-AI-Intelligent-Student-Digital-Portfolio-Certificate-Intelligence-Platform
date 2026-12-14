@@ -28,6 +28,7 @@ import {
 import toast from 'react-hot-toast';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { cleanDocumentTitle, useSkillStats } from '../hooks/useSkillStats.js';
 import PageContainer from '../components/ui-kit/PageContainer.jsx';
 import PageHeader from '../components/ui-kit/PageHeader.jsx';
@@ -89,8 +90,20 @@ function FieldBox({ label, value, mono = false, accent = false, decode = false, 
   );
 }
 
+const IN_PROGRESS_STATUSES = new Set([
+  'uploaded',
+  'queued',
+  'processing',
+  'pending',
+  'ocr_processing',
+  'extracting',
+  'classifying',
+  'analyzing',
+]);
+
 export default function CertificateUpload() {
   const { user } = useAuth();
+  const { isDark } = useTheme() ?? { isDark: true };
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { certificates, refetchAll } = useSkillStats();
@@ -100,7 +113,10 @@ export default function CertificateUpload() {
   );
   const [uploading, setUploading] = useState(false);
   const [stageIndex, setStageIndex] = useState(0);
+  const [stageProgress, setStageProgress] = useState(0);
   const [stageMessage, setStageMessage] = useState('');
+  const [liveOcrText, setLiveOcrText] = useState('');
+  const [showResultOcr, setShowResultOcr] = useState(false);
   const [stagedFile, setStagedFile] = useState(null);
   const [stagedPreviewUrl, setStagedPreviewUrl] = useState(null);
   const [result, setResult] = useState(null);
@@ -109,6 +125,7 @@ export default function CertificateUpload() {
 
   const eventSourceRef = useRef(null);
   const pollTimerRef = useRef(null);
+  const finalizedRef = useRef(false);
 
   const cleanupStreams = useCallback(() => {
     if (eventSourceRef.current) {
@@ -128,6 +145,7 @@ export default function CertificateUpload() {
 
   const resetScanner = useCallback(() => {
     cleanupStreams();
+    finalizedRef.current = false;
     if (stagedPreviewUrl) URL.revokeObjectURL(stagedPreviewUrl);
     setStagedFile(null);
     setStagedPreviewUrl(null);
@@ -135,26 +153,36 @@ export default function CertificateUpload() {
     setErrorMsg(null);
     setUploading(false);
     setStageIndex(0);
+    setStageProgress(0);
     setStageMessage('');
+    setLiveOcrText('');
+    setShowResultOcr(false);
   }, [cleanupStreams, stagedPreviewUrl]);
 
   const finalizeResult = useCallback((certData) => {
+    if (finalizedRef.current) return;
+    finalizedRef.current = true;
     cleanupStreams();
     setStageIndex(4);
+    setStageProgress(100);
     setUploading(false);
     setResult(certData);
     refetchAll();
-    toast.success(`Processed as ${certData.category || certData.document_type || 'Accredited Document'}`);
+    toast.success(`Processed as ${certData?.category || certData?.document_type || 'Accredited Document'}`);
   }, [cleanupStreams, refetchAll]);
 
   const handleUpload = useCallback(async (file) => {
     if (!file) return;
     cleanupStreams();
+    finalizedRef.current = false;
     setResult(null);
     setErrorMsg(null);
+    setLiveOcrText('');
+    setShowResultOcr(false);
     setUploading(true);
     setStageIndex(0);
-    setStageMessage(`Validating ${file.name}...`);
+    setStageProgress(6);
+    setStageMessage(`Uploading & validating ${file.name}...`);
     setStagedFile(file);
 
     if (file.type?.startsWith('image/')) {
@@ -165,11 +193,13 @@ export default function CertificateUpload() {
 
     try {
       setStageIndex(0);
+      setStageProgress(12);
       setStageMessage('Preprocessing image resolution & orientation...');
       const response = await api.uploadCertificate(file, true);
+      const initialStatus = String(response?.status || '').toLowerCase();
 
-      // Synchronous completion response
-      if (response && response.status && !['queued', 'processing', 'pending'].includes(response.status)) {
+      // Synchronous completion response (only if backend returned a terminal status)
+      if (response && initialStatus && !IN_PROGRESS_STATUSES.has(initialStatus)) {
         finalizeResult(response);
         return;
       }
@@ -181,7 +211,10 @@ export default function CertificateUpload() {
       }
 
       setStageIndex(1);
-      setStageMessage('Running layout detection & deep OCR extraction...');
+      setStageProgress(22);
+      setStageMessage('Running AI layout detection & extracting text from certificate...');
+
+      let ocrFetchedMidRun = false;
 
       // Try SSE first with polling backup
       try {
@@ -192,11 +225,17 @@ export default function CertificateUpload() {
           try {
             const payload = JSON.parse(event.data);
             const rawStage = String(payload.stage || payload.step || payload.status || '').toLowerCase();
+            if (typeof payload.progress === 'number') {
+              setStageProgress((prev) => Math.max(prev, payload.progress));
+            }
             if (payload.message) setStageMessage(payload.message);
+            if (payload.extra?.ocr_preview) {
+              setLiveOcrText(payload.extra.ocr_preview);
+            }
 
-            if (rawStage.includes('ocr') || rawStage.includes('layout')) setStageIndex(1);
-            else if (rawStage.includes('classif')) setStageIndex(2);
-            else if (rawStage.includes('extract') || rawStage.includes('structur') || rawStage.includes('skill')) setStageIndex(3);
+            if (rawStage.includes('classif')) setStageIndex(2);
+            else if (rawStage.includes('structur') || rawStage.includes('validat') || rawStage.includes('saving') || rawStage.includes('portfolio')) setStageIndex(3);
+            else if (rawStage.includes('extract') || rawStage.includes('ocr') || rawStage.includes('layout') || rawStage.includes('table') || rawStage.includes('ner')) setStageIndex(1);
 
             if (['completed', 'verified', 'review_required', 'done'].includes(String(payload.status || '').toLowerCase())) {
               const full = await api.getCertificate(certId);
@@ -204,8 +243,8 @@ export default function CertificateUpload() {
             } else if (String(payload.status || '').toLowerCase() === 'failed') {
               cleanupStreams();
               setUploading(false);
-              setErrorMsg(payload.error || 'Document processing failed.');
-              toast.error(payload.error || 'Processing failed');
+              setErrorMsg(payload.error || payload.message || 'Document processing failed.');
+              toast.error(payload.error || payload.message || 'Processing failed');
             }
           } catch {
             // ignore keepalive frames
@@ -224,10 +263,22 @@ export default function CertificateUpload() {
         try {
           const statusData = await api.getProcessingStatus(certId);
           const st = String(statusData?.status || '').toLowerCase();
+          const prog = Number(statusData?.progress || 0);
+          if (prog > 0) setStageProgress((prev) => Math.max(prev, prog));
           if (statusData?.message) setStageMessage(statusData.message);
-          if (statusData?.progress >= 70) setStageIndex(3);
-          else if (statusData?.progress >= 45) setStageIndex(2);
-          else if (statusData?.progress >= 20) setStageIndex(1);
+
+          if (st === 'classifying' || prog >= 70) setStageIndex(2);
+          else if (prog >= 82) setStageIndex(3);
+          else if (st === 'ocr_processing' || st === 'extracting' || prog >= 20) setStageIndex(1);
+
+          // Pull extracted OCR text live once OCR step writes raw_ocr_text
+          if (!ocrFetchedMidRun && (st === 'extracting' || st === 'classifying' || prog >= 50)) {
+            ocrFetchedMidRun = true;
+            api.getCertificate(certId).then((partial) => {
+              const txt = partial?.clean_text || partial?.raw_ocr_text || '';
+              if (txt) setLiveOcrText(txt.slice(0, 1200));
+            }).catch(() => {});
+          }
 
           if (['completed', 'verified', 'review_required'].includes(st)) {
             const full = await api.getCertificate(certId);
@@ -235,7 +286,7 @@ export default function CertificateUpload() {
           } else if (st === 'failed') {
             cleanupStreams();
             setUploading(false);
-            setErrorMsg(statusData?.error || 'Document processing failed.');
+            setErrorMsg(statusData?.error || statusData?.message || 'Document processing failed.');
           }
         } catch {
           // keep polling briefly
@@ -333,10 +384,11 @@ export default function CertificateUpload() {
                   glowRadius={28}
                   glowIntensity={0.9}
                   animated
-                  colors={['#34D399', '#10B981', '#22D3EE']}
+                  backgroundColor={isDark ? '#0E3B2E' : '#ECFBF3'}
+                  colors={isDark ? ['#5EBE97', '#2E7D5B', '#D6F7E8'] : ['#174D38', '#2E7D5B', '#5EBE97']}
                   glowColor="155 64 52"
                 >
-                <ElectricBorder color="#34D399" borderRadius={16}>
+                <ElectricBorder color="#5EBE97" borderRadius={16}>
                   <div
                     {...getRootProps()}
                     style={{
@@ -344,8 +396,8 @@ export default function CertificateUpload() {
                       borderRadius: '16px',
                       border: `1.5px dashed ${isDragActive ? 'var(--primary-hi)' : 'var(--border-strong)'}`,
                       background: isDragActive
-                        ? 'color-mix(in srgb, var(--primary) 12%, var(--surface-2))'
-                        : 'var(--surface-2)',
+                        ? 'color-mix(in srgb, var(--primary) 18%, var(--surface-2))'
+                        : 'linear-gradient(155deg, rgba(23, 77, 56, 0.88) 0%, rgba(14, 59, 46, 0.94) 100%)',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
@@ -398,7 +450,30 @@ export default function CertificateUpload() {
                 </BorderGlow>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '12px 4px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
+                      <span style={{ color: 'var(--primary-hi)', fontWeight: 600 }}>
+                        AI Document Intelligence Pipeline Active
+                      </span>
+                      <span className="tabular-nums" style={{ fontFamily: 'var(--font-code)', fontWeight: 700, color: 'var(--text-1)' }}>
+                        {Math.max(5, Math.min(99, stageProgress))}%
+                      </span>
+                    </div>
+                    <div style={{ height: '7px', borderRadius: '999px', background: 'rgba(7, 29, 22, 0.55)', overflow: 'hidden', border: '1px solid var(--border)' }}>
+                      <div
+                        style={{
+                          width: `${Math.max(5, Math.min(99, stageProgress))}%`,
+                          height: '100%',
+                          borderRadius: '999px',
+                          background: 'linear-gradient(90deg, #2E7D5B, #5EBE97, #D6F7E8)',
+                          transition: 'width 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        }}
+                      />
+                    </div>
+                  </div>
+
                   <PipelineStepper steps={pipelineSteps} />
+
                   <div
                     style={{
                       display: 'flex',
@@ -406,24 +481,54 @@ export default function CertificateUpload() {
                       gap: '14px',
                       padding: '14px',
                       borderRadius: '12px',
-                      border: '1px solid var(--border)',
+                      border: '1px solid var(--border-strong)',
                       background: 'var(--surface-2)',
                     }}
                   >
                     {stagedPreviewUrl ? (
-                      <img src={stagedPreviewUrl} alt="Upload preview" style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '8px' }} />
+                      <img src={stagedPreviewUrl} alt="Upload preview" style={{ width: '60px', height: '60px', objectFit: 'cover', borderRadius: '10px', border: '1px solid var(--border)' }} />
                     ) : (
                       <FileText size={32} style={{ color: 'var(--primary-hi)', flexShrink: 0 }} />
                     )}
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {stagedFile?.name}
                       </div>
-                      <div style={{ fontSize: '0.76rem', color: 'var(--primary-hi)', marginTop: '3px' }}>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--primary-hi)', marginTop: '3px', fontWeight: 500 }}>
                         {stageMessage || 'Executing Document AI stages...'}
                       </div>
                     </div>
                   </div>
+
+                  {liveOcrText && (
+                    <div
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        border: '1px solid var(--border)',
+                        background: 'var(--surface-1)',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--primary-hi)', marginBottom: '6px' }}>
+                        Live Extracted Document Text (OCR)
+                      </div>
+                      <pre
+                        style={{
+                          margin: 0,
+                          maxHeight: '150px',
+                          overflowY: 'auto',
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                          fontFamily: 'var(--font-code)',
+                          fontSize: '0.74rem',
+                          lineHeight: 1.5,
+                          color: 'var(--text-2)',
+                        }}
+                      >
+                        {liveOcrText}
+                      </pre>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -711,6 +816,52 @@ export default function CertificateUpload() {
                           />
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                  {/* Extracted Raw / Clean OCR Text Preview */}
+                  {(result.clean_text || result.raw_ocr_text) && (
+                    <div style={{ borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-2)', overflow: 'hidden' }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowResultOcr((prev) => !prev)}
+                        style={{
+                          width: '100%',
+                          padding: '10px 14px',
+                          background: 'transparent',
+                          border: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          cursor: 'pointer',
+                          color: 'var(--text-1)',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        <span>
+                          Extracted Document Text ({result.ocr_engine || 'Deep OCR'} · {(result.clean_text || result.raw_ocr_text).length} chars)
+                        </span>
+                        <span style={{ color: 'var(--primary-hi)' }}>{showResultOcr ? 'Hide' : 'View Text'}</span>
+                      </button>
+                      {showResultOcr && (
+                        <pre
+                          style={{
+                            margin: 0,
+                            padding: '0 14px 14px',
+                            maxHeight: '220px',
+                            overflowY: 'auto',
+                            whiteSpace: 'pre-wrap',
+                            wordBreak: 'break-word',
+                            fontFamily: 'var(--font-code)',
+                            fontSize: '0.74rem',
+                            lineHeight: 1.5,
+                            color: 'var(--text-2)',
+                          }}
+                        >
+                          {result.clean_text || result.raw_ocr_text}
+                        </pre>
+                      )}
                     </div>
                   )}
 

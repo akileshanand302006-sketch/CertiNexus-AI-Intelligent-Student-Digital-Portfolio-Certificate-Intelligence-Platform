@@ -676,7 +676,7 @@ export default function ResumeBuilder() {
                           padding: '1px 6px',
                           borderRadius: '5px',
                           background: isAdded ? 'var(--primary)' : 'var(--surface-1)',
-                          color: isAdded ? '#050B09' : 'var(--text-3)',
+                          color: isAdded ? '#071D16' : 'var(--text-3)',
                           fontWeight: 700,
                           flexShrink: 0,
                         }}>

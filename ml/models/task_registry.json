@@ -29,28 +29,6 @@
       "updated_at": "2026-12-10T10:17:50Z"
     },
     {
-      "task": "table_structure_recognition",
-      "model_name": "hybrid_layout_table_marksheet_extractor",
-      "model_version": "2.0.0",
-      "architecture": "PyMuPDF find_tables + Spatial Grid Clustering + LayoutMarksheetExtractor",
-      "datasets": [
-        "docling-project/PubTables-1M_OTSL-v1.1",
-        "apoidea/pubtabnet-html",
-        "CertiNexus-Synthetic-Indian-Corpus-v2"
-      ],
-      "status": "Baseline evaluated",
-      "metrics": {
-        "public_tables_parsed": 153,
-        "public_tables_with_valid_grid": 153,
-        "synthetic_test_marksheet_docs": 12,
-        "synthetic_test_subject_rows": 63,
-        "subject_code_accuracy": 1.0,
-        "subject_to_marks_association_accuracy": 1.0,
-        "table_transformer_finetuning_status": "Blocked by hardware (CPU-only PyTorch; Colab GPU path in COLAB_TRAINING_GUIDE.md)"
-      },
-      "updated_at": "2026-12-10T10:17:55Z"
-    },
-    {
       "task": "document_classification",
       "model_name": "rvl_visual_and_certinexus_24_classifier",
       "model_version": "2.0.0",
@@ -130,7 +108,163 @@
         "neural_gliner_finetune": "Blocked by hardware (CPU-only PyTorch; Colab GPU script provided)"
       },
       "updated_at": "2026-12-10T10:18:14Z"
+    },
+    {
+      "task": "forms_and_structured_kie",
+      "model_name": "ContextualSpatialHGBT_KIE_v2",
+      "datasets": [
+        "cord",
+        "funsd",
+        "sroie",
+        "xfund"
+      ],
+      "train_docs": 1092,
+      "eval_docs": 181,
+      "train_tokens": 59762,
+      "eval_tokens": 12812,
+      "license": "Academic/Open (FUNSD) + CC-BY-4.0 (CORD-v2, SROIE) + MIT (XFUND)",
+      "status": "Trained & Evaluated",
+      "baseline": {
+        "model": "LogisticRegression (11 single-token geometric features)",
+        "token_accuracy": 0.2802,
+        "macro_f1": 0.2209
+      },
+      "tuned": {
+        "model": "HistGradientBoostingClassifier (28 contextual spatial+neighbor features)",
+        "token_accuracy": 0.685,
+        "macro_f1": 0.7117,
+        "per_dataset": {
+          "cord": {
+            "token_count": 2356,
+            "baseline_accuracy": 0.525,
+            "baseline_macro_f1": 0.2518,
+            "tuned_accuracy": 0.8977,
+            "tuned_macro_f1": 0.5831
+          },
+          "funsd": {
+            "token_count": 8707,
+            "baseline_accuracy": 0.1966,
+            "baseline_macro_f1": 0.0648,
+            "tuned_accuracy": 0.5728,
+            "tuned_macro_f1": 0.2638
+          },
+          "sroie": {
+            "token_count": 1749,
+            "baseline_accuracy": 0.3665,
+            "baseline_macro_f1": 0.0413,
+            "tuned_accuracy": 0.9571,
+            "tuned_macro_f1": 0.1087
+          }
+        },
+        "entity_weighted_f1": 0.6863
+      },
+      "model_path": "ml/models/production/form_spatial_kv_tagger.joblib",
+      "updated_at": "2026-12-14T16:02:25Z"
+    },
+    {
+      "task": "layoutlmv3_funsd_cord_kie",
+      "model_name": "LayoutLMv3ForTokenClassification_FUNSD_CORD",
+      "datasets": [
+        "nielsr/funsd-layoutlmv3",
+        "naver-clova-ix/cord-v2"
+      ],
+      "license": "Open (FUNSD) + CC-BY-4.0 (CORD-v2)",
+      "status": "Trained & Evaluated on GPU",
+      "hardware": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "baseline": {
+        "model": "LogisticRegression (11 single-token geometric features)",
+        "token_accuracy": 0.2802,
+        "macro_f1": 0.2209
+      },
+      "tuned": {
+        "model": "LayoutLMv3ForTokenClassification (fine-tuned fp16)",
+        "overall_token_accuracy": 0.8677,
+        "overall_macro_f1": 0.8739,
+        "overall_weighted_f1": 0.8684,
+        "per_dataset": {
+          "cord": {
+            "token_count": 2356,
+            "token_accuracy": 0.9817,
+            "macro_f1": 0.938,
+            "weighted_f1": 0.9817
+          },
+          "funsd": {
+            "token_count": 8707,
+            "token_accuracy": 0.8368,
+            "macro_f1": 0.8007,
+            "weighted_f1": 0.8377
+          }
+        }
+      },
+      "model_path": "ml/models/layoutlmv3_kie",
+      "updated_at": "2026-12-14T16:37:07Z"
+    },
+    {
+      "task": "table_structure_recognition",
+      "model_name": "hybrid_layout_table_marksheet_extractor",
+      "model_version": "2.0.0",
+      "architecture": "PyMuPDF find_tables + Spatial Grid Clustering + LayoutMarksheetExtractor",
+      "datasets": [
+        "docling-project/PubTables-1M_OTSL-v1.1",
+        "apoidea/pubtabnet-html",
+        "CertiNexus-Synthetic-Indian-Corpus-v2"
+      ],
+      "status": "Baseline evaluated",
+      "metrics": {
+        "public_tables_parsed": 153,
+        "public_tables_with_valid_grid": 153,
+        "synthetic_test_marksheet_docs": 12,
+        "synthetic_test_subject_rows": 63,
+        "subject_code_accuracy": 1.0,
+        "subject_to_marks_association_accuracy": 1.0,
+        "table_transformer_finetuning_status": "Blocked by hardware (CPU-only PyTorch; Colab GPU path in COLAB_TRAINING_GUIDE.md)"
+      },
+      "updated_at": "2026-12-14T16:38:32Z"
+    },
+    {
+      "task": "indian_id_visual_classification_yolo11",
+      "model_name": "YOLO11_IndianID_Classifier_Tuned",
+      "datasets": [
+        "Jwalit/kyc-document-extraction-vlm",
+        "whoismatz/pan-card-ocr-synthetic",
+        "vk9199/aixbitss-aadhaar-synthetic",
+        "NIDHISH1980/indian-driving-license-dataset"
+      ],
+      "license": "MIT (logasanjeev/indian-id-validator) + Apache-2.0",
+      "status": "Trained & Evaluated on GPU",
+      "hardware": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "baseline": {
+        "test_samples": 446,
+        "accuracy": 0.0404,
+        "macro_f1": 0.0607
+      },
+      "tuned": {
+        "test_samples": 446,
+        "accuracy": 1.0,
+        "macro_f1": 1.0
+      },
+      "model_path": "ml/models/indian_id_yolo/id_classifier_tuned.pt",
+      "updated_at": "2026-12-14T17:53:39Z"
+    },
+    {
+      "task": "indian_document_24_classification_layoutlmv3",
+      "model_name": "LayoutLMv3ForSequenceClassification_Doc24",
+      "datasets": [
+        "Jwalit/kyc-document-extraction-vlm",
+        "NIDHISH1980/indian-driving-license-dataset",
+        "synthetic_indian",
+        "synthetic_visual"
+      ],
+      "license": "Apache-2.0 / CC-BY-SA-4.0",
+      "status": "Trained & Evaluated on GPU",
+      "hardware": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "tuned": {
+        "accuracy": 0.7516,
+        "macro_f1": 0.5137
+      },
+      "model_path": "ml/models/layoutlmv3_doc24",
+      "updated_at": "2026-12-14T17:53:39Z"
     }
   ],
-  "updated_at": "2026-12-10T10:18:14Z"
+  "updated_at": "2026-12-14T17:53:39Z"
 }

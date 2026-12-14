@@ -6,33 +6,40 @@ import { CheckCircle2, Clock, AlertCircle } from 'lucide-react'
 export function StatusBadge({ status, verified, size = 'sm' }) {
   const s = String(status || '').toLowerCase()
   const isVerified = verified === true || ['verified', 'confirmed', 'completed'].includes(s)
+  const isProcessing = ['uploaded', 'queued', 'processing', 'ocr_processing', 'extracting', 'classifying', 'analyzing'].includes(s)
   const isReview = s === 'review_required' || s === 'needs_review' || s === 'pending'
 
   const label = verified === true || s === 'verified' || s === 'confirmed'
     ? 'Verified'
     : s === 'completed'
       ? 'Processed'
-      : isReview
-        ? 'Needs Review'
-        : s === 'failed'
-          ? 'Failed'
-          : 'Indexed'
+      : isProcessing
+        ? 'AI Processing...'
+        : isReview
+          ? 'Needs Review'
+          : s === 'failed'
+            ? 'Failed'
+            : 'Indexed'
 
   const color = isVerified
     ? 'var(--brand-emerald)'
-    : isReview
-      ? 'var(--brand-amber)'
-      : s === 'failed'
-        ? 'var(--brand-rose)'
-        : 'var(--text-secondary)'
+    : isProcessing
+      ? '#5EBE97'
+      : isReview
+        ? 'var(--brand-amber)'
+        : s === 'failed'
+          ? 'var(--brand-rose)'
+          : 'var(--text-secondary)'
 
   const bg = isVerified
     ? 'rgba(94, 190, 151, 0.12)'
-    : isReview
-      ? 'rgba(245, 158, 11, 0.12)'
-      : s === 'failed'
-        ? 'rgba(244, 63, 94, 0.12)'
-        : 'var(--glass-pill)'
+    : isProcessing
+      ? 'rgba(94, 190, 151, 0.16)'
+      : isReview
+        ? 'rgba(245, 158, 11, 0.12)'
+        : s === 'failed'
+          ? 'rgba(244, 63, 94, 0.12)'
+          : 'var(--glass-pill)'
 
   const Icon = isVerified ? CheckCircle2 : isReview ? AlertCircle : Clock
 

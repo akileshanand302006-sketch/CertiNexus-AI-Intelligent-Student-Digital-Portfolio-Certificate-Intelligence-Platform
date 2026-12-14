@@ -1,0 +1,87 @@
+{
+  "hardware": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+  "yolo11_indian_id_classifier": {
+    "task": "yolo11_indian_id_classification",
+    "train_count": 2230,
+    "val_count": 302,
+    "test_count": 446,
+    "classes": [
+      "aadhaar",
+      "driving_licence",
+      "pan",
+      "passport",
+      "voter_id"
+    ],
+    "baseline": {
+      "test_samples": 446,
+      "accuracy": 0.0404,
+      "macro_f1": 0.0607
+    },
+    "tuned": {
+      "test_samples": 446,
+      "accuracy": 1.0,
+      "macro_f1": 1.0
+    },
+    "model_path": "ml/models/indian_id_yolo/id_classifier_tuned.pt",
+    "elapsed_sec": 502.11
+  },
+  "layoutlmv3_doc24_classifier": {
+    "task": "layoutlmv3_indian_document_24_classification",
+    "classes": [
+      "aadhaar",
+      "academic_marksheet",
+      "achievement_participation_certificate",
+      "course_certificate",
+      "degree_certificate",
+      "driving_licence",
+      "experience_certificate",
+      "fee_receipt",
+      "hackathon_certificate",
+      "internship_certificate",
+      "other_administrative_document",
+      "pan",
+      "resume",
+      "semester_result",
+      "timetable",
+      "transcript",
+      "workshop_certificate"
+    ],
+    "train_docs": 286,
+    "val_docs": 76,
+    "test_docs": 161,
+    "best_epoch": 6,
+    "val_macro_f1": 0.4918,
+    "tuned_test": {
+      "accuracy": 0.7516,
+      "macro_f1": 0.5137
+    },
+    "model_dir": "ml/models/layoutlmv3_doc24",
+    "elapsed_sec": 1801.62
+  },
+  "indian_kyc_extraction_eval": {
+    "evaluated_docs": 90,
+    "elapsed_sec": 975.75,
+    "before_regex_only": {
+      "id_number_accuracy": 0.5778,
+      "name_accuracy": 0.1667,
+      "dob_accuracy": 0.6111,
+      "counts": {
+        "id_hits": 52,
+        "name_hits": 15,
+        "dob_hits": 55,
+        "total": 90
+      }
+    },
+    "after_yolo_openbharat_hybrid": {
+      "id_number_accuracy": 0.6,
+      "name_accuracy": 0.2,
+      "dob_accuracy": 0.6111,
+      "counts": {
+        "id_hits": 54,
+        "name_hits": 18,
+        "dob_hits": 55,
+        "total": 90
+      }
+    }
+  }
+}

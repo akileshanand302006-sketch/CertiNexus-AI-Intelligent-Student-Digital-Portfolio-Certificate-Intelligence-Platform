@@ -1,4 +1,5 @@
 import React from 'react';
+import GlassSurface from '../common/GlassSurface.jsx';
 import BlurText from '../reactbits/BlurText.jsx';
 import { ShinyText } from '../reactbits/ShinyGradientText.jsx';
 
@@ -32,26 +33,40 @@ export default function PageHeader({
       >
         <div style={{ minWidth: 0, flex: '1 1 360px' }}>
           {eyebrow && (
-            <div className="ei-eyebrow" style={{ marginBottom: '8px' }}>
-              {EyebrowIcon && (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '20px',
-                    height: '20px',
-                    borderRadius: '6px',
-                    background: 'color-mix(in srgb, var(--primary) 16%, transparent)',
-                    color: 'var(--primary-hi)',
-                    flexShrink: 0,
-                  }}
-                >
-                  <EyebrowIcon size={12} />
-                </span>
-              )}
-              <ShinyText text={eyebrow} speed={4.2} />
-            </div>
+            <GlassSurface
+              width="fit-content"
+              height="auto"
+              borderRadius={9999}
+              blur={8}
+              opacity={0.93}
+              displace={0.25}
+              backgroundOpacity={0.14}
+              saturation={1.15}
+              refraction={false}
+              className="glass-surface--tabbar"
+              style={{ marginBottom: '10px', padding: 0 }}
+            >
+              <div className="ei-eyebrow" style={{ padding: '4px 12px', margin: 0 }}>
+                {EyebrowIcon && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '6px',
+                      background: 'color-mix(in srgb, var(--primary) 16%, transparent)',
+                      color: 'var(--primary-hi)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <EyebrowIcon size={12} />
+                  </span>
+                )}
+                <ShinyText text={eyebrow} speed={4.2} />
+              </div>
+            </GlassSurface>
           )}
 
           <div style={{ overflow: 'visible' }}>

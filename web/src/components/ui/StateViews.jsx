@@ -1,4 +1,5 @@
 import { AlertTriangle, Inbox, RefreshCw } from 'lucide-react'
+import GlassSurface from '../common/GlassSurface.jsx'
 import SpecularButton from '../common/SpecularButton.jsx'
 
 export function LoadingSkeleton({ cards = 4, rows = 4 }) {
@@ -71,42 +72,54 @@ export function ErrorState({
   onRetry,
 }) {
   return (
-    <div
-      className="ui-editorial-surface"
-      style={{
-        padding: '28px 24px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        textAlign: 'center',
-        gap: '10px',
-        maxWidth: '480px',
-        margin: '32px auto',
-      }}
+    <GlassSurface
+      width="100%"
+      height="auto"
+      borderRadius={20}
+      blur={12}
+      opacity={0.93}
+      displace={0.35}
+      backgroundOpacity={0.14}
+      saturation={1.15}
+      refraction={false}
+      className="glass-surface--panel"
+      style={{ maxWidth: '480px', margin: '32px auto' }}
     >
       <div
         style={{
-          width: 42,
-          height: 42,
-          borderRadius: '12px',
-          background: 'rgba(244, 63, 94, 0.12)',
-          border: '1px solid rgba(244, 63, 94, 0.28)',
+          padding: '28px 24px',
           display: 'flex',
+          flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          color: 'var(--brand-rose)',
+          textAlign: 'center',
+          gap: '10px',
+          width: '100%',
         }}
       >
-        <AlertTriangle size={20} />
+        <div
+          style={{
+            width: 42,
+            height: 42,
+            borderRadius: '12px',
+            background: 'rgba(244, 63, 94, 0.12)',
+            border: '1px solid rgba(244, 63, 94, 0.28)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--brand-rose)',
+          }}
+        >
+          <AlertTriangle size={20} />
+        </div>
+        <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)' }}>{title}</div>
+        <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{message}</p>
+        {onRetry && (
+          <SpecularButton variant="ghost" size="xs" onClick={onRetry} style={{ gap: '6px', padding: '6px 14px' }}>
+            <RefreshCw size={13} /> Retry
+          </SpecularButton>
+        )}
       </div>
-      <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)' }}>{title}</div>
-      <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{message}</p>
-      {onRetry && (
-        <SpecularButton variant="ghost" size="xs" onClick={onRetry} style={{ gap: '6px', padding: '6px 14px' }}>
-          <RefreshCw size={13} /> Retry
-        </SpecularButton>
-      )}
-    </div>
+    </GlassSurface>
   )
 }

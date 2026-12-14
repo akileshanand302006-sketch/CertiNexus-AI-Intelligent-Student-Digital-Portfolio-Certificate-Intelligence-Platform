@@ -1,3 +1,4 @@
+import GlassSurface from '../common/GlassSurface.jsx'
 import SpotlightCard from '../common/SpotlightCard.jsx'
 import CountUp from '../ui/CountUp.jsx'
 import './ui-kit.css'
@@ -74,6 +75,28 @@ export default function StatCard({
     ...style,
   }
 
+  const glassCard = (
+    <GlassSurface
+      width="100%"
+      height="auto"
+      borderRadius={18}
+      borderWidth={0.05}
+      blur={10}
+      opacity={0.93}
+      displace={0.35}
+      backgroundOpacity={active ? 0.16 : 0.1}
+      saturation={1.18}
+      distortionScale={-140}
+      refraction={false}
+      className="glass-surface--panel"
+      style={{ border: 'none', boxShadow: 'none' }}
+    >
+      <div style={{ padding: '16px 18px', width: '100%' }}>
+        {inner}
+      </div>
+    </GlassSurface>
+  )
+
   if (spotlight) {
     return (
       <SpotlightCard
@@ -89,18 +112,22 @@ export default function StatCard({
         ambient={active}
         onClick={onClick}
         style={{
+          padding: 0,
           borderRadius: 18,
-          ...commonStyle,
+          cursor: commonStyle.cursor,
+          borderColor: commonStyle.borderColor,
+          background: commonStyle.background,
+          ...style,
         }}
       >
-        {inner}
+        {glassCard}
       </SpotlightCard>
     )
   }
 
   return (
-    <div className="ei-card-solid" onClick={onClick} style={commonStyle}>
-      {inner}
+    <div className="ei-card-solid" onClick={onClick} style={{ ...commonStyle, padding: 0, overflow: 'hidden' }}>
+      {glassCard}
     </div>
   )
 }

@@ -75,7 +75,7 @@ const BorderGlow = forwardRef(({
   overlay,
   edgeSensitivity = 30,
   glowColor = '155 52 56',
-  backgroundColor = '#0B2A20',
+  backgroundColor = '#0E3B2E',
   borderRadius = 24,
   glowRadius = 32,
   glowIntensity = 0.9,

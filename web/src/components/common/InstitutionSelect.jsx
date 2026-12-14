@@ -108,7 +108,7 @@ export default function InstitutionSelect({ value, onChange, placeholder = 'Sele
           >
             <BorderGlow
               className="glass-panel"
-              backgroundColor={isDark ? '#0B2A20' : '#ECFBF3'}
+              backgroundColor={isDark ? '#0E3B2E' : '#ECFBF3'}
               glowColor={isDark ? '155 52 56' : '156 54 30'}
               colors={isDark ? ['#5EBE97', '#2E7D5B', '#D6F7E8'] : ['#174D38', '#2E7D5B', '#5EBE97']}
               borderRadius={16}

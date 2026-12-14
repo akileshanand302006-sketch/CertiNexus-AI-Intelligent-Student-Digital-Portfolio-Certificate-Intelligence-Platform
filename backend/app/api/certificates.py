@@ -256,7 +256,13 @@ def _process_certificate(cert: Certificate, db: Session):
         event_bus.emit(cert.id, "preprocessing_document", 22, "Preprocessing document (orientation, skew, contrast)")
         event_bus.emit(cert.id, "detecting_layout", 35, "Analyzing page layout blocks and columns")
         raw_text, ocr_engine, regions_data, quality_data, doc_layout = _run_ocr_pipeline_with_layout(cert.file_path, cert.file_type)
-        event_bus.emit(cert.id, "extracting_text", 50, f"Extracted {len(raw_text or '')} characters via {ocr_engine}")
+        event_bus.emit(
+            cert.id,
+            "extracting_text",
+            50,
+            f"Extracted {len(raw_text or '')} characters via {ocr_engine}",
+            extra={"ocr_preview": (raw_text or "").strip()[:1200], "ocr_engine": ocr_engine},
+        )
         table_cnt = len(doc_layout.all_tables) if doc_layout else 0
         event_bus.emit(cert.id, "reconstructing_tables", 62, f"Reconstructed {table_cnt} structured table(s)")
 
@@ -282,6 +288,7 @@ def _process_certificate(cert: Certificate, db: Session):
         # Step 2: Post-processing & NER
         cert.status = "extracting"
         db.commit()
+        event_bus.emit(cert.id, "extracting_ner", 66, "Cleaning OCR text and extracting named entities")
 
         from ml.ocr.postprocessor import OCRPostProcessor
         postprocessor = OCRPostProcessor()
@@ -637,6 +644,7 @@ def _process_certificate(cert: Certificate, db: Session):
 
         # Step 6: Skill graph & portfolio synchronization
         event_bus.emit(cert.id, "saving_document", 95, "Saving structured extraction and evidence")
+        cert.issue_date = cert.issue_date or "Not specified"
         cert.status = "analyzing"
         db.commit()
 

@@ -13,7 +13,7 @@
   transform: translate3d(0, 0, 0.01px);
   display: grid;
   border: 1px solid rgba(94, 190, 151, 0.22);
-  background: var(--card-bg, #0B2A20);
+  background: var(--card-bg, #0E3B2E);
   overflow: visible;
   box-shadow:
     rgba(7, 29, 22, 0.22) 0px 1px 2px,
@@ -58,7 +58,7 @@
 .border-glow-card::before {
   border: 1px solid transparent;
   background:
-    linear-gradient(var(--card-bg, #0B2A20) 0 100%) padding-box,
+    linear-gradient(var(--card-bg, #0E3B2E) 0 100%) padding-box,
     linear-gradient(rgb(255 255 255 / 0%) 0% 100%) border-box,
     var(--gradient-one, radial-gradient(at 80% 55%, #5EBE97 0px, transparent 50%)) border-box,
     var(--gradient-two, radial-gradient(at 69% 34%, #2E7D5B 0px, transparent 50%)) border-box,

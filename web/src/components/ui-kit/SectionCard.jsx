@@ -14,7 +14,7 @@ export default function SectionCard({
   subtitle,
   icon: Icon,
   iconColor = 'var(--primary-hi)',
-  iconBg = 'rgba(16, 185, 129, 0.12)',
+  iconBg = 'rgba(94, 190, 151, 0.16)',
   actions,
   children,
   variant = 'glass',
@@ -128,9 +128,9 @@ export default function SectionCard({
         edgeSensitivity={26}
         coneSpread={25}
         animated
-        backgroundColor={isDark ? '#0A1411' : '#ECFBF3'}
+        backgroundColor={isDark ? '#0E3B2E' : '#ECFBF3'}
         glowColor={isDark ? '155 64 52' : '156 54 34'}
-        colors={isDark ? ['#34D399', '#10B981', '#22D3EE'] : ['#059669', '#10B981', '#0891B2']}
+        colors={isDark ? ['#5EBE97', '#2E7D5B', '#D6F7E8'] : ['#174D38', '#2E7D5B', '#5EBE97']}
         fillOpacity={isDark ? 0.36 : 0.2}
         style={style}
       >
@@ -151,7 +151,7 @@ export default function SectionCard({
         proximity={85}
         smoothing={0.28}
         flare
-        spotlightColor={isDark ? '#34D399' : '#059669'}
+        spotlightColor={isDark ? '#5EBE97' : '#2E7D5B'}
         style={{
           padding: 0,
           borderRadius: 20,

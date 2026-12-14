@@ -1,0 +1,567 @@
+/* ============================================================
+   CertiNexus AI — Sweeping Diagonal Curtain Auth Portal
+   Adapted from @code_and_craft.dev Login Part 5 CSS architecture
+   Styled in Midnight Emerald Liquid Glass + Emerald Daylight Light Mode
+   ============================================================ */
+
+.cn-auth-stage {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 18px;
+  position: relative;
+  z-index: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.cn-auth-stage::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.cn-auth-shell {
+  width: 100%;
+  max-width: 960px;
+}
+
+.cn-portal {
+  position: relative;
+  width: 100%;
+  min-height: 585px;
+  background: rgba(14, 59, 46, 0.86);
+  border: 1px solid rgba(94, 190, 151, 0.28);
+  border-radius: 22px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow:
+    0 28px 70px -16px rgba(7, 29, 22, 0.85),
+    0 0 42px -12px rgba(94, 190, 151, 0.24),
+    inset 0 1px 0 rgba(214, 247, 232, 0.14);
+}
+
+[data-theme="light"] .cn-portal {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(23, 77, 56, 0.16);
+  box-shadow:
+    0 24px 64px -18px rgba(7, 29, 22, 0.22),
+    0 0 28px -10px rgba(46, 125, 91, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Form Panes */
+.cn-pane {
+  position: relative;
+  z-index: 2;
+  grid-row: 1;
+  padding: 28px 38px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: transparent;
+  transition: opacity 240ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cn-pane--in {
+  grid-column: 1;
+}
+
+.cn-pane--up {
+  grid-column: 2;
+}
+
+.cn-portal[data-mode="signin"] .cn-pane--up,
+.cn-portal[data-mode="signup"] .cn-pane--in {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(0, 10px, 0);
+}
+
+.cn-portal .cn-is-leaving {
+  opacity: 0 !important;
+  transform: translate3d(0, 8px, 0) !important;
+}
+
+/* Top Bar Inside Form Pane */
+.cn-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.cn-brand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(94, 190, 151, 0.3);
+  background: rgba(23, 77, 56, 0.72);
+  color: #D6F7E8;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 160ms ease;
+}
+
+.cn-brand-chip:hover {
+  border-color: #5EBE97;
+  background: rgba(46, 125, 91, 0.55);
+  transform: translateY(-1px);
+}
+
+[data-theme="light"] .cn-brand-chip {
+  background: #ECF7F2;
+  border-color: rgba(23, 77, 56, 0.2);
+  color: #0E3B2E;
+}
+
+.cn-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(94, 190, 151, 0.28);
+  background: rgba(23, 77, 56, 0.65);
+  color: #D6F7E8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 160ms ease;
+}
+
+.cn-icon-btn:hover {
+  border-color: #5EBE97;
+  background: rgba(46, 125, 91, 0.55);
+  transform: translateY(-1px);
+}
+
+[data-theme="light"] .cn-icon-btn {
+  background: #ECF7F2;
+  border-color: rgba(23, 77, 56, 0.18);
+  color: #174D38;
+}
+
+/* Headings & Typography */
+.cn-title {
+  margin: 0 0 6px;
+  font-family: 'Sora', 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.82rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: #D6F7E8;
+}
+
+[data-theme="light"] .cn-title {
+  color: #071D16;
+}
+
+.cn-sub {
+  margin: 0 0 18px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: #9FDAC0;
+}
+
+[data-theme="light"] .cn-sub {
+  color: #3A5248;
+}
+
+/* Form Elements */
+.cn-form {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.cn-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.cn-label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #9FDAC0;
+}
+
+[data-theme="light"] .cn-label {
+  color: #174D38;
+}
+
+.cn-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 400;
+  color: #D6F7E8;
+  background: #174D38;
+  border: 1px solid rgba(94, 190, 151, 0.28);
+  border-radius: 10px;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.cn-input::placeholder {
+  color: rgba(159, 218, 192, 0.52);
+}
+
+.cn-input:focus {
+  outline: none;
+  background: #1B5A42;
+  border-color: #5EBE97;
+  box-shadow: 0 0 0 3px rgba(94, 190, 151, 0.22);
+}
+
+[data-theme="light"] .cn-input {
+  color: #071D16;
+  background: #F4FBF7;
+  border-color: rgba(23, 77, 56, 0.2);
+}
+
+[data-theme="light"] .cn-input::placeholder {
+  color: rgba(23, 77, 56, 0.45);
+}
+
+[data-theme="light"] .cn-input:focus {
+  background: #FFFFFF;
+  border-color: #2E7D5B;
+  box-shadow: 0 0 0 3px rgba(46, 125, 91, 0.16);
+}
+
+.cn-pw-wrap {
+  position: relative;
+}
+
+.cn-pw-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #9FDAC0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+[data-theme="light"] .cn-pw-toggle {
+  color: #2E7D5B;
+}
+
+.cn-btn {
+  margin-top: 6px;
+  height: 44px;
+  width: 100%;
+  border: 1px solid rgba(214, 247, 232, 0.3);
+  border-radius: 10px;
+  background: linear-gradient(135deg, #5EBE97 0%, #2E7D5B 100%);
+  color: #071D16;
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 10px 26px -8px rgba(94, 190, 151, 0.55);
+  transition: transform 160ms ease, box-shadow 180ms ease, filter 180ms ease;
+}
+
+.cn-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 30px -8px rgba(94, 190, 151, 0.68);
+  filter: brightness(1.04);
+}
+
+.cn-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+[data-theme="light"] .cn-btn {
+  background: linear-gradient(135deg, #2E7D5B 0%, #174D38 100%);
+  color: #D6F7E8;
+  border-color: rgba(23, 77, 56, 0.35);
+}
+
+.cn-foot {
+  margin: 14px 0 0;
+  font-size: 0.86rem;
+  color: #9FDAC0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+[data-theme="light"] .cn-foot {
+  color: #3A5248;
+}
+
+.cn-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #5EBE97;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.cn-link:hover {
+  text-decoration: underline;
+}
+
+[data-theme="light"] .cn-link {
+  color: #174D38;
+}
+
+.cn-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(248, 113, 113, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.36);
+  color: #FCA5A5;
+  font-size: 0.8rem;
+  margin-bottom: 12px;
+}
+
+[data-theme="light"] .cn-error {
+  color: #B91C1C;
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.25);
+}
+
+/* ============================================================
+   Sweeping Skewed Curtain & Prompt Overlays
+   ============================================================ */
+.cn-curtain {
+  position: absolute;
+  inset: -2px auto -2px 0;
+  width: 200%;
+  z-index: 6;
+  pointer-events: none;
+  transform-origin: 0 0;
+  background: linear-gradient(150deg, #5EBE97 0%, #2E7D5B 38%, #174D38 72%, #0E3B2E 100%);
+  box-shadow:
+    -18px 0 48px rgba(7, 29, 22, 0.55),
+    18px 0 48px rgba(7, 29, 22, 0.55);
+  transform: translate3d(24.5%, 0, 0) skewX(9deg);
+  transition: transform 580ms cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: transform;
+}
+
+[data-theme="light"] .cn-curtain {
+  background: linear-gradient(150deg, #2E7D5B 0%, #174D38 52%, #0E3B2E 100%);
+}
+
+.cn-curtain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle 340px at 14% 22%, rgba(214, 247, 232, 0.24), transparent 70%),
+    radial-gradient(circle 380px at 84% 78%, rgba(214, 247, 232, 0.18), transparent 70%);
+  pointer-events: none;
+}
+
+.cn-portal[data-curtain="signup"] .cn-curtain {
+  transform: translate3d(-80.5%, 0, 0) skewX(9deg);
+}
+
+.cn-cp {
+  position: absolute;
+  inset: 0 auto 0 auto;
+  width: 44%;
+  z-index: 10;
+  color: #D6F7E8;
+  padding: 40px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  transition: opacity 240ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cn-cp--in {
+  right: 0;
+}
+
+.cn-cp--up {
+  left: 0;
+}
+
+.cn-portal[data-mode="signin"] .cn-cp--up,
+.cn-portal[data-mode="signup"] .cn-cp--in {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(0, 10px, 0);
+}
+
+.cn-cbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(7, 29, 22, 0.28);
+  border: 1px solid rgba(214, 247, 232, 0.34);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #D6F7E8;
+  margin-bottom: 16px;
+}
+
+.cn-ctitle {
+  margin: 0 0 10px;
+  font-family: 'Sora', 'Plus Jakarta Sans', sans-serif;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: #FFFFFF;
+}
+
+.cn-ccopy {
+  margin: 0 0 20px;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: #D6F7E8;
+  max-width: 34ch;
+}
+
+.cn-cstats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.cn-cstat-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(7, 29, 22, 0.26);
+  border: 1px solid rgba(214, 247, 232, 0.24);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #D6F7E8;
+}
+
+.cn-cbtn {
+  height: 42px;
+  padding: 0 22px;
+  border: 1px solid rgba(214, 247, 232, 0.45);
+  border-radius: 10px;
+  background: #D6F7E8;
+  color: #071D16;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 10px 24px -8px rgba(7, 29, 22, 0.48);
+  transition: transform 160ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.cn-cbtn:hover {
+  background: #FFFFFF;
+  transform: translateY(-1px);
+  box-shadow: 0 14px 28px -8px rgba(7, 29, 22, 0.58);
+}
+
+/* Mobile Responsive Fallback */
+.cn-mobile-switch {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  .cn-portal {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  .cn-curtain,
+  .cn-cp {
+    display: none;
+  }
+
+  .cn-pane {
+    grid-column: 1 !important;
+    padding: 24px 22px 26px;
+  }
+
+  .cn-portal[data-mode="signin"] .cn-pane--up,
+  .cn-portal[data-mode="signup"] .cn-pane--in {
+    display: none;
+  }
+
+  .cn-row-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .cn-mobile-switch {
+    display: inline-flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cn-curtain,
+  .cn-pane,
+  .cn-cp {
+    transition: none !important;
+  }
+}
+
+/* Harmonize InstitutionSelect trigger & dropdown cleanly inside AuthPortal */
+.cn-portal .glass-input-spatial {
+  border-radius: 10px;
+  height: 42px;
+  background: #174D38;
+  border: 1px solid rgba(94, 190, 151, 0.28);
+  color: #D6F7E8;
+}
+
+[data-theme="light"] .cn-portal .glass-input-spatial {
+  background: #F4FBF7;
+  border-color: rgba(23, 77, 56, 0.2);
+  color: #071D16;
+}
+
+.cn-portal .border-glow-card.glass-panel {
+  max-height: 210px !important;
+}

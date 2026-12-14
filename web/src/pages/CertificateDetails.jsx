@@ -990,7 +990,7 @@ export default function CertificateDetails() {
               </div>
             )}
 
-            <div style={{ borderRadius: '18px', overflow: 'auto', border: '1px solid var(--glass-border)', background: 'rgba(0,0,0,0.4)', textAlign: 'center', minHeight: '380px', maxHeight: '520px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
+            <div style={{ borderRadius: '18px', overflow: 'auto', border: '1px solid var(--glass-border)', background: 'rgba(7, 29, 22, 0.58)', textAlign: 'center', minHeight: '380px', maxHeight: '520px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
               {isImage ? (
                 <div style={{ position: 'relative', display: 'inline-block', transform: `scale(${zoomScale})`, transformOrigin: 'top center', transition: 'transform 0.2s ease' }}>
                   <img
@@ -1294,7 +1294,7 @@ export default function CertificateDetails() {
                     <div style={{
                       padding: '16px',
                       borderRadius: '14px',
-                      background: 'rgba(0,0,0,0.45)',
+                      background: 'rgba(7, 29, 22, 0.58)',
                       border: '1px solid var(--glass-border)',
                       fontSize: '0.8rem',
                       lineHeight: 1.6,
