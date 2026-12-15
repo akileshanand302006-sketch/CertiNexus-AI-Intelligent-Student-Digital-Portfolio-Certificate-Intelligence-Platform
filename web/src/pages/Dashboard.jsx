@@ -15,8 +15,11 @@ import {
   Layers,
   ScanLine,
   Sparkles,
+  Trash2,
   Upload,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { cleanDocumentTitle, useSkillStats } from '../hooks/useSkillStats.js';
@@ -35,10 +38,11 @@ import GlassSurface from '../components/common/GlassSurface.jsx';
 import BorderGlow from '../components/common/BorderGlow.jsx';
 import SpecularButton from '../components/common/SpecularButton.jsx';
 import { ErrorState, LoadingSkeleton } from '../components/ui/StateViews.jsx';
+import { ConfirmPopupModal, DeleteDocumentModal } from '../components/ui/DeleteDocumentModal.jsx';
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const { isDark } = useTheme() ?? { isDark: true };
+  const { isDark } = useTheme() ?? { isDark: false };
   const navigate = useNavigate();
   const {
     uniqueSkills,
@@ -57,6 +61,10 @@ export default function Dashboard() {
   } = useSkillStats();
 
   const [selectedCert, setSelectedCert] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingDoc, setDeletingDoc] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleaningEmpty, setCleaningEmpty] = useState(false);
 
   const firstName = useMemo(() => {
     const raw = user?.full_name || user?.username || 'Scholar';
@@ -153,8 +161,8 @@ export default function Dashboard() {
         glowIntensity={0.95}
         edgeSensitivity={26}
         animated
-        backgroundColor={isDark ? '#0E3B2E' : '#ECFBF3'}
-        colors={isDark ? ['#5EBE97', '#2E7D5B', '#D6F7E8'] : ['#174D38', '#2E7D5B', '#5EBE97']}
+        backgroundColor={isDark ? '#144432' : '#F8F7F0'}
+        colors={isDark ? ['#5EBE97', '#D5B779', '#C8BCE8'] : ['#2E7D5B', '#D5B779', '#477EAA']}
         glowColor="155 64 52"
       >
       <GlassSurface
@@ -314,7 +322,8 @@ export default function Dashboard() {
           value={documentCount}
           helper={`${verifiedRecordsCount} verified · ${reviewCount} review`}
           icon={Award}
-          iconColor="var(--primary-hi)"
+          iconColor="var(--primary)"
+          iconBg="var(--mint-pale)"
           spotlight
           onClick={() => navigate('/portfolio')}
         />
@@ -323,7 +332,8 @@ export default function Dashboard() {
           value={uniqueSkills}
           helper={`${totalDetections} detections · ${verifiedSkillsCount} verified`}
           icon={Sparkles}
-          iconColor="var(--info)"
+          iconColor="var(--ai)"
+          iconBg="var(--ai-soft)"
           spotlight
           onClick={() => navigate('/skills')}
         />
@@ -332,7 +342,8 @@ export default function Dashboard() {
           value={domainCount}
           helper="ML classified document classes"
           icon={Layers}
-          iconColor="#38BDF8"
+          iconColor="var(--info)"
+          iconBg="var(--info-soft)"
           spotlight
           onClick={() => navigate('/analytics')}
         />
@@ -343,7 +354,8 @@ export default function Dashboard() {
           helper={completeness >= 75 ? 'Strong multi-domain coverage' : 'Add credentials to strengthen'}
           progress={completeness}
           icon={CheckCircle2}
-          iconColor="var(--primary-hi)"
+          iconColor="var(--warn)"
+          iconBg="var(--champagne-soft)"
           spotlight
           onClick={() => navigate('/analytics')}
         />
@@ -384,20 +396,34 @@ export default function Dashboard() {
           subtitle="Latest documents processed by the OCR & ML pipeline"
           icon={ScanLine}
           actions={(
-            <Link to="/upload" className="ei-btn-soft" style={{ height: '32px', padding: '0 10px', fontSize: '0.76rem' }}>
-              <Upload size={13} />
-              <span>Upload</span>
-            </Link>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => setCleanupOpen(true)}
+                className="ei-btn-ghost"
+                style={{ height: '32px', padding: '0 10px', fontSize: '0.75rem', color: 'var(--danger)' }}
+                title="Clear empty scans & orphaned skills"
+              >
+                <Trash2 size={12} />
+                <span>Clear Empty</span>
+              </button>
+              <Link to="/upload" className="ei-btn-soft" style={{ height: '32px', padding: '0 10px', fontSize: '0.76rem' }}>
+                <Upload size={13} />
+                <span>Upload</span>
+              </Link>
+            </div>
           )}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {recentUploads.map((cert) => {
               const title = cleanDocumentTitle(cert);
               return (
-                <button
+                <div
                   key={cert.id}
-                  type="button"
                   onClick={() => setSelectedCert(cert)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === 'Enter' && setSelectedCert(cert)}
                   className="ei-card-interactive"
                   style={{
                     display: 'flex',
@@ -430,14 +456,39 @@ export default function Dashboard() {
                       <CategoryBadge category={cert.category} documentType={cert.document_type} />
                     </div>
                   </div>
-                  <div style={{ flexShrink: 0, minWidth: '88px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                     {cert.ai_confidence != null ? (
-                      <ConfidenceMeter confidence={cert.ai_confidence} />
+                      <div style={{ minWidth: '82px' }}>
+                        <ConfidenceMeter confidence={cert.ai_confidence} />
+                      </div>
                     ) : (
                       <span style={{ fontSize: '0.74rem', color: 'var(--text-3)' }}>View</span>
                     )}
+                    <button
+                      type="button"
+                      aria-label="Delete document"
+                      title="Delete document"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleteTarget(cert);
+                      }}
+                      style={{
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border)',
+                        background: 'var(--surface-1)',
+                        color: 'var(--danger)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -450,6 +501,7 @@ export default function Dashboard() {
           subtitle="Live execution flow combining Deep Learning OCR + Traditional ML classification"
           icon={Cpu}
           iconColor="var(--ai)"
+          iconBg="var(--ai-soft)"
           actions={(
             <Link to="/research" className="ei-btn-ghost" style={{ height: '32px', padding: '0 10px', fontSize: '0.76rem' }}>
               <FlaskConical size={13} />
@@ -640,7 +692,65 @@ export default function Dashboard() {
         open={Boolean(selectedCert)}
         onOpenChange={(open) => !open && setSelectedCert(null)}
         user={user}
+        onDelete={(c) => setDeleteTarget(c)}
         onNavigateInspector={(id) => navigate(`/certificates/${id}`)}
+      />
+
+      <DeleteDocumentModal
+        open={Boolean(deleteTarget)}
+        title={deleteTarget ? cleanDocumentTitle(deleteTarget) : ''}
+        loading={deletingDoc}
+        onClose={() => !deletingDoc && setDeleteTarget(null)}
+        onConfirm={async (cascadeData) => {
+          if (!deleteTarget) return;
+          setDeletingDoc(true);
+          try {
+            const res = await api.deleteCertificate(deleteTarget.id, cascadeData);
+            toast.success(
+              cascadeData
+                ? `Removed file & ${res?.removed_skills || 0} linked skill(s)`
+                : 'Removed file (extracted skills kept)',
+            );
+            if (selectedCert?.id === deleteTarget.id) setSelectedCert(null);
+            setDeleteTarget(null);
+            refetchAll();
+          } catch {
+            toast.error('Unable to delete document');
+          } finally {
+            setDeletingDoc(false);
+          }
+        }}
+      />
+
+      <ConfirmPopupModal
+        open={cleanupOpen}
+        title="Clear Empty & Orphaned Data?"
+        description="Removes failed/empty scans, orphaned skills with no backing document, orphaned RAG chunks, and empty chat sessions."
+        confirmLabel="Clear Empty Data"
+        tone="warn"
+        loading={cleaningEmpty}
+        onClose={() => !cleaningEmpty && setCleanupOpen(false)}
+        onConfirm={async () => {
+          setCleaningEmpty(true);
+          try {
+            const res = await api.cleanupEmptyData({
+              prune_orphaned_skills: true,
+              prune_empty_certificates: true,
+              prune_empty_chats: true,
+            });
+            toast.success(
+              res?.total_removed > 0
+                ? `Cleaned ${res.deleted_certificates} empty scan(s) & ${res.deleted_skills} orphaned skill(s)`
+                : 'Workspace is already clean',
+            );
+            setCleanupOpen(false);
+            refetchAll();
+          } catch {
+            toast.error('Failed to clean empty data');
+          } finally {
+            setCleaningEmpty(false);
+          }
+        }}
       />
     </PageContainer>
   );

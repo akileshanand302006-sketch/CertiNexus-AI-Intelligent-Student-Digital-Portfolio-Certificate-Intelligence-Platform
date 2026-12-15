@@ -246,7 +246,7 @@ export default function Landing() {
       </header>
 
       {/* Floating Spatial Information Sheet (Single-Screen Centered Bottom) */}
-      <div style={{
+      <div className="cn-theme-scope" style={{
         position: 'fixed',
         bottom: 32,
         left: '50%',
@@ -372,7 +372,7 @@ export default function Landing() {
                           width: activeTabIdx === idx ? 24 : 8,
                           height: 6,
                           borderRadius: 3,
-                          background: activeTabIdx === idx ? 'var(--brand-ice)' : 'rgba(214, 247, 232, 0.22)',
+                          background: activeTabIdx === idx ? 'var(--primary)' : 'color-mix(in srgb, var(--text-3) 35%, transparent)',
                           cursor: 'pointer',
                           transition: 'all 0.25s ease',
                         }}

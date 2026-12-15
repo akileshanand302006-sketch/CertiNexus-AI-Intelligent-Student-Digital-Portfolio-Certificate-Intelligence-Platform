@@ -43,12 +43,13 @@ import BorderGlow from '../components/common/BorderGlow.jsx';
 import SpotlightCard from '../components/common/SpotlightCard.jsx';
 import SpecularButton from '../components/common/SpecularButton.jsx';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/ui/StateViews.jsx';
+import { ConfirmPopupModal, DeleteDocumentModal } from '../components/ui/DeleteDocumentModal.jsx';
 
 const HOLO_PRESETS = ['bursts', 'stars', 'shards', 'cosmos', 'rainbow', 'swirl', 'glitter', 'gold'];
 
 export default function Portfolio() {
   const { user } = useAuth();
-  const { isDark } = useTheme() ?? { isDark: true };
+  const { isDark } = useTheme() ?? { isDark: false };
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -79,6 +80,12 @@ export default function Portfolio() {
   const [togglingVisibility, setTogglingVisibility] = useState(false);
   const [holoPreset, setHoloPreset] = useState('shards');
   const [vaultMode, setVaultMode] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingDoc, setDeletingDoc] = useState(false);
+  const [deleteSkillTarget, setDeleteSkillTarget] = useState(null);
+  const [deletingSkill, setDeletingSkill] = useState(false);
+  const [cleanupModalOpen, setCleanupModalOpen] = useState(false);
+  const [cleaningEmpty, setCleaningEmpty] = useState(false);
 
   useEffect(() => {
     if (portfolio && typeof portfolio.is_public === 'boolean') {
@@ -164,15 +171,64 @@ export default function Portfolio() {
     toast.success('Public portfolio link copied');
   };
 
-  const handleDeleteCert = async (cert) => {
-    if (!window.confirm(`Delete "${cleanDocumentTitle(cert)}"?`)) return;
+  const handleDeleteCert = (cert) => {
+    setDeleteTarget(cert);
+  };
+
+  const confirmDeleteCert = async (cascadeData) => {
+    if (!deleteTarget) return;
+    setDeletingDoc(true);
     try {
-      await api.deleteCertificate(cert.id);
-      toast.success('Document removed');
-      setSelectedCert(null);
+      const res = await api.deleteCertificate(deleteTarget.id, cascadeData);
+      toast.success(
+        cascadeData
+          ? `Removed file & cleaned ${res?.removed_skills || 0} linked skill(s)`
+          : 'Document file removed (extracted skills kept)',
+      );
+      if (selectedCert?.id === deleteTarget.id) setSelectedCert(null);
+      setDeleteTarget(null);
       refetchAll();
     } catch {
       toast.error('Unable to delete document');
+    } finally {
+      setDeletingDoc(false);
+    }
+  };
+
+  const confirmDeleteSkill = async () => {
+    if (!deleteSkillTarget) return;
+    setDeletingSkill(true);
+    try {
+      await api.deleteSkill(deleteSkillTarget.name);
+      toast.success(`Removed skill "${deleteSkillTarget.name}"`);
+      setDeleteSkillTarget(null);
+      refetchAll();
+    } catch {
+      toast.error('Unable to delete skill');
+    } finally {
+      setDeletingSkill(false);
+    }
+  };
+
+  const confirmCleanupEmpty = async () => {
+    setCleaningEmpty(true);
+    try {
+      const res = await api.cleanupEmptyData({
+        prune_orphaned_skills: true,
+        prune_empty_certificates: true,
+        prune_empty_chats: true,
+      });
+      toast.success(
+        res?.total_removed > 0
+          ? `Cleaned ${res.deleted_certificates} empty doc(s) & ${res.deleted_skills} orphaned skill(s)`
+          : 'Workspace is already clean — no empty data found',
+      );
+      setCleanupModalOpen(false);
+      refetchAll();
+    } catch {
+      toast.error('Unable to clean empty data');
+    } finally {
+      setCleaningEmpty(false);
     }
   };
 
@@ -204,8 +260,8 @@ export default function Portfolio() {
         glowIntensity={0.95}
         edgeSensitivity={26}
         animated
-        backgroundColor={isDark ? '#0E3B2E' : '#ECFBF3'}
-        colors={isDark ? ['#5EBE97', '#2E7D5B', '#D6F7E8'] : ['#174D38', '#2E7D5B', '#5EBE97']}
+        backgroundColor={isDark ? '#144432' : '#F8F7F0'}
+        colors={isDark ? ['#5EBE97', '#D5B779', '#C8BCE8'] : ['#2E7D5B', '#D5B779', '#477EAA']}
         glowColor="155 64 52"
       >
       <GlassSurface
@@ -244,8 +300,8 @@ export default function Portfolio() {
                 width: '48px',
                 height: '48px',
                 borderRadius: '999px',
-                background: 'linear-gradient(135deg, var(--primary-hi), var(--primary))',
-                color: '#071D16',
+                background: 'linear-gradient(135deg, #2E7D5B, #174D38)',
+                color: '#FFFFFF',
                 fontFamily: "'Sora', sans-serif",
                 fontWeight: 700,
                 fontSize: '1rem',
@@ -409,16 +465,29 @@ export default function Portfolio() {
           title={`Accredited Certificates (${documentCount})`}
           subtitle="Click any record to inspect its original preview, extracted fields, or interactive Holo Seal"
           icon={Award}
+          style={{ alignSelf: 'start' }}
           actions={(
-            <button
-              type="button"
-              onClick={() => setVaultMode(!vaultMode)}
-              className={vaultMode ? 'ei-btn-soft' : 'ei-btn-ghost'}
-              style={{ height: '32px', padding: '0 10px', fontSize: '0.76rem' }}
-            >
-              <Layers size={13} />
-              <span>{vaultMode ? 'Standard View' : 'Holo Vault'}</span>
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setCleanupModalOpen(true)}
+                className="ei-btn-ghost"
+                style={{ height: '32px', padding: '0 10px', fontSize: '0.75rem', color: 'var(--danger)' }}
+                title="Remove empty/failed scans and orphaned skills"
+              >
+                <Trash2 size={12} />
+                <span>Clear Empty</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setVaultMode(!vaultMode)}
+                className={vaultMode ? 'ei-btn-soft' : 'ei-btn-ghost'}
+                style={{ height: '32px', padding: '0 10px', fontSize: '0.76rem' }}
+              >
+                <Layers size={13} />
+                <span>{vaultMode ? 'Standard View' : 'Holo Vault'}</span>
+              </button>
+            </div>
           )}
         >
           <FilterBar
@@ -716,12 +785,33 @@ export default function Portfolio() {
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                       {visible.map((sk) => (
-                        <SkillChip
-                          key={sk.name}
-                          skill={sk}
-                          compact
-                          onClick={() => navigate(`/skills?q=${encodeURIComponent(sk.name)}`)}
-                        />
+                        <div key={sk.name} style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                          <SkillChip
+                            skill={sk}
+                            compact
+                            onClick={() => navigate(`/skills?q=${encodeURIComponent(sk.name)}`)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setDeleteSkillTarget(sk)}
+                            title={`Delete skill "${sk.name}"`}
+                            aria-label={`Delete skill ${sk.name}`}
+                            style={{
+                              width: '22px',
+                              height: '22px',
+                              borderRadius: '999px',
+                              border: '1px solid var(--border)',
+                              background: 'var(--surface-2)',
+                              color: 'var(--text-3)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
                       ))}
                     </div>
                   </div>
@@ -795,6 +885,39 @@ export default function Portfolio() {
         holoPreset={holoPreset}
         onDelete={handleDeleteCert}
         onNavigateInspector={(id) => navigate(`/certificates/${id}`)}
+      />
+
+      <DeleteDocumentModal
+        open={Boolean(deleteTarget)}
+        title={deleteTarget ? cleanDocumentTitle(deleteTarget) : ''}
+        loading={deletingDoc}
+        onClose={() => !deletingDoc && setDeleteTarget(null)}
+        onConfirm={confirmDeleteCert}
+      />
+
+      <ConfirmPopupModal
+        open={Boolean(deleteSkillTarget)}
+        title="Delete Extracted Skill?"
+        description={
+          deleteSkillTarget
+            ? `Remove "${deleteSkillTarget.name}" from your Skills, Portfolio, Analytics, and linked certificates?`
+            : ''
+        }
+        confirmLabel="Delete Skill"
+        loading={deletingSkill}
+        onClose={() => !deletingSkill && setDeleteSkillTarget(null)}
+        onConfirm={confirmDeleteSkill}
+      />
+
+      <ConfirmPopupModal
+        open={cleanupModalOpen}
+        title="Clear Empty & Orphaned Data?"
+        description="This removes failed/empty document scans, orphaned vector chunks, empty AI chat threads, and skills no longer backed by any certificate."
+        confirmLabel="Clear Empty Data"
+        tone="warn"
+        loading={cleaningEmpty}
+        onClose={() => !cleaningEmpty && setCleanupModalOpen(false)}
+        onConfirm={confirmCleanupEmpty}
       />
     </PageContainer>
   );

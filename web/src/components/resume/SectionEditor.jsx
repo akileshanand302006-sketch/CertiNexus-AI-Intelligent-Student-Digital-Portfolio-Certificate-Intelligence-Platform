@@ -700,8 +700,8 @@ export default function SectionEditor({
 
         {/* Explicit AI Diff Approval Card */}
         {aiDiff && (
-          <div style={{ background: 'rgba(23, 77, 56, 0.45)', border: '1px solid var(--primary-hi)', borderRadius: '14px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--primary-hi)', display: 'flex', justifyContent: 'space-between' }}>
+          <div style={{ background: 'var(--ai-soft)', border: '1px solid color-mix(in srgb, var(--lavender) 65%, var(--border-strong))', borderRadius: '14px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--ai)', display: 'flex', justifyContent: 'space-between' }}>
               <span>AI Suggested Improvement (Review Required)</span>
               <button type="button" onClick={() => setAiDiff(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-2)', cursor: 'pointer' }}><X size={14} /></button>
             </div>

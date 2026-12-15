@@ -34,7 +34,7 @@ export function SkillChip({
       ? skill.verified
       : sourceList.some((src) => src.document_type !== 'resume');
 
-  const dotColor = isVerified ? 'var(--primary-hi)' : 'var(--warn)';
+  const dotColor = isVerified ? 'var(--success)' : 'var(--warn)';
   const tooltipText = count > 0
     ? `${label} — ${isVerified ? 'Verified across credentials' : 'Mentioned in resume'} (${count} detection${count === 1 ? '' : 's'} across ${sourceList.length || 1} doc${(sourceList.length || 1) === 1 ? '' : 's'})`
     : `${label} — ${isVerified ? 'Verified skill' : 'Mentioned skill'}`;
@@ -55,7 +55,7 @@ export function SkillChip({
               borderRadius: 'var(--radius-pill)',
               border: `1px solid ${isVerified ? 'color-mix(in srgb, var(--primary) 26%, var(--border))' : 'var(--border)'}`,
               background: isVerified
-                ? 'color-mix(in srgb, var(--primary) 10%, var(--surface-2))'
+                ? 'var(--surface-soft)'
                 : 'var(--surface-2)',
               color: 'var(--text-1)',
               fontSize: compact ? '0.78rem' : '0.82rem',
@@ -75,7 +75,7 @@ export function SkillChip({
                 flexShrink: 0,
               }}
             />
-            <span style={{ color: isVerified ? 'var(--primary-hi)' : 'var(--text-2)', display: 'inline-flex' }}>
+            <span style={{ color: isVerified ? 'var(--primary)' : 'var(--warn)', display: 'inline-flex' }}>
               <SkillIconGlyph name={label} size={compact ? 13 : 14} />
             </span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>

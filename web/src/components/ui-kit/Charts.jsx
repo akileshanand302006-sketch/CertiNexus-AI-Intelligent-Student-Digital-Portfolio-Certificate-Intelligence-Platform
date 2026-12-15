@@ -21,13 +21,22 @@ import {
 } from 'recharts';
 
 const TOOLTIP_STYLE = {
-  backgroundColor: 'var(--surface-1)',
+  backgroundColor: 'var(--surface-2)',
   border: '1px solid var(--border-strong)',
   borderRadius: '10px',
   color: 'var(--text-1)',
   fontSize: '0.78rem',
   boxShadow: 'var(--shadow-card)',
 };
+
+const MULTI_CHART_PALETTE = [
+  '#2E7D5B',
+  '#D5B779',
+  '#477EAA',
+  '#8B74BD',
+  '#D8846D',
+  '#5EBE97',
+];
 
 export function DonutChart({
   data = [],
@@ -220,12 +229,6 @@ export function HBarChart({ data = [], height = 300, valueKey = 'count', nameKey
     <div style={{ width: '100%', height: `${height}px` }} role="img" aria-label="Horizontal bar chart of top skill frequency">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} layout="vertical" margin={{ top: 4, right: 42, left: 8, bottom: 4 }}>
-          <defs>
-            <linearGradient id="eiBarGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.75} />
-              <stop offset="100%" stopColor="var(--primary-hi)" stopOpacity={0.98} />
-            </linearGradient>
-          </defs>
           <CartesianGrid horizontal={false} stroke="var(--border)" strokeDasharray="3 3" />
           <XAxis
             type="number"
@@ -246,7 +249,10 @@ export function HBarChart({ data = [], height = 300, valueKey = 'count', nameKey
             contentStyle={TOOLTIP_STYLE}
             formatter={(val, _, item) => [`${val} detection${val === 1 ? '' : 's'}`, item?.payload?.sourcesSummary || 'Frequency']}
           />
-          <Bar dataKey={valueKey} fill="url(#eiBarGrad)" radius={[0, 6, 6, 0]} barSize={16}>
+          <Bar dataKey={valueKey} radius={[0, 6, 6, 0]} barSize={16}>
+            {data.map((_, idx) => (
+              <Cell key={idx} fill={MULTI_CHART_PALETTE[idx % MULTI_CHART_PALETTE.length]} />
+            ))}
             <LabelList dataKey={valueKey} position="right" fill="var(--text-2)" fontSize={11} fontWeight={600} />
           </Bar>
         </BarChart>
@@ -266,8 +272,8 @@ export function CompetencyRadarChart({ data = [], height = 270 }) {
           <Radar
             name="Skills"
             dataKey="count"
-            stroke="var(--primary-hi)"
-            fill="var(--primary)"
+            stroke="#2E7D5B"
+            fill="#5EBE97"
             fillOpacity={0.28}
             strokeWidth={2}
           />
@@ -287,8 +293,8 @@ export function EvidenceStackedChart({ data = [], height = 250 }) {
           <XAxis dataKey="axis" tick={{ fill: 'var(--text-2)', fontSize: 11 }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} />
           <YAxis allowDecimals={false} tick={{ fill: 'var(--text-3)', fontSize: 11 }} axisLine={false} tickLine={false} />
           <Tooltip contentStyle={TOOLTIP_STYLE} />
-          <Bar dataKey="verified" name="Verified (credentials)" stackId="a" fill="var(--primary-hi)" radius={[0, 0, 0, 0]} />
-          <Bar dataKey="mentioned" name="Resume-only" stackId="a" fill="var(--warn)" radius={[6, 6, 0, 0]} />
+          <Bar dataKey="verified" name="Verified (credentials)" stackId="a" fill="#2E7D5B" radius={[0, 0, 0, 0]} />
+          <Bar dataKey="mentioned" name="Resume-only" stackId="a" fill="#D5B779" radius={[6, 6, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -302,15 +308,16 @@ export function UploadAreaChart({ data = [], height = 220 }) {
         <AreaChart data={data} margin={{ top: 8, right: 14, left: 0, bottom: 4 }}>
           <defs>
             <linearGradient id="eiAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--primary-hi)" stopOpacity={0.45} />
-              <stop offset="100%" stopColor="var(--primary-hi)" stopOpacity={0.02} />
+              <stop offset="0%" stopColor="#477EAA" stopOpacity={0.34} />
+              <stop offset="55%" stopColor="#5EBE97" stopOpacity={0.18} />
+              <stop offset="100%" stopColor="#5EBE97" stopOpacity={0.02} />
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
           <XAxis dataKey="month" tick={{ fill: 'var(--text-2)', fontSize: 11 }} axisLine={false} tickLine={false} />
           <YAxis allowDecimals={false} tick={{ fill: 'var(--text-3)', fontSize: 11 }} axisLine={false} tickLine={false} />
           <Tooltip contentStyle={TOOLTIP_STYLE} />
-          <Area type="monotone" dataKey="count" name="Uploads" stroke="var(--primary-hi)" strokeWidth={2} fill="url(#eiAreaGrad)" />
+          <Area type="monotone" dataKey="count" name="Uploads" stroke="#2E7D5B" strokeWidth={2.2} fill="url(#eiAreaGrad)" />
         </AreaChart>
       </ResponsiveContainer>
     </div>
@@ -322,7 +329,7 @@ export function RadialGauge({ value = 0, size = 128, strokeWidth = 10, label = '
   const r = (size - strokeWidth) / 2;
   const circ = 2 * Math.PI * r;
   const offset = circ - (clamped / 100) * circ;
-  const color = clamped >= 75 ? 'var(--primary-hi)' : clamped >= 45 ? 'var(--warn)' : 'var(--info)';
+  const color = clamped >= 75 ? 'var(--primary)' : clamped >= 45 ? 'var(--warn)' : 'var(--info)';
 
   return (
     <div

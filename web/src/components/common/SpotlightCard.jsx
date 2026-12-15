@@ -43,20 +43,20 @@ function splitCardStyles(style) {
 
 const THEMES = {
   dark: {
-    surface: 'rgba(14, 59, 46, 0.58)',
-    border: 'rgba(94, 190, 151, 0.24)',
-    shadow: '0 20px 44px -18px rgba(7, 29, 22, 0.85), inset 0 1px 0 rgba(214, 247, 232, 0.16)',
+    surface: 'rgba(20, 68, 50, 0.78)',
+    border: 'rgba(214, 247, 232, 0.16)',
+    shadow: '0 20px 44px -18px rgba(7, 29, 22, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.10)',
     light: '#5EBE97',
-    fill: 1,
-    edge: 1
+    fill: 0.9,
+    edge: 0.9
   },
   light: {
-    surface: 'rgba(245, 254, 249, 0.76)',
-    border: 'rgba(23, 77, 56, 0.2)',
-    shadow: '0 4px 12px rgba(7, 29, 22, 0.06), 0 18px 40px -20px rgba(23, 77, 56, 0.18)',
+    surface: 'rgba(248, 247, 240, 0.92)',
+    border: 'rgba(38, 58, 48, 0.11)',
+    shadow: '0 4px 12px rgba(23, 77, 56, 0.05), 0 18px 40px -20px rgba(23, 77, 56, 0.14)',
     light: '#2E7D5B',
-    fill: 0.35,
-    edge: 0.78
+    fill: 0.22,
+    edge: 0.62
   }
 };
 

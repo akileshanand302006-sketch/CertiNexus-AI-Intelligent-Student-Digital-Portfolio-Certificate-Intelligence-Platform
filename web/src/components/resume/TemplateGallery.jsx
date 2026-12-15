@@ -182,7 +182,7 @@ export default function TemplateGallery({
               <div
                 style={{
                   height: '250px',
-                  background: 'rgba(7, 29, 22, 0.55)',
+                  background: 'var(--surface-soft)',
                   padding: '12px',
                   display: 'flex',
                   justifyContent: 'center',
@@ -200,15 +200,15 @@ export default function TemplateGallery({
                   title="Favorite template"
                   style={{
                     position: 'absolute', top: '10px', right: '10px', width: '30px', height: '30px', borderRadius: '50%',
-                    background: 'rgba(7, 29, 22, 0.8)', border: '1px solid var(--border)',
-                    color: isFav ? '#F5B942' : '#9FDAC0', display: 'grid', placeItems: 'center', cursor: 'pointer',
+                    background: 'var(--surface-2)', border: '1px solid var(--border)',
+                    color: isFav ? 'var(--warn)' : 'var(--text-2)', display: 'grid', placeItems: 'center', cursor: 'pointer', boxShadow: '0 2px 8px rgba(23,77,56,0.1)',
                   }}
                 >
-                  <Star size={14} fill={isFav ? '#F5B942' : 'none'} />
+                  <Star size={14} fill={isFav ? 'var(--warn)' : 'none'} />
                 </button>
 
                 {tpl.ats_friendly && (
-                  <span style={{ position: 'absolute', top: '10px', left: '10px', padding: '3px 8px', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 700, background: 'rgba(14, 59, 46, 0.9)', color: '#5EBE97', border: '1px solid var(--primary-hi)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <span style={{ position: 'absolute', top: '10px', left: '10px', padding: '3px 8px', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 700, background: 'var(--mint-pale)', color: 'var(--text-on-mint)', border: '1px solid var(--border-strong)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <ShieldCheck size={11} /> ATS Friendly
                   </span>
                 )}
@@ -230,8 +230,8 @@ export default function TemplateGallery({
                     onClick={() => onSelectTemplate(tpl)}
                     style={{
                       flex: 1, padding: '8px 12px', borderRadius: '10px', cursor: 'pointer',
-                      background: isCurrent ? 'rgba(94, 190, 151, 0.2)' : 'var(--primary)',
-                      border: '1px solid var(--primary-hi)', color: '#F0F5F3', fontWeight: 600, fontSize: '0.82rem',
+                      background: isCurrent ? 'var(--mint-pale)' : 'var(--primary)',
+                      border: '1px solid var(--primary)', color: isCurrent ? 'var(--text-on-mint)' : '#FFFFFF', fontWeight: 600, fontSize: '0.82rem',
                       display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px',
                     }}
                   >
@@ -258,11 +258,11 @@ export default function TemplateGallery({
 
       {/* Side-by-Side Compare Modal */}
       {showCompareModal && compareIds.length === 2 && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(5, 19, 14, 0.88)', backdropFilter: 'blur(10px)', padding: '20px', overflowY: 'auto' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(14, 59, 46, 0.72)', backdropFilter: 'blur(10px)', padding: '20px', overflowY: 'auto' }}>
           <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, color: '#F0F5F3' }}>Side-by-Side Template Comparison</h3>
-              <button type="button" onClick={() => setShowCompareModal(false)} style={{ padding: '7px 14px', borderRadius: '10px', background: 'rgba(255,255,255,0.1)', border: '1px solid var(--border)', color: '#fff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <h3 style={{ margin: 0, color: '#FFFFFF' }}>Side-by-Side Template Comparison</h3>
+              <button type="button" onClick={() => setShowCompareModal(false)} style={{ padding: '7px 14px', borderRadius: '10px', background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.28)', color: '#fff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                 <X size={16} /> Close
               </button>
             </div>
@@ -274,8 +274,8 @@ export default function TemplateGallery({
                   <div key={id} style={{ background: 'var(--surface-1)', border: '1px solid var(--border-strong)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
                     <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
-                        <div style={{ fontWeight: 700, color: '#fff' }}>{tpl.name}</div>
-                        <div style={{ fontSize: '0.78rem', color: '#9FDAC0' }}>{tpl.ats_suitability} • {tpl.columns} Column</div>
+                        <div style={{ fontWeight: 700, color: 'var(--text-1)' }}>{tpl.name}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-2)' }}>{tpl.ats_suitability} • {tpl.columns} Column</div>
                       </div>
                       <button type="button" onClick={() => { onSelectTemplate(tpl); setShowCompareModal(false) }} style={{ padding: '7px 14px', borderRadius: '9px', background: 'var(--primary)', border: '1px solid var(--primary-hi)', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>Select</button>
                     </div>

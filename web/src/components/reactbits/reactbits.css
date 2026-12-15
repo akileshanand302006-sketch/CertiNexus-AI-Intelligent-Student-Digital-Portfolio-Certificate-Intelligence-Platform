@@ -2,18 +2,32 @@
 
 .rb-shiny-text {
   display: inline-block;
-  color: var(--text-3, #6B8A7E);
+  color: var(--text-2, #526258);
   background: linear-gradient(
     115deg,
-    var(--text-3, #6B8A7E) 35%,
-    var(--text-1, #ECFDF5) 50%,
-    var(--text-3, #6B8A7E) 65%
+    var(--text-2, #526258) 32%,
+    var(--emerald-botanical, #174D38) 50%,
+    var(--text-2, #526258) 68%
   );
   background-size: 240% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   animation: rbShineSweep 4.8s ease-in-out infinite;
+}
+
+[data-theme="dark"] .rb-shiny-text {
+  color: var(--text-2, #CBE3D7);
+  background: linear-gradient(
+    115deg,
+    var(--text-3, #90B5A5) 35%,
+    #F8F7F0 50%,
+    var(--text-3, #90B5A5) 65%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 @keyframes rbShineSweep {

@@ -26,7 +26,7 @@ const AIAssistant = lazy(() => import('./pages/AIAssistant.jsx'))
 
 function ThemeSyncedSonner() {
   const { resolvedTheme } = useTheme()
-  return <SonnerToaster position="bottom-left" theme={resolvedTheme || 'dark'} richColors />
+  return <SonnerToaster position="bottom-left" theme={resolvedTheme || 'light'} richColors />
 }
 
 const queryClient = new QueryClient({

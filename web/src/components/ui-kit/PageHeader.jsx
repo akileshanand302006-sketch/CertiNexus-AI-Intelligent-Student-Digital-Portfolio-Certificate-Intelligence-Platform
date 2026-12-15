@@ -56,8 +56,8 @@ export default function PageHeader({
                       width: '20px',
                       height: '20px',
                       borderRadius: '6px',
-                      background: 'color-mix(in srgb, var(--primary) 16%, transparent)',
-                      color: 'var(--primary-hi)',
+                      background: 'var(--mint-pale)',
+                      color: 'var(--text-on-mint)',
                       flexShrink: 0,
                     }}
                   >

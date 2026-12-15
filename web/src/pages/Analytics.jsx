@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -12,6 +12,7 @@ import {
   Layers,
   ShieldCheck,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api.js';
@@ -35,6 +36,7 @@ import {
 } from '../components/ui-kit/Charts.jsx';
 import SpecularButton from '../components/common/SpecularButton.jsx';
 import { ErrorState, LoadingSkeleton } from '../components/ui/StateViews.jsx';
+import { ConfirmPopupModal } from '../components/ui/DeleteDocumentModal.jsx';
 
 const SDE_TARGETS = ['python', 'java', 'javascript', 'typescript', 'react', 'node.js', 'sql', 'git', 'fastapi', 'docker'];
 const ML_TARGETS = ['python', 'scikit-learn', 'pandas', 'numpy', 'machine learning', 'ai', 'pytorch', 'tensorflow', 'sql', 'deep learning'];
@@ -54,6 +56,8 @@ function computeRoleFit(skillsList, targets) {
 
 export default function Analytics() {
   const navigate = useNavigate();
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleaningEmpty, setCleaningEmpty] = useState(false);
   const {
     uniqueSkills,
     totalDetections,
@@ -167,7 +171,37 @@ export default function Analytics() {
     return (
       <PageContainer>
         <LoadingSkeleton rows={4} />
-      </PageContainer>
+        <ConfirmPopupModal
+        open={cleanupOpen}
+        title="Clear Empty & Orphaned Data?"
+        description="Removes empty/failed scans, orphaned vector chunks, empty chats, and skills without backing documents."
+        confirmLabel="Clear Empty Data"
+        tone="warn"
+        loading={cleaningEmpty}
+        onClose={() => !cleaningEmpty && setCleanupOpen(false)}
+        onConfirm={async () => {
+          setCleaningEmpty(true);
+          try {
+            const res = await api.cleanupEmptyData({
+              prune_orphaned_skills: true,
+              prune_empty_certificates: true,
+              prune_empty_chats: true,
+            });
+            toast.success(
+              res?.total_removed > 0
+                ? `Cleaned ${res.deleted_certificates} empty doc(s) & ${res.deleted_skills} orphaned skill(s)`
+                : 'Analytics data is already clean',
+            );
+            setCleanupOpen(false);
+            refetchAll();
+          } catch {
+            toast.error('Failed to clean empty data');
+          } finally {
+            setCleaningEmpty(false);
+          }
+        }}
+      />
+    </PageContainer>
     );
   }
 
@@ -175,7 +209,37 @@ export default function Analytics() {
     return (
       <PageContainer>
         <ErrorState message={error?.message || 'Unable to load analytics metrics.'} onRetry={refetchAll} />
-      </PageContainer>
+        <ConfirmPopupModal
+        open={cleanupOpen}
+        title="Clear Empty & Orphaned Data?"
+        description="Removes empty/failed scans, orphaned vector chunks, empty chats, and skills without backing documents."
+        confirmLabel="Clear Empty Data"
+        tone="warn"
+        loading={cleaningEmpty}
+        onClose={() => !cleaningEmpty && setCleanupOpen(false)}
+        onConfirm={async () => {
+          setCleaningEmpty(true);
+          try {
+            const res = await api.cleanupEmptyData({
+              prune_orphaned_skills: true,
+              prune_empty_certificates: true,
+              prune_empty_chats: true,
+            });
+            toast.success(
+              res?.total_removed > 0
+                ? `Cleaned ${res.deleted_certificates} empty doc(s) & ${res.deleted_skills} orphaned skill(s)`
+                : 'Analytics data is already clean',
+            );
+            setCleanupOpen(false);
+            refetchAll();
+          } catch {
+            toast.error('Failed to clean empty data');
+          } finally {
+            setCleaningEmpty(false);
+          }
+        }}
+      />
+    </PageContainer>
     );
   }
 
@@ -187,10 +251,21 @@ export default function Analytics() {
         title="Portfolio Analytics"
         subtitle={`Unified intelligence across ${documentCount} documents, ${uniqueSkills} unique skills (${totalDetections} detections), and ${domainCount} achievement domains.`}
         actions={(
-          <SpecularButton variant="primary" size="sm" radius={12} autoAnimate onClick={handleExportReport}>
-            <Download size={15} />
-            <span>Export Report</span>
-          </SpecularButton>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setCleanupOpen(true)}
+              className="ei-btn-ghost"
+              style={{ height: '36px', padding: '0 12px', fontSize: '0.8rem', color: 'var(--danger)' }}
+            >
+              <Trash2 size={14} />
+              <span>Clear Empty Data</span>
+            </button>
+            <SpecularButton variant="primary" size="sm" radius={12} autoAnimate onClick={handleExportReport}>
+              <Download size={15} />
+              <span>Export Report</span>
+            </SpecularButton>
+          </div>
         )}
       />
 
@@ -200,7 +275,8 @@ export default function Analytics() {
           value={documentCount}
           helper="Accredited uploaded records"
           icon={Award}
-          iconColor="var(--primary-hi)"
+          iconColor="var(--primary)"
+          iconBg="var(--mint-pale)"
           spotlight
         />
         <StatCard
@@ -208,7 +284,8 @@ export default function Analytics() {
           value={uniqueSkills}
           helper={`${totalDetections} detections · ${verifiedSkillsCount} verified`}
           icon={Sparkles}
-          iconColor="var(--info)"
+          iconColor="var(--ai)"
+          iconBg="var(--ai-soft)"
           spotlight
         />
         <StatCard
@@ -216,7 +293,8 @@ export default function Analytics() {
           value={domainCount}
           helper="Distinct ML document classes"
           icon={Layers}
-          iconColor="#38BDF8"
+          iconColor="var(--info)"
+          iconBg="var(--info-soft)"
           spotlight
         />
         <StatCard
@@ -226,7 +304,8 @@ export default function Analytics() {
           helper="Cross-domain completeness"
           progress={completeness}
           icon={CheckCircle2}
-          iconColor="var(--primary-hi)"
+          iconColor="var(--warn)"
+          iconBg="var(--champagne-soft)"
           spotlight
         />
       </section>
@@ -368,6 +447,36 @@ export default function Analytics() {
           </SectionCard>
         )}
       </section>
+      <ConfirmPopupModal
+        open={cleanupOpen}
+        title="Clear Empty & Orphaned Data?"
+        description="Removes empty/failed scans, orphaned vector chunks, empty chats, and skills without backing documents."
+        confirmLabel="Clear Empty Data"
+        tone="warn"
+        loading={cleaningEmpty}
+        onClose={() => !cleaningEmpty && setCleanupOpen(false)}
+        onConfirm={async () => {
+          setCleaningEmpty(true);
+          try {
+            const res = await api.cleanupEmptyData({
+              prune_orphaned_skills: true,
+              prune_empty_certificates: true,
+              prune_empty_chats: true,
+            });
+            toast.success(
+              res?.total_removed > 0
+                ? `Cleaned ${res.deleted_certificates} empty doc(s) & ${res.deleted_skills} orphaned skill(s)`
+                : 'Analytics data is already clean',
+            );
+            setCleanupOpen(false);
+            refetchAll();
+          } catch {
+            toast.error('Failed to clean empty data');
+          } finally {
+            setCleaningEmpty(false);
+          }
+        }}
+      />
     </PageContainer>
   );
 }

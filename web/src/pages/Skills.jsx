@@ -6,10 +6,13 @@ import {
   IdCard,
   ShieldAlert,
   Sparkles,
+  Trash2,
   Upload,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { useSkillStats } from '../hooks/useSkillStats.js';
+import { cleanDocumentTitle, useSkillStats } from '../hooks/useSkillStats.js';
 import {
   SKILL_CATEGORIES,
   SKILL_CATEGORY_META,
@@ -25,6 +28,7 @@ import DataTable from '../components/ui/DataTable.jsx';
 import SpotlightCard from '../components/common/SpotlightCard.jsx';
 import SpecularButton from '../components/common/SpecularButton.jsx';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/ui/StateViews.jsx';
+import { ConfirmPopupModal, DeleteDocumentModal } from '../components/ui/DeleteDocumentModal.jsx';
 
 export default function Skills() {
   const { user } = useAuth();
@@ -52,6 +56,12 @@ export default function Skills() {
   const [sortBy, setSortBy] = useState('frequency');
   const [viewMode, setViewMode] = useState('grid');
   const [viewerCert, setViewerCert] = useState(null);
+  const [deleteSkillTarget, setDeleteSkillTarget] = useState(null);
+  const [deletingSkill, setDeletingSkill] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleaningEmpty, setCleaningEmpty] = useState(false);
+  const [deleteDocTarget, setDeleteDocTarget] = useState(null);
+  const [deletingDoc, setDeletingDoc] = useState(false);
 
   useEffect(() => {
     const q = searchParams.get('q');
@@ -181,10 +191,22 @@ export default function Skills() {
         title="Skills & Competencies Intelligence"
         subtitle={`Showing ${filteredSkills.length} of ${uniqueSkills} unique skills (${totalDetections} total detections) extracted across ${documentCount} documents.`}
         actions={(
-          <SpecularButton variant="primary" size="sm" radius={12} autoAnimate onClick={() => navigate('/upload')}>
-            <Upload size={15} />
-            <span>Upload Document</span>
-          </SpecularButton>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setCleanupOpen(true)}
+              className="ei-btn-ghost"
+              style={{ height: '36px', padding: '0 12px', fontSize: '0.8rem', color: 'var(--danger)' }}
+              title="Remove orphaned skills and empty records"
+            >
+              <Trash2 size={14} />
+              <span>Clear Empty Data</span>
+            </button>
+            <SpecularButton variant="primary" size="sm" radius={12} autoAnimate onClick={() => navigate('/upload')}>
+              <Upload size={15} />
+              <span>Upload Document</span>
+            </SpecularButton>
+          </div>
         )}
       />
 
@@ -364,6 +386,32 @@ export default function Skills() {
                   label: 'Source Documents',
                   render: (row) => <EvidenceStack sources={row.sources} onSelectDocument={handleOpenDocument} />,
                 },
+                {
+                  key: 'actions',
+                  label: 'Actions',
+                  render: (row) => (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteSkillTarget(row)}
+                      title={`Delete skill "${row.name}"`}
+                      aria-label={`Delete skill ${row.name}`}
+                      style={{
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border)',
+                        background: 'var(--surface-2)',
+                        color: 'var(--danger)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  ),
+                },
               ]}
               rows={filteredSkills}
               pageSize={15}
@@ -400,21 +448,43 @@ export default function Skills() {
                     <div>
                       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
                         <SkillChip skill={sk} />
-                        <span
-                          style={{
-                            fontSize: '0.7rem',
-                            fontWeight: 700,
-                            padding: '3px 8px',
-                            borderRadius: '999px',
-                            background: sk.verified
-                              ? 'color-mix(in srgb, var(--primary) 15%, transparent)'
-                              : 'color-mix(in srgb, var(--warn) 16%, transparent)',
-                            color: sk.verified ? 'var(--primary-hi)' : 'var(--warn)',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {sk.verified ? `${sk.totalDetections}× Verified` : `${sk.totalDetections}× Mentioned`}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span
+                            style={{
+                              fontSize: '0.7rem',
+                              fontWeight: 700,
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              background: sk.verified
+                                ? 'color-mix(in srgb, var(--primary) 15%, transparent)'
+                                : 'color-mix(in srgb, var(--warn) 16%, transparent)',
+                              color: sk.verified ? 'var(--primary-hi)' : 'var(--warn)',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {sk.verified ? `${sk.totalDetections}× Verified` : `${sk.totalDetections}× Mentioned`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteSkillTarget(sk)}
+                            title={`Delete skill "${sk.name}"`}
+                            aria-label={`Delete skill ${sk.name}`}
+                            style={{
+                              width: '26px',
+                              height: '26px',
+                              borderRadius: '8px',
+                              border: '1px solid var(--border)',
+                              background: 'var(--surface-2)',
+                              color: 'var(--danger)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
                       </div>
                       <div style={{ marginTop: '7px', fontSize: '0.74rem', color: catMeta?.color || 'var(--text-3)', fontWeight: 600 }}>
                         {sk.category}
@@ -440,7 +510,92 @@ export default function Skills() {
         open={Boolean(viewerCert)}
         onOpenChange={(open) => !open && setViewerCert(null)}
         user={user}
+        onDelete={(c) => setDeleteDocTarget(c)}
         onNavigateInspector={(id) => navigate(`/certificates/${id}`)}
+      />
+
+      <ConfirmPopupModal
+        open={Boolean(deleteSkillTarget)}
+        title="Delete Extracted Skill?"
+        description={
+          deleteSkillTarget
+            ? `Remove "${deleteSkillTarget.name}" permanently from Skills, Portfolio, Analytics, and all source certificates?`
+            : ''
+        }
+        confirmLabel="Delete Skill"
+        loading={deletingSkill}
+        onClose={() => !deletingSkill && setDeleteSkillTarget(null)}
+        onConfirm={async () => {
+          if (!deleteSkillTarget) return;
+          setDeletingSkill(true);
+          try {
+            await api.deleteSkill(deleteSkillTarget.name);
+            toast.success(`Deleted skill "${deleteSkillTarget.name}"`);
+            setDeleteSkillTarget(null);
+            refetchAll();
+          } catch {
+            toast.error('Failed to delete skill');
+          } finally {
+            setDeletingSkill(false);
+          }
+        }}
+      />
+
+      <ConfirmPopupModal
+        open={cleanupOpen}
+        title="Clear Empty & Orphaned Data?"
+        description="Removes skills no longer linked to any uploaded document, failed/empty scans, orphaned vector chunks, and empty chat sessions."
+        confirmLabel="Clear Empty Data"
+        tone="warn"
+        loading={cleaningEmpty}
+        onClose={() => !cleaningEmpty && setCleanupOpen(false)}
+        onConfirm={async () => {
+          setCleaningEmpty(true);
+          try {
+            const res = await api.cleanupEmptyData({
+              prune_orphaned_skills: true,
+              prune_empty_certificates: true,
+              prune_empty_chats: true,
+            });
+            toast.success(
+              res?.total_removed > 0
+                ? `Cleaned ${res.deleted_skills} skill(s) & ${res.deleted_certificates} empty scan(s)`
+                : 'No empty or orphaned records found',
+            );
+            setCleanupOpen(false);
+            refetchAll();
+          } catch {
+            toast.error('Failed to clear empty data');
+          } finally {
+            setCleaningEmpty(false);
+          }
+        }}
+      />
+
+      <DeleteDocumentModal
+        open={Boolean(deleteDocTarget)}
+        title={deleteDocTarget ? cleanDocumentTitle(deleteDocTarget) : ''}
+        loading={deletingDoc}
+        onClose={() => !deletingDoc && setDeleteDocTarget(null)}
+        onConfirm={async (cascadeData) => {
+          if (!deleteDocTarget) return;
+          setDeletingDoc(true);
+          try {
+            const res = await api.deleteCertificate(deleteDocTarget.id, cascadeData);
+            toast.success(
+              cascadeData
+                ? `Removed document & ${res?.removed_skills || 0} linked skill(s)`
+                : 'Removed document (skills kept)',
+            );
+            if (viewerCert?.id === deleteDocTarget.id) setViewerCert(null);
+            setDeleteDocTarget(null);
+            refetchAll();
+          } catch {
+            toast.error('Failed to remove document');
+          } finally {
+            setDeletingDoc(false);
+          }
+        }}
       />
     </PageContainer>
   );

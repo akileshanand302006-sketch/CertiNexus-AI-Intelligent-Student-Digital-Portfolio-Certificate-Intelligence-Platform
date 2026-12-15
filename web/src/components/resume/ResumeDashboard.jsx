@@ -14,10 +14,10 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import ResumeDocumentPreview from './ResumeDocumentPreview.jsx'
 
 const STATUS_BADGE = {
-  Draft: { bg: 'rgba(159, 218, 192, 0.12)', text: '#9FDAC0', border: 'rgba(159, 218, 192, 0.25)', icon: Clock },
-  'In Progress': { bg: 'rgba(245, 185, 66, 0.14)', text: '#F5B942', border: 'rgba(245, 185, 66, 0.35)', icon: Edit3 },
-  'Ready to Export': { bg: 'rgba(94, 190, 151, 0.16)', text: '#5EBE97', border: 'rgba(94, 190, 151, 0.4)', icon: CheckCircle2 },
-  Exported: { bg: 'rgba(46, 125, 91, 0.25)', text: '#D6F7E8', border: 'rgba(94, 190, 151, 0.55)', icon: FileCheck },
+  Draft: { bg: 'var(--surface-soft)', text: 'var(--text-2)', border: 'var(--border)', icon: Clock },
+  'In Progress': { bg: 'var(--champagne-soft)', text: 'var(--champagne-ink)', border: 'color-mix(in srgb, var(--champagne) 48%, transparent)', icon: Edit3 },
+  'Ready to Export': { bg: 'var(--mint-pale)', text: 'var(--text-on-mint)', border: 'color-mix(in srgb, var(--primary) 38%, transparent)', icon: CheckCircle2 },
+  Exported: { bg: 'var(--sky-soft)', text: 'var(--sky-ink)', border: 'color-mix(in srgb, var(--info) 38%, transparent)', icon: FileCheck },
 }
 
 export default function ResumeDashboard({
@@ -296,7 +296,7 @@ export default function ResumeDashboard({
                   onClick={() => onOpenEditor(r.id)}
                   style={{
                     height: '205px',
-                    background: 'rgba(7, 29, 22, 0.55)',
+                    background: 'var(--surface-soft)',
                     borderBottom: '1px solid var(--border)',
                     padding: '12px',
                     display: 'flex',
@@ -324,7 +324,7 @@ export default function ResumeDashboard({
                     style={{
                       position: 'absolute', top: '10px', right: '10px',
                       padding: '3px 8px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600,
-                      background: 'rgba(14, 59, 46, 0.85)', color: '#D6F7E8', border: '1px solid var(--border)',
+                      background: 'var(--surface-2)', color: 'var(--text-1)', border: '1px solid var(--border)', boxShadow: '0 2px 8px rgba(23,77,56,0.1)',
                     }}
                   >
                     v{r.current_version || 1} • {r.page_count || 1}p
@@ -498,9 +498,9 @@ export default function ResumeDashboard({
 
       {/* Quick Document Preview Modal */}
       {previewModal && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(5, 19, 14, 0.82)', backdropFilter: 'blur(10px)', display: 'flex', flexDirection: 'column', padding: '20px', overflowY: 'auto' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(14, 59, 46, 0.68)', backdropFilter: 'blur(10px)', display: 'flex', flexDirection: 'column', padding: '20px', overflowY: 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: '880px', width: '100%', margin: '0 auto 14px' }}>
-            <div style={{ color: '#F0F5F3', fontWeight: 700 }}>{previewModal.title} ({previewModal.page_size})</div>
+            <div style={{ color: '#FFFFFF', fontWeight: 700 }}>{previewModal.title} ({previewModal.page_size})</div>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button type="button" onClick={() => onExportResume(previewModal, 'pdf')} style={{ padding: '7px 14px', borderRadius: '10px', background: 'var(--primary)', border: '1px solid var(--primary-hi)', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>Download PDF</button>
               <button type="button" onClick={() => setPreviewModal(null)} style={{ padding: '7px 14px', borderRadius: '10px', background: 'rgba(255,255,255,0.1)', border: '1px solid var(--border)', color: '#fff', cursor: 'pointer' }}>Close</button>

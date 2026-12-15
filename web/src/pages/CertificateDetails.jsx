@@ -20,6 +20,7 @@ import SpotlightCard from '../components/common/SpotlightCard.jsx'
 import SpecularButton from '../components/common/SpecularButton.jsx'
 import AnimatedContent from '../components/common/AnimatedContent.jsx'
 import FadeContent from '../components/common/FadeContent.jsx'
+import { DeleteDocumentModal } from '../components/ui/DeleteDocumentModal.jsx'
 
 const cleanDisplayName = (name, fallback) => {
   if (name && typeof name === 'string') {
@@ -61,6 +62,7 @@ export default function CertificateDetails() {
   const [editingFieldVal, setEditingFieldVal] = useState('')
   const [addingFieldName, setAddingFieldName] = useState('')
   const [addingFieldVal, setAddingFieldVal] = useState('')
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
 
   const { data: cert, isLoading } = useQuery({
     queryKey: ['certificate', id],
@@ -132,12 +134,21 @@ export default function CertificateDetails() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: () => api.deleteCertificate(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['certificates'])
-      navigate('/certificates')
-      toast.success('Document removed')
+    mutationFn: (cascadeData = true) => api.deleteCertificate(id, cascadeData),
+    onSuccess: (res, cascadeData) => {
+      queryClient.invalidateQueries({ queryKey: ['certificates'] })
+      queryClient.invalidateQueries({ queryKey: ['portfolio'] })
+      queryClient.invalidateQueries({ queryKey: ['analytics'] })
+      queryClient.invalidateQueries({ queryKey: ['portfolio-skill-graph'] })
+      setDeleteModalOpen(false)
+      navigate('/portfolio')
+      toast.success(
+        cascadeData
+          ? `Removed file & cleaned ${res?.removed_skills || 0} linked skill(s)`
+          : 'Document file removed (extracted skills kept)',
+      )
     },
+    onError: () => toast.error('Unable to delete document'),
   })
 
   const copyOcrToClipboard = () => {
@@ -260,7 +271,7 @@ export default function CertificateDetails() {
           <SpecularButton
             variant="danger"
             size="xs"
-            onClick={() => { if (window.confirm('Delete this document record?')) deleteMutation.mutate() }}
+            onClick={() => setDeleteModalOpen(true)}
             style={{ padding: '6px 10px' }}
             title="Delete document"
           >
@@ -313,7 +324,7 @@ export default function CertificateDetails() {
                 style={{ padding: '6px 10px', width: 'auto', fontSize: '0.8rem' }}
               >
                 {CATEGORY_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt} style={{ background: '#0E3B2E', color: '#D6F7E8' }}>{opt}</option>
+                  <option key={opt} value={opt} style={{ background: 'var(--surface-2)', color: 'var(--text-1)' }}>{opt}</option>
                 ))}
               </select>
             )}
@@ -990,7 +1001,7 @@ export default function CertificateDetails() {
               </div>
             )}
 
-            <div style={{ borderRadius: '18px', overflow: 'auto', border: '1px solid var(--glass-border)', background: 'rgba(7, 29, 22, 0.58)', textAlign: 'center', minHeight: '380px', maxHeight: '520px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
+            <div style={{ borderRadius: '18px', overflow: 'auto', border: '1px solid var(--border)', background: 'var(--surface-soft)', textAlign: 'center', minHeight: '380px', maxHeight: '520px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
               {isImage ? (
                 <div style={{ position: 'relative', display: 'inline-block', transform: `scale(${zoomScale})`, transformOrigin: 'top center', transition: 'transform 0.2s ease' }}>
                   <img
@@ -1294,7 +1305,7 @@ export default function CertificateDetails() {
                     <div style={{
                       padding: '16px',
                       borderRadius: '14px',
-                      background: 'rgba(7, 29, 22, 0.58)',
+                      background: 'var(--surface-soft)',
                       border: '1px solid var(--glass-border)',
                       fontSize: '0.8rem',
                       lineHeight: 1.6,
@@ -1315,6 +1326,14 @@ export default function CertificateDetails() {
           </motion.div>
         </div>
       </AnimatedContent>
+
+      <DeleteDocumentModal
+        open={deleteModalOpen}
+        title={cert?.title || cert?.original_filename || 'Scanned Document'}
+        loading={deleteMutation.isPending}
+        onClose={() => !deleteMutation.isPending && setDeleteModalOpen(false)}
+        onConfirm={(cascadeData) => deleteMutation.mutate(cascadeData)}
+      />
     </div>
   )
 }

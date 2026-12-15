@@ -17,6 +17,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPExcep
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from app.models.ai_assistant import AIDocumentChunk
 
 from app.api.auth import get_current_user_dep
 from app.core.config import settings
@@ -913,19 +914,41 @@ async def update_certificate(
 
 
 
+def _parse_cert_skills(raw_skills) -> List[str]:
+    if not raw_skills:
+        return []
+    if isinstance(raw_skills, str):
+        try:
+            raw_skills = json.loads(raw_skills)
+        except Exception:
+            return []
+    if not isinstance(raw_skills, list):
+        return []
+    out: List[str] = []
+    for item in raw_skills:
+        if isinstance(item, str) and item.strip():
+            out.append(item.strip())
+        elif isinstance(item, dict) and str(item.get("name") or item.get("skill_name") or "").strip():
+            out.append(str(item.get("name") or item.get("skill_name")).strip())
+    return out
+
+
 @router.delete("/{certificate_id}")
 async def delete_certificate(
     certificate_id: str,
+    cascade_data: bool = Query(True, description="Also remove extracted skills, chunks, and derived records from this file"),
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """Delete a certificate."""
+    """Delete a certificate and optionally cascade-remove all extracted data linked to it."""
     cert = db.query(Certificate).filter(
         Certificate.id == certificate_id,
         Certificate.user_id == user.id,
     ).first()
     if not cert:
         raise HTTPException(404, "Certificate not found")
+
+    deleted_skills_lower = {s.lower() for s in _parse_cert_skills(cert.extracted_skills)}
 
     # Delete local file and Supabase Storage object
     if cert.file_path and os.path.exists(cert.file_path):
@@ -936,9 +959,54 @@ async def delete_certificate(
     if getattr(cert, "storage_path", ""):
         delete_object(cert.storage_bucket or settings.SUPABASE_DOCS_BUCKET, cert.storage_path)
 
+    removed_chunks = 0
+    removed_skills = 0
+
+    if cascade_data:
+        removed_chunks = (
+            db.query(AIDocumentChunk)
+            .filter(AIDocumentChunk.user_id == user.id, AIDocumentChunk.document_id == certificate_id)
+            .delete(synchronize_session=False)
+        )
+
     db.delete(cert)
+    db.flush()
+
+    if cascade_data:
+        remaining_certs = db.query(Certificate).filter(Certificate.user_id == user.id).all()
+        remaining_skill_counts: Dict[str, int] = {}
+        remaining_skill_source: Dict[str, str] = {}
+        for rc in remaining_certs:
+            for s in _parse_cert_skills(rc.extracted_skills):
+                k = s.lower()
+                remaining_skill_counts[k] = remaining_skill_counts.get(k, 0) + 1
+                remaining_skill_source.setdefault(k, rc.id)
+
+        user_skills = db.query(StudentSkill).filter(StudentSkill.user_id == user.id).all()
+        for sk in user_skills:
+            k = (sk.skill_name or "").strip().lower()
+            rem_count = remaining_skill_counts.get(k, 0)
+            if sk.source_certificate_id == certificate_id or k in deleted_skills_lower:
+                if rem_count <= 0:
+                    db.delete(sk)
+                    removed_skills += 1
+                else:
+                    sk.occurrence_count = rem_count
+                    if sk.source_certificate_id == certificate_id or sk.source_certificate_id is None:
+                        sk.source_certificate_id = remaining_skill_source.get(k)
+    else:
+        db.query(StudentSkill).filter(
+            StudentSkill.user_id == user.id,
+            StudentSkill.source_certificate_id == certificate_id,
+        ).update({StudentSkill.source_certificate_id: None}, synchronize_session=False)
+
     db.commit()
-    return {"status": "deleted"}
+    return {
+        "status": "deleted",
+        "cascade_data": cascade_data,
+        "removed_skills": removed_skills,
+        "removed_chunks": removed_chunks,
+    }
 
 
 @router.get("/{certificate_id}/processing-status", response_model=ProcessingStatus)

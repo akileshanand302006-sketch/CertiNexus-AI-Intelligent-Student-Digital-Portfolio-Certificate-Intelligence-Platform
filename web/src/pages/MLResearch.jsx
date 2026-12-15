@@ -122,21 +122,24 @@ export default function MLResearch() {
           value={models.length || 'Not evaluated'}
           helper="Registered classifiers compared"
           icon={Cpu}
-          iconColor="var(--primary-hi)"
+          iconColor="var(--ai)"
+          iconBg="var(--ai-soft)"
         />
         <StatCard
           label="Best Measured Accuracy"
           value={formatMetric(comparison?.best_accuracy ?? overview?.best_accuracy ?? rvlMetrics?.accuracy)}
           helper="Measured holdout evaluation"
           icon={ShieldCheck}
-          iconColor="var(--info)"
+          iconColor="var(--success)"
+          iconBg="var(--mint-pale)"
         />
         <StatCard
           label="RVL-CDIP Classes"
           value={rvlCdip?.num_classes ?? rvlCdip?.classes?.length ?? 'Not evaluated'}
           helper={rvlCdip?.dataset_name || 'Visual document benchmark'}
           icon={Layers}
-          iconColor="#38BDF8"
+          iconColor="var(--info)"
+          iconBg="var(--info-soft)"
         />
         <StatCard
           label="Dataset Storage Used"
@@ -144,6 +147,7 @@ export default function MLResearch() {
           helper="Hard limit: 40 GB budget"
           icon={Database}
           iconColor="var(--warn)"
+          iconBg="var(--champagne-soft)"
         />
       </section>
 

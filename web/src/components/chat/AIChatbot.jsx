@@ -6,8 +6,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  MessageSquare, X, Send, Sparkles, Award, RotateCcw,
-  Bot, User, ChevronDown, Minimize2, ExternalLink
+  X, Send, Sparkles, Award, RotateCcw,
+  Bot, ExternalLink
 } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import api from '../../lib/api.js'
@@ -15,6 +15,7 @@ import { useAuth } from '../../lib/auth.jsx'
 import GlassSurface from '../common/GlassSurface.jsx'
 import SpotlightCard from '../common/SpotlightCard.jsx'
 import SpecularButton from '../common/SpecularButton.jsx'
+import MarkdownMessageRenderer from './MarkdownMessageRenderer.jsx'
 
 export default function AIChatbot() {
   const { user } = useAuth()
@@ -101,7 +102,7 @@ export default function AIChatbot() {
       if (res.suggested_questions && res.suggested_questions.length > 0) {
         setSuggestedQuestions(res.suggested_questions)
       }
-    } catch (err) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         {
@@ -125,43 +126,7 @@ export default function AIChatbot() {
     ])
   }
 
-  const renderFormattedText = (text) => {
-    // Quick simple markdown renderer for bold, lists, and line breaks
-    const lines = text.split('\n')
-    return lines.map((line, idx) => {
-      if (line.startsWith('### ')) {
-        return (
-          <h4 key={idx} style={{ fontSize: '0.95rem', fontWeight: 700, margin: '8px 0 4px', color: 'var(--brand-ice)' }}>
-            {line.replace('### ', '')}
-          </h4>
-        )
-      }
-      if (line.startsWith('• ') || line.startsWith('- ')) {
-        const content = line.substring(2)
-        return (
-          <div key={idx} style={{ display: 'flex', gap: '6px', margin: '3px 0', alignItems: 'flex-start' }}>
-            <span style={{ color: 'var(--brand-ice)', lineHeight: 1.4 }}>•</span>
-            <span style={{ flex: 1 }} dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(content) }} />
-          </div>
-        )
-      }
-      if (line.trim() === '---') {
-        return <hr key={idx} style={{ border: 'none', borderTop: '1px solid var(--glass-border)', margin: '8px 0' }} />
-      }
-      if (!line.trim()) {
-        return <div key={idx} style={{ height: '6px' }} />
-      }
-      return (
-        <p key={idx} style={{ margin: '3px 0' }} dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(line) }} />
-      )
-    })
-  }
-
-  const formatInlineMarkdown = (str) => {
-    return str
-      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.*?)\*/g, '<em>$1</em>')
-  }
+  const renderFormattedText = (text) => <MarkdownMessageRenderer content={text || ''} />
 
   // Do not render floating widget on dedicated AI Assistant tab
   if (location.pathname === '/assistant') return null
@@ -171,64 +136,42 @@ export default function AIChatbot() {
       {/* Floating Launcher Button */}
       <AnimatePresence>
         {!isOpen && (
-          <motion.div
+          <motion.button
+            type="button"
             initial={{ scale: 0, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0, opacity: 0 }}
+            whileHover={{ y: -2, scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={() => setIsOpen(true)}
+            aria-label="Open CertiNexus AI Assistant"
+            title="Open CertiNexus AI Assistant"
             style={{
               position: 'fixed',
               bottom: 28,
               right: 28,
-              zIndex: 9999,
+              zIndex: 10020,
+              padding: '11px 18px',
+              borderRadius: '9999px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '9px',
+              background: 'linear-gradient(180deg, #2E7D5B 0%, #174D38 100%)',
+              color: '#FFFFFF',
+              border: '1px solid rgba(255, 255, 255, 0.22)',
+              boxShadow: '0 12px 30px -6px rgba(23, 77, 56, 0.45)',
+              cursor: 'pointer',
+              pointerEvents: 'auto',
             }}
           >
-            <GlassSurface
-              width="auto"
-              height="auto"
-              borderRadius={50}
-              borderWidth={0.07}
-              brightness={50}
-              opacity={0.93}
-              blur={11}
-              displace={0.45}
-              backgroundOpacity={0.18}
-              saturation={1.25}
-              distortionScale={-160}
-              redOffset={0}
-              greenOffset={10}
-              blueOffset={20}
-              refraction
-              renderer="auto"
-              style={{ boxShadow: '0 8px 32px rgba(94, 190, 151, 0.35)' }}
-            >
-            <SpecularButton
-              variant="primary"
-              size="sm"
-              radius={50}
-              onClick={() => setIsOpen(true)}
-              aria-label="Open CertiNexus AI Assistant"
-              style={{
-                padding: '10px 18px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '9px',
-                background: 'linear-gradient(180deg, #5EBE97 0%, #2E7D5B 100%)',
-                color: '#071D16',
-                border: '1px solid rgba(94, 190, 151, 0.55)',
-                boxShadow: '0 10px 28px -6px rgba(94, 190, 151, 0.48)',
-              }}
-              title="Open CertiNexus AI Assistant"
-            >
-              <div style={{ position: 'relative' }}>
-                <Bot size={18} />
-                <span className="status-beacon" style={{ position: 'absolute', top: -3, right: -3, width: 7, height: 7 }} />
-              </div>
-              <span style={{ fontFamily: "'Sora', sans-serif", fontWeight: 700, fontSize: '0.84rem', letterSpacing: '0.01em' }}>
-                AI Assistant
-              </span>
-            </SpecularButton>
-            </GlassSurface>
-          </motion.div>
+            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+              <Bot size={18} />
+              <span className="status-beacon" style={{ position: 'absolute', top: -3, right: -3, width: 7, height: 7 }} />
+            </div>
+            <span style={{ fontFamily: "'Sora', sans-serif", fontWeight: 700, fontSize: '0.84rem', letterSpacing: '0.01em' }}>
+              AI Assistant
+            </span>
+          </motion.button>
         )}
       </AnimatePresence>
 
@@ -261,20 +204,20 @@ export default function AIChatbot() {
                 flexDirection: 'column',
                 borderRadius: '28px',
                 overflow: 'hidden',
-                boxShadow: '0 24px 64px rgba(7, 29, 22, 0.72), 0 0 32px rgba(94, 190, 151, 0.18)',
-                background: 'var(--surface-1, #0E3B2E)',
-                border: '1px solid var(--border-strong, rgba(94, 190, 151, 0.42))',
+                boxShadow: 'var(--shadow-elevated)',
+                background: 'var(--surface-1)',
+                border: '1px solid var(--border-strong)',
               }}
             >
             {/* Header */}
             <div
               style={{
                 padding: '16px 20px',
-                borderBottom: '1px solid var(--glass-border)',
+                borderBottom: '1px solid var(--border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                background: 'rgba(255, 255, 255, 0.03)',
+                background: 'var(--surface-2)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -283,12 +226,12 @@ export default function AIChatbot() {
                     width: 36,
                     height: 36,
                     borderRadius: '12px',
-                    background: 'linear-gradient(135deg, #2E7D5B, #5EBE97)',
+                    background: 'var(--ai-soft)',
+                    border: '1px solid color-mix(in srgb, var(--lavender) 75%, var(--border))',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#071D16',
-                    boxShadow: '0 2px 10px rgba(94, 190, 151, 0.35)',
+                    color: 'var(--ai)',
                   }}
                 >
                   <Sparkles size={18} />
@@ -309,6 +252,17 @@ export default function AIChatbot() {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <SpecularButton
+                  variant="icon"
+                  onClick={() => {
+                    setIsOpen(false)
+                    navigate('/assistant')
+                  }}
+                  title="Open Full AI Workspace"
+                  style={{ width: 30, height: 30 }}
+                >
+                  <ExternalLink size={13} />
+                </SpecularButton>
                 <SpecularButton
                   variant="icon"
                   onClick={handleClear}
@@ -361,14 +315,14 @@ export default function AIChatbot() {
                         borderRadius: isUser ? '20px 20px 4px 20px' : '20px 20px 20px 4px',
                         background: isUser
                           ? 'linear-gradient(135deg, #2E7D5B, #174D38)'
-                          : 'rgba(214, 247, 232, 0.06)',
-                        border: isUser ? '1px solid rgba(94, 190, 151, 0.35)' : '1px solid var(--glass-border)',
-                        color: isUser ? '#D6F7E8' : 'var(--text-primary)',
+                          : 'var(--surface-2)',
+                        border: isUser ? '1px solid rgba(23, 77, 56, 0.35)' : '1px solid var(--border)',
+                        color: isUser ? '#FFFFFF' : 'var(--text-1)',
                         fontSize: '0.86rem',
                         lineHeight: 1.55,
                         boxShadow: isUser
-                          ? '0 4px 16px rgba(46, 125, 91, 0.32)'
-                          : '0 2px 10px rgba(7, 29, 22, 0.16)',
+                          ? '0 4px 16px rgba(46, 125, 91, 0.25)'
+                          : 'var(--shadow-card)',
                       }}
                     >
                       {isUser ? m.text : renderFormattedText(m.text)}
@@ -417,16 +371,16 @@ export default function AIChatbot() {
                     alignSelf: 'flex-start',
                     padding: '10px 16px',
                     borderRadius: '16px',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid var(--glass-border)',
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '6px',
                   }}
                 >
-                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#D6F7E8', animation: 'pulse 1s infinite' }} />
-                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#5EBE97', animation: 'pulse 1s infinite 0.2s' }} />
-                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#2E7D5B', animation: 'pulse 1s infinite 0.4s' }} />
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--ai)', animation: 'pulse 1s infinite' }} />
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--primary)', animation: 'pulse 1s infinite 0.2s' }} />
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--champagne)', animation: 'pulse 1s infinite 0.4s' }} />
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '4px' }}>
                     Consulting your certificate vault...
                   </span>
@@ -441,8 +395,8 @@ export default function AIChatbot() {
               <div
                 style={{
                   padding: '8px 16px',
-                  borderTop: '1px solid var(--glass-border)',
-                  background: 'rgba(23, 77, 56, 0.42)',
+                  borderTop: '1px solid var(--border)',
+                  background: 'var(--surface-soft)',
                   display: 'flex',
                   gap: '6px',
                   overflowX: 'auto',
@@ -478,8 +432,8 @@ export default function AIChatbot() {
               }}
               style={{
                 padding: '12px 16px',
-                borderTop: '1px solid var(--glass-border)',
-                background: 'rgba(255, 255, 255, 0.02)',
+                borderTop: '1px solid var(--border)',
+                background: 'var(--surface-2)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px',

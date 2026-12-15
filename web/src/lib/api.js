@@ -111,8 +111,8 @@ class ApiClient {
   getCertificateReportUrl(id, format = 'pdf', disposition = 'attachment') {
     return `${this.baseUrl}/certificates/${id}/report?format=${format}&disposition=${disposition}`
   }
-  deleteCertificate(id) {
-    return this.request(`/certificates/${id}`, { method: 'DELETE' })
+  deleteCertificate(id, cascadeData = true) {
+    return this.request(`/certificates/${id}?cascade_data=${cascadeData ? 'true' : 'false'}`, { method: 'DELETE' })
   }
   getProcessingStatus(id) { return this.request(`/certificates/${id}/processing-status`) }
   confirmCertificate(id) {
@@ -170,6 +170,12 @@ class ApiClient {
   getPortfolioSkillGraph() { return this.request('/portfolio/skill-graph') }
   getAcademicTrajectory() { return this.request('/portfolio/academic-trajectory') }
   getPortfolioReportUrl() { return `${this.baseUrl}/portfolio/report?disposition=attachment` }
+  deleteSkill(skillName) {
+    return this.request(`/portfolio/skills/${encodeURIComponent(skillName)}`, { method: 'DELETE' })
+  }
+  cleanupEmptyData(options = {}) {
+    return this.request('/portfolio/cleanup-empty', { method: 'POST', body: JSON.stringify(options) })
+  }
 
   // Search
   searchCertificates(query, category) {
@@ -277,6 +283,113 @@ class ApiClient {
 
   getChatSuggestions() {
     return this.request('/chat/suggestions')
+  }
+
+  // AI Assistant Workspace (Streaming, Multi-LLM, RAG, Tools, Memory, Settings, Export)
+  getAiModels() { return this.request('/chat/models') }
+  getAiSettings() { return this.request('/chat/settings') }
+  updateAiSettings(data) {
+    return this.request('/chat/settings', { method: 'PUT', body: JSON.stringify(data) })
+  }
+  listAiConversations({ q = '', folderId = '', archived = false } = {}) {
+    const params = new URLSearchParams()
+    if (q) params.set('q', q)
+    if (folderId) params.set('folder_id', folderId)
+    if (archived) params.set('archived', 'true')
+    const qs = params.toString()
+    return this.request(`/chat/conversations${qs ? `?${qs}` : ''}`)
+  }
+  createAiConversation(data = {}) {
+    return this.request('/chat/conversations', { method: 'POST', body: JSON.stringify(data) })
+  }
+  getAiConversation(convId) {
+    return this.request(`/chat/conversations/${convId}`)
+  }
+  patchAiConversation(convId, data) {
+    return this.request(`/chat/conversations/${convId}`, { method: 'PATCH', body: JSON.stringify(data) })
+  }
+  deleteAiConversation(convId) {
+    return this.request(`/chat/conversations/${convId}`, { method: 'DELETE' })
+  }
+  duplicateAiConversation(convId) {
+    return this.request(`/chat/conversations/${convId}/duplicate`, { method: 'POST' })
+  }
+  async exportAiConversation(convId, title = 'chat', format = 'md') {
+    const safeName = (title || 'chat').replace(/[^a-z0-9-_]/gi, '_')
+    return this.downloadAuthenticatedFile(
+      `${this.baseUrl}/chat/conversations/${convId}/export?format=${format}`,
+      `${safeName}.${format}`,
+      { method: 'GET' }
+    )
+  }
+  uploadAiAttachment(convId, file) {
+    const fd = new FormData()
+    fd.append('file', file)
+    return this.request(`/chat/conversations/${convId}/attachments`, { method: 'POST', body: fd })
+  }
+  setAiMessageFeedback(messageId, feedback) {
+    return this.request(`/chat/messages/${messageId}/feedback`, { method: 'POST', body: JSON.stringify({ feedback }) })
+  }
+  deleteAiMessage(messageId) {
+    return this.request(`/chat/messages/${messageId}`, { method: 'DELETE' })
+  }
+  listAiMemories() { return this.request('/chat/memory') }
+  addAiMemory(memoryContent, memoryType = 'career') {
+    return this.request('/chat/memory', {
+      method: 'POST',
+      body: JSON.stringify({ memory_content: memoryContent, memory_type: memoryType }),
+    })
+  }
+  deleteAiMemory(memId) { return this.request(`/chat/memory/${memId}`, { method: 'DELETE' }) }
+  reindexAiRag() { return this.request('/chat/rag/reindex', { method: 'POST' }) }
+  getAiObservability() { return this.request('/chat/observability') }
+
+  async streamAiMessage(convId, payload, { signal, onEvent } = {}) {
+    const headers = { 'Content-Type': 'application/json' }
+    const token = this.getToken()
+    if (token) headers['Authorization'] = `Bearer ${token}`
+    const resp = await fetch(`${this.baseUrl}/chat/conversations/${convId}/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal,
+    })
+    if (resp.status === 401) {
+      this.clearTokens()
+      window.location.href = '/login'
+      throw new Error('Authentication expired')
+    }
+    if (!resp.ok) {
+      const errJson = await resp.json().catch(() => ({}))
+      throw new Error(errJson.detail || `Streaming failed (HTTP ${resp.status})`)
+    }
+    const reader = resp.body?.getReader()
+    if (!reader) throw new Error('ReadableStream not available in this browser')
+    const decoder = new TextDecoder()
+    let buffer = ''
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const blocks = buffer.split('\n\n')
+      buffer = blocks.pop() || ''
+      for (const blk of blocks) {
+        if (!blk.trim()) continue
+        let evName = 'message'
+        let dataStr = ''
+        for (const ln of blk.split('\n')) {
+          if (ln.startsWith('event:')) evName = ln.slice(6).trim()
+          else if (ln.startsWith('data:')) dataStr += ln.slice(5).trim()
+        }
+        if (dataStr) {
+          try {
+            onEvent?.(evName, JSON.parse(dataStr))
+          } catch {
+            // ignore partial malformed line
+          }
+        }
+      }
+    }
   }
 
   // Admin / ML Research

@@ -22,24 +22,24 @@ export function StatusBadge({ status, verified, size = 'sm' }) {
             : 'Indexed'
 
   const color = isVerified
-    ? 'var(--brand-emerald)'
+    ? 'var(--success)'
     : isProcessing
-      ? '#5EBE97'
+      ? 'var(--ai)'
       : isReview
-        ? 'var(--brand-amber)'
+        ? 'var(--warn)'
         : s === 'failed'
-          ? 'var(--brand-rose)'
+          ? 'var(--danger)'
           : 'var(--text-secondary)'
 
   const bg = isVerified
-    ? 'rgba(94, 190, 151, 0.12)'
+    ? 'var(--success-soft)'
     : isProcessing
-      ? 'rgba(94, 190, 151, 0.16)'
+      ? 'var(--ai-soft)'
       : isReview
-        ? 'rgba(245, 158, 11, 0.12)'
+        ? 'var(--warn-soft)'
         : s === 'failed'
-          ? 'rgba(244, 63, 94, 0.12)'
-          : 'var(--glass-pill)'
+          ? 'var(--danger-soft)'
+          : 'var(--surface-soft)'
 
   const Icon = isVerified ? CheckCircle2 : isReview ? AlertCircle : Clock
 
@@ -52,7 +52,7 @@ export function StatusBadge({ status, verified, size = 'sm' }) {
         padding: size === 'xs' ? '2px 7px' : '3px 9px',
         borderRadius: '999px',
         background: bg,
-        border: `1px solid ${color}33`,
+        border: `1px solid color-mix(in srgb, ${color} 26%, transparent)`,
         color,
         fontSize: size === 'xs' ? '0.64rem' : '0.7rem',
         fontWeight: 600,

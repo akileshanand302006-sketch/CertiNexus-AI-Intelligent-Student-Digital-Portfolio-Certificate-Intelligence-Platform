@@ -68,7 +68,7 @@ def get_db():
 
 def create_tables():
     """Ensure SQLAlchemy metadata tables exist (safe no-op when already applied via migrations)."""
-    from app.models import certificate, resume, user  # noqa: F401 — register ORM metadata
+    from app.models import ai_assistant, certificate, resume, user  # noqa: F401 — register ORM metadata
 
     Base.metadata.create_all(bind=engine)
 

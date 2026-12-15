@@ -510,8 +510,8 @@ export default function CoverLetterStudio({
           <div
             style={{
               borderRadius: '12px',
-              border: '1px solid rgba(94, 190, 151, 0.35)',
-              background: 'rgba(23, 77, 56, 0.16)',
+              border: '1px solid color-mix(in srgb, var(--lavender) 60%, var(--border))',
+              background: 'var(--ai-soft)',
               padding: '12px',
               display: 'flex',
               flexDirection: 'column',
@@ -519,7 +519,7 @@ export default function CoverLetterStudio({
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--primary-hi)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--ai)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                 <Sparkles size={14} /> AI Cover Letter Assistant (Grounded in Verified Resume Facts)
               </span>
               <button
@@ -548,11 +548,11 @@ export default function CoverLetterStudio({
               <div
                 style={{
                   marginTop: '6px', padding: '12px', borderRadius: '10px',
-                  background: 'rgba(10, 26, 20, 0.72)', border: '1px solid var(--primary-hi)',
+                  background: 'var(--surface-2)', border: '1px solid var(--border-strong)',
                   display: 'flex', flexDirection: 'column', gap: '8px',
                 }}
               >
-                <div style={{ fontSize: '12px', fontWeight: 700, color: '#D6F7E8' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--primary)' }}>
                   Proposed AI Draft — Review Before Accepting
                 </div>
                 <div style={{ fontSize: '11.5px', color: 'var(--text-3)' }}>
@@ -792,7 +792,7 @@ const inputStyle = {
   padding: '8px 10px',
   borderRadius: '9px',
   border: '1px solid var(--border)',
-  background: 'rgba(10, 26, 20, 0.45)',
+  background: 'var(--surface-2)',
   color: 'var(--text-1)',
   fontSize: '13px',
   outline: 'none',

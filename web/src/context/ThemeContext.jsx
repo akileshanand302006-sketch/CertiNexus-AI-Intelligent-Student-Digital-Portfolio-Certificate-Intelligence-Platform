@@ -5,17 +5,17 @@ const ThemeContext = createContext()
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(() => {
     try {
-      const saved = localStorage.getItem('certinexus_theme')
+      const saved = localStorage.getItem('certinexus_theme_v2')
       if (saved === 'dark' || saved === 'light' || saved === 'system') return saved
     } catch {}
-    return 'dark'
+    return 'light'
   })
 
   const [resolvedTheme, setResolvedTheme] = useState(() => {
     if (theme === 'system') {
       return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
     }
-    return theme || 'dark'
+    return theme || 'light'
   })
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export function ThemeProvider({ children }) {
       document.documentElement.setAttribute('data-theme', active)
       document.body.setAttribute('data-theme', active)
       try {
-        localStorage.setItem('certinexus_theme', theme)
+        localStorage.setItem('certinexus_theme_v2', theme)
       } catch {}
     }
 

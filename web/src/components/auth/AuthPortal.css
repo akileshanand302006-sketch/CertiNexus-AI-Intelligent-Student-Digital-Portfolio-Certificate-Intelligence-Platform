@@ -47,12 +47,12 @@
 }
 
 [data-theme="light"] .cn-portal {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: rgba(23, 77, 56, 0.16);
+  background: rgba(248, 247, 240, 0.96);
+  border-color: rgba(38, 58, 48, 0.14);
   box-shadow:
-    0 24px 64px -18px rgba(7, 29, 22, 0.22),
-    0 0 28px -10px rgba(46, 125, 91, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 24px 64px -18px rgba(23, 77, 56, 0.2),
+    0 0 28px -10px rgba(46, 125, 91, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 /* Form Panes */
@@ -120,9 +120,9 @@
 }
 
 [data-theme="light"] .cn-brand-chip {
-  background: #ECF7F2;
-  border-color: rgba(23, 77, 56, 0.2);
-  color: #0E3B2E;
+  background: #EEF3EC;
+  border-color: rgba(38, 58, 48, 0.14);
+  color: #174D38;
 }
 
 .cn-icon-btn {
@@ -146,8 +146,8 @@
 }
 
 [data-theme="light"] .cn-icon-btn {
-  background: #ECF7F2;
-  border-color: rgba(23, 77, 56, 0.18);
+  background: #EEF3EC;
+  border-color: rgba(38, 58, 48, 0.14);
   color: #174D38;
 }
 
@@ -163,18 +163,18 @@
 }
 
 [data-theme="light"] .cn-title {
-  color: #071D16;
+  color: #263A30;
 }
 
 .cn-sub {
   margin: 0 0 18px;
   font-size: 0.9rem;
   line-height: 1.45;
-  color: #9FDAC0;
+  color: #CBE3D7;
 }
 
 [data-theme="light"] .cn-sub {
-  color: #3A5248;
+  color: #526258;
 }
 
 /* Form Elements */
@@ -228,9 +228,9 @@
 }
 
 [data-theme="light"] .cn-input {
-  color: #071D16;
-  background: #F4FBF7;
-  border-color: rgba(23, 77, 56, 0.2);
+  color: #263A30;
+  background: #FFFFFF;
+  border-color: rgba(38, 58, 48, 0.16);
 }
 
 [data-theme="light"] .cn-input::placeholder {

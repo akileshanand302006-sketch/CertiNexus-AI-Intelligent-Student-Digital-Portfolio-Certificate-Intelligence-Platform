@@ -21,6 +21,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UploadCloud,
   User,
   Vote,
@@ -43,6 +44,7 @@ import { ElectricBorder } from '../components/reactbits/SurfaceEffects.jsx';
 import BorderGlow from '../components/common/BorderGlow.jsx';
 import SpotlightCard from '../components/common/SpotlightCard.jsx';
 import SpecularButton from '../components/common/SpecularButton.jsx';
+import { ConfirmPopupModal, DeleteDocumentModal } from '../components/ui/DeleteDocumentModal.jsx';
 
 const SUPPORTED_DOCS = [
   { id: 'aadhaar', group: 'gov', label: 'Aadhaar Card (UIDAI)', sub: 'PII-masked 12-digit UID, VID & QR fields', icon: Fingerprint, color: '#38BDF8' },
@@ -103,7 +105,7 @@ const IN_PROGRESS_STATUSES = new Set([
 
 export default function CertificateUpload() {
   const { user } = useAuth();
-  const { isDark } = useTheme() ?? { isDark: true };
+  const { isDark } = useTheme() ?? { isDark: false };
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { certificates, refetchAll } = useSkillStats();
@@ -122,6 +124,10 @@ export default function CertificateUpload() {
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
   const [recentViewerCert, setRecentViewerCert] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingDoc, setDeletingDoc] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleaningEmpty, setCleaningEmpty] = useState(false);
 
   const eventSourceRef = useRef(null);
   const pollTimerRef = useRef(null);
@@ -384,20 +390,20 @@ export default function CertificateUpload() {
                   glowRadius={28}
                   glowIntensity={0.9}
                   animated
-                  backgroundColor={isDark ? '#0E3B2E' : '#ECFBF3'}
-                  colors={isDark ? ['#5EBE97', '#2E7D5B', '#D6F7E8'] : ['#174D38', '#2E7D5B', '#5EBE97']}
+                  backgroundColor={isDark ? '#144432' : '#F8F7F0'}
+                  colors={isDark ? ['#5EBE97', '#D5B779', '#C8BCE8'] : ['#2E7D5B', '#D5B779', '#477EAA']}
                   glowColor="155 64 52"
                 >
-                <ElectricBorder color="#5EBE97" borderRadius={16}>
+                <ElectricBorder color="var(--primary)" borderRadius={16}>
                   <div
                     {...getRootProps()}
                     style={{
                       padding: '36px 24px',
                       borderRadius: '16px',
-                      border: `1.5px dashed ${isDragActive ? 'var(--primary-hi)' : 'var(--border-strong)'}`,
+                      border: `1.5px dashed ${isDragActive ? 'var(--primary)' : 'var(--border-strong)'}`,
                       background: isDragActive
-                        ? 'color-mix(in srgb, var(--primary) 18%, var(--surface-2))'
-                        : 'linear-gradient(155deg, rgba(23, 77, 56, 0.88) 0%, rgba(14, 59, 46, 0.94) 100%)',
+                        ? 'var(--mint-pale)'
+                        : 'linear-gradient(155deg, var(--surface-2) 0%, var(--surface-1) 60%, var(--surface-soft) 100%)',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
@@ -459,13 +465,13 @@ export default function CertificateUpload() {
                         {Math.max(5, Math.min(99, stageProgress))}%
                       </span>
                     </div>
-                    <div style={{ height: '7px', borderRadius: '999px', background: 'rgba(7, 29, 22, 0.55)', overflow: 'hidden', border: '1px solid var(--border)' }}>
+                    <div style={{ height: '7px', borderRadius: '999px', background: 'var(--surface-muted)', overflow: 'hidden', border: '1px solid var(--border)' }}>
                       <div
                         style={{
                           width: `${Math.max(5, Math.min(99, stageProgress))}%`,
                           height: '100%',
                           borderRadius: '999px',
-                          background: 'linear-gradient(90deg, #2E7D5B, #5EBE97, #D6F7E8)',
+                          background: 'linear-gradient(90deg, var(--primary), var(--mint), var(--champagne))',
                           transition: 'width 320ms cubic-bezier(0.22, 1, 0.36, 1)',
                         }}
                       />
@@ -890,7 +896,7 @@ export default function CertificateUpload() {
         <div className="ei-col-5" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <SectionCard
             title="Supported Schema Classifiers"
-            subtitle="Dedicated extraction pipelines tailored per document type"
+            subtitle="Compact overview of auto-detected document schemas"
             icon={ShieldCheck}
           >
             <SegmentedTabs
@@ -899,40 +905,47 @@ export default function CertificateUpload() {
               onChange={setCategoryGroup}
               stretch
               tabs={[
-                { id: 'all', label: 'All Types', count: SUPPORTED_DOCS.length },
-                { id: 'gov', label: 'Gov & ID Cards', count: SUPPORTED_DOCS.filter((d) => d.group === 'gov').length },
-                { id: 'academic', label: 'Academic & Career', count: SUPPORTED_DOCS.filter((d) => d.group === 'academic').length },
+                { id: 'all', label: 'All', count: SUPPORTED_DOCS.length },
+                { id: 'gov', label: 'ID Cards', count: SUPPORTED_DOCS.filter((d) => d.group === 'gov').length },
+                { id: 'academic', label: 'Academic', count: SUPPORTED_DOCS.filter((d) => d.group === 'academic').length },
               ]}
             />
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                gap: '7px',
+                marginTop: '10px',
+              }}
+            >
               {filteredSupported.map((item) => {
                 const Icon = item.icon;
                 return (
-                  <SpotlightCard
+                  <button
                     key={item.id}
-                    shape="circle"
-                    spotlightSize={180}
-                    intensity={0.14}
-                    borderGlow={0.55}
-                    proximity={65}
-                    flare
+                    type="button"
                     onClick={openFilePicker}
+                    className="ei-card-interactive"
+                    title={item.sub}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '12px',
-                      padding: '10px 12px',
-                      borderRadius: '11px',
+                      gap: '9px',
+                      padding: '8px 10px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-2)',
                       cursor: 'pointer',
                       textAlign: 'left',
+                      minWidth: 0,
                     }}
                   >
                     <span
                       style={{
-                        width: '34px',
-                        height: '34px',
-                        borderRadius: '9px',
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '7px',
                         background: `color-mix(in srgb, ${item.color} 15%, transparent)`,
                         color: item.color,
                         display: 'inline-flex',
@@ -941,14 +954,21 @@ export default function CertificateUpload() {
                         flexShrink: 0,
                       }}
                     >
-                      <Icon size={16} />
+                      <Icon size={13} />
                     </span>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-1)' }}>{item.label}</div>
-                      <div style={{ fontSize: '0.73rem', color: 'var(--text-3)' }}>{item.sub}</div>
-                    </div>
-                    <ArrowRight size={13} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
-                  </SpotlightCard>
+                    <span
+                      style={{
+                        fontSize: '0.77rem',
+                        fontWeight: 600,
+                        color: 'var(--text-1)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {item.label}
+                    </span>
+                  </button>
                 );
               })}
             </div>
@@ -957,15 +977,28 @@ export default function CertificateUpload() {
           {recentScans.length > 0 && (
             <SectionCard
               title="Recent Scans"
-              subtitle="Click any recent credential to review its extracted data"
+              subtitle="Click to preview or delete scanned documents"
               icon={Award}
+              actions={(
+                <button
+                  type="button"
+                  onClick={() => setCleanupOpen(true)}
+                  className="ei-btn-ghost"
+                  style={{ height: '30px', padding: '0 9px', fontSize: '0.72rem', color: 'var(--danger)' }}
+                >
+                  <Trash2 size={12} />
+                  <span>Clear Empty</span>
+                </button>
+              )}
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {recentScans.map((cert) => (
-                  <button
+                  <div
                     key={cert.id}
-                    type="button"
                     onClick={() => setRecentViewerCert(cert)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === 'Enter' && setRecentViewerCert(cert)}
                     className="ei-card-interactive"
                     style={{
                       display: 'flex',
@@ -980,7 +1013,7 @@ export default function CertificateUpload() {
                       textAlign: 'left',
                     }}
                   >
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {cleanDocumentTitle(cert)}
                       </div>
@@ -988,12 +1021,37 @@ export default function CertificateUpload() {
                         <CategoryBadge category={cert.category} documentType={cert.document_type} />
                       </div>
                     </div>
-                    {cert.ai_confidence != null && (
-                      <div style={{ width: '80px', flexShrink: 0 }}>
-                        <ConfidenceMeter confidence={cert.ai_confidence} />
-                      </div>
-                    )}
-                  </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                      {cert.ai_confidence != null && (
+                        <div style={{ width: '74px' }}>
+                          <ConfidenceMeter confidence={cert.ai_confidence} />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Delete scanned document"
+                        title="Delete scanned document"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteTarget(cert);
+                        }}
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--border)',
+                          background: 'var(--surface-1)',
+                          color: 'var(--danger)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
                 ))}
               </div>
             </SectionCard>
@@ -1006,7 +1064,66 @@ export default function CertificateUpload() {
         open={Boolean(recentViewerCert)}
         onOpenChange={(open) => !open && setRecentViewerCert(null)}
         user={user}
+        onDelete={(c) => setDeleteTarget(c)}
         onNavigateInspector={(id) => navigate(`/certificates/${id}`)}
+      />
+
+      <DeleteDocumentModal
+        open={Boolean(deleteTarget)}
+        title={deleteTarget ? cleanDocumentTitle(deleteTarget) : ''}
+        loading={deletingDoc}
+        onClose={() => !deletingDoc && setDeleteTarget(null)}
+        onConfirm={async (cascadeData) => {
+          if (!deleteTarget) return;
+          setDeletingDoc(true);
+          try {
+            const res = await api.deleteCertificate(deleteTarget.id, cascadeData);
+            toast.success(
+              cascadeData
+                ? `Removed file & cleaned ${res?.removed_skills || 0} linked skill(s)`
+                : 'File removed (extracted skills kept)',
+            );
+            if (recentViewerCert?.id === deleteTarget.id) setRecentViewerCert(null);
+            if (result?.id === deleteTarget.id) resetScanner();
+            setDeleteTarget(null);
+            refetchAll();
+          } catch {
+            toast.error('Failed to remove scanned file');
+          } finally {
+            setDeletingDoc(false);
+          }
+        }}
+      />
+
+      <ConfirmPopupModal
+        open={cleanupOpen}
+        title="Clear Empty & Failed Scans?"
+        description="Remove failed/empty scan records, orphaned skills, and orphaned document chunks."
+        confirmLabel="Clear Empty Data"
+        tone="warn"
+        loading={cleaningEmpty}
+        onClose={() => !cleaningEmpty && setCleanupOpen(false)}
+        onConfirm={async () => {
+          setCleaningEmpty(true);
+          try {
+            const res = await api.cleanupEmptyData({
+              prune_orphaned_skills: true,
+              prune_empty_certificates: true,
+              prune_empty_chats: false,
+            });
+            toast.success(
+              res?.total_removed > 0
+                ? `Cleaned ${res.deleted_certificates} empty scan(s) & ${res.deleted_skills} orphaned skill(s)`
+                : 'No empty scan data found',
+            );
+            setCleanupOpen(false);
+            refetchAll();
+          } catch {
+            toast.error('Cleanup failed');
+          } finally {
+            setCleaningEmpty(false);
+          }
+        }}
       />
     </PageContainer>
   );

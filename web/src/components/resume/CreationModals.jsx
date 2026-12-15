@@ -12,7 +12,7 @@ import api from '../../lib/api.js'
 import toast from 'react-hot-toast'
 
 const modalBackdropStyle = {
-  position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(5, 19, 14, 0.76)',
+  position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(14, 59, 46, 0.56)',
   backdropFilter: 'blur(8px)', display: 'grid', placeItems: 'center', padding: '16px', overflowY: 'auto',
 }
 
@@ -20,12 +20,12 @@ const modalCardStyle = {
   width: '100%', maxWidth: '680px', maxHeight: '88vh', overflowY: 'auto',
   background: 'var(--surface-1)', border: '1px solid var(--border-strong)',
   borderRadius: '20px', padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px',
-  boxShadow: '0 24px 64px rgba(0,0,0,0.55)',
+  boxShadow: 'var(--shadow-elevated)',
 }
 
 const inputStyle = {
   width: '100%', padding: '9px 12px', borderRadius: '10px',
-  background: 'var(--bg)', border: '1px solid var(--border)',
+  background: 'var(--surface-2)', border: '1px solid var(--border)',
   color: 'var(--text-1)', fontSize: '0.88rem', outline: 'none',
 }
 

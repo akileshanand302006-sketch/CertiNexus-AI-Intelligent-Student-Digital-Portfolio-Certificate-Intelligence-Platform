@@ -93,9 +93,9 @@ export default function VersionAndSettingsPanel({
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: '6px',
                 padding: '7px 12px', borderRadius: '10px', cursor: 'pointer',
-                border: active ? '1px solid var(--primary-hi)' : '1px solid var(--border)',
-                background: active ? 'rgba(94, 190, 151, 0.16)' : 'rgba(255,255,255,0.03)',
-                color: active ? '#D6F7E8' : 'var(--text-2)',
+                border: active ? '1px solid var(--primary)' : '1px solid var(--border)',
+                background: active ? 'var(--primary)' : 'var(--surface-2)',
+                color: active ? '#FFFFFF' : 'var(--text-2)',
                 fontSize: '12.5px', fontWeight: 600,
               }}
             >
@@ -454,7 +454,7 @@ const inputStyle = {
   padding: '8px 10px',
   borderRadius: '9px',
   border: '1px solid var(--border)',
-  background: 'rgba(10, 26, 20, 0.45)',
+  background: 'var(--surface-2)',
   color: 'var(--text-1)',
   fontSize: '13px',
   outline: 'none',

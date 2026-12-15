@@ -9,7 +9,7 @@ export function ConfidenceMeter({ confidence, label, showPercent = true }) {
   const normalized = Number(confidence) <= 1 ? Number(confidence) * 100 : Number(confidence);
   const clamped = Math.max(0, Math.min(100, Math.round(normalized)));
   const color = clamped >= 85
-    ? 'var(--primary-hi)'
+    ? 'var(--success)'
     : clamped >= 60
       ? 'var(--warn)'
       : 'var(--danger)';

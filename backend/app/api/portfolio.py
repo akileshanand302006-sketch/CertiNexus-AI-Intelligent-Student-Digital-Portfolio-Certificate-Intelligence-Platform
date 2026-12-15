@@ -2,21 +2,28 @@
 CertiNexus AI — Portfolio API
 """
 
+import json
+import os
 from collections import Counter
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.api.auth import get_current_user_dep
+from app.core.config import settings
 from app.database.connection import get_db
+from app.models.ai_assistant import AIConversation, AIDocumentChunk, AIMessage
 from app.models.certificate import Certificate, StudentSkill
 from app.models.user import User
 from app.schemas.schemas import CertificateResponse, PortfolioResponse, SkillResponse, UserProfile
 from app.services.academic_reconciliation_service import build_academic_trajectory
 from app.services.report_service import generate_portfolio_report_pdf
 from app.services.skill_graph_service import build_skill_graph
+from app.services.supabase_service import delete_object
 
 router = APIRouter()
 
@@ -139,3 +146,158 @@ async def download_portfolio_report(
         media_type="application/pdf",
         headers={"Content-Disposition": f'{disposition}; filename="certinexus-portfolio-{safe_user}.pdf"'},
     )
+
+
+def _norm_cert_skills(raw) -> list[str]:
+    if not raw:
+        return []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            return []
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for item in raw:
+        if isinstance(item, str) and item.strip():
+            out.append(item.strip())
+        elif isinstance(item, dict) and str(item.get("name") or item.get("skill_name") or "").strip():
+            out.append(str(item.get("name") or item.get("skill_name")).strip())
+    return out
+
+
+@router.delete("/skills/{skill_name:path}")
+async def delete_student_skill(
+    skill_name: str,
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Delete a skill from StudentSkill records and strip it from certificate extracted_skills."""
+    target = (skill_name or "").strip().lower()
+    if not target:
+        raise HTTPException(400, "Skill name is required")
+
+    deleted_rows = (
+        db.query(StudentSkill)
+        .filter(StudentSkill.user_id == user.id, func.lower(StudentSkill.skill_name) == target)
+        .delete(synchronize_session=False)
+    )
+
+    updated_docs = 0
+    certs = db.query(Certificate).filter(Certificate.user_id == user.id).all()
+    for c in certs:
+        skills_raw = c.extracted_skills
+        if isinstance(skills_raw, str):
+            try:
+                skills_raw = json.loads(skills_raw)
+            except Exception:
+                skills_raw = []
+        if not isinstance(skills_raw, list) or not skills_raw:
+            continue
+        filtered = []
+        changed = False
+        for item in skills_raw:
+            name = item.strip() if isinstance(item, str) else str((item or {}).get("name") or (item or {}).get("skill_name") or "").strip()
+            if name.lower() == target:
+                changed = True
+            else:
+                filtered.append(item)
+        if changed:
+            c.extracted_skills = filtered
+            flag_modified(c, "extracted_skills")
+            updated_docs += 1
+
+    db.commit()
+    return {"status": "deleted", "skill_name": skill_name, "deleted_rows": deleted_rows, "updated_documents": updated_docs}
+
+
+@router.post("/cleanup-empty")
+async def cleanup_empty_data(
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Prune orphaned skills, empty/failed scans, orphaned chunks, and empty chat threads."""
+    opts = payload or {}
+    prune_skills = bool(opts.get("prune_orphaned_skills", True))
+    prune_certs = bool(opts.get("prune_empty_certificates", True))
+    prune_chats = bool(opts.get("prune_empty_chats", True))
+
+    deleted_certificates = 0
+    deleted_skills = 0
+    deleted_chunks = 0
+    deleted_chats = 0
+
+    if prune_certs:
+        certs = db.query(Certificate).filter(Certificate.user_id == user.id).all()
+        for c in certs:
+            raw_text = (c.raw_ocr_text or "").strip()
+            has_skills = len(_norm_cert_skills(c.extracted_skills)) > 0
+            ext_fields = (c.extraction_data or {}).get("fields") or {}
+            has_fields = isinstance(ext_fields, dict) and any(bool(v) for v in ext_fields.values())
+            is_empty_scan = (
+                (c.status or "").lower() == "failed"
+                or (not raw_text and not has_skills and not has_fields)
+            )
+            if is_empty_scan:
+                if c.file_path and os.path.exists(c.file_path):
+                    try:
+                        os.remove(c.file_path)
+                    except Exception:
+                        pass
+                if getattr(c, "storage_path", ""):
+                    delete_object(c.storage_bucket or settings.SUPABASE_DOCS_BUCKET, c.storage_path)
+                deleted_chunks += (
+                    db.query(AIDocumentChunk)
+                    .filter(AIDocumentChunk.user_id == user.id, AIDocumentChunk.document_id == c.id)
+                    .delete(synchronize_session=False)
+                )
+                db.delete(c)
+                deleted_certificates += 1
+        db.flush()
+
+    remaining_certs = db.query(Certificate).filter(Certificate.user_id == user.id).all()
+    remaining_ids = {c.id for c in remaining_certs}
+
+    # Prune orphaned document chunks
+    chunks = db.query(AIDocumentChunk).filter(AIDocumentChunk.user_id == user.id).all()
+    for ch in chunks:
+        if ch.document_id and ch.document_id not in remaining_ids:
+            db.delete(ch)
+            deleted_chunks += 1
+
+    if prune_skills:
+        active_skill_names = set()
+        for rc in remaining_certs:
+            for s in _norm_cert_skills(rc.extracted_skills):
+                active_skill_names.add(s.lower())
+
+        for sk in db.query(StudentSkill).filter(StudentSkill.user_id == user.id).all():
+            sname = (sk.skill_name or "").strip().lower()
+            is_orphan = (
+                not sname
+                or sname not in active_skill_names
+                or (sk.source_certificate_id is not None and sk.source_certificate_id not in remaining_ids and sname not in active_skill_names)
+            )
+            if is_orphan:
+                db.delete(sk)
+                deleted_skills += 1
+
+    if prune_chats:
+        convs = db.query(AIConversation).filter(AIConversation.user_id == user.id).all()
+        for conv in convs:
+            msg_count = db.query(AIMessage).filter(AIMessage.conversation_id == conv.id).count()
+            if msg_count == 0:
+                db.delete(conv)
+                deleted_chats += 1
+
+    db.commit()
+    return {
+        "status": "cleaned",
+        "deleted_skills": deleted_skills,
+        "deleted_certificates": deleted_certificates,
+        "deleted_chunks": deleted_chunks,
+        "deleted_chats": deleted_chats,
+        "total_removed": deleted_skills + deleted_certificates + deleted_chunks + deleted_chats,
+    }

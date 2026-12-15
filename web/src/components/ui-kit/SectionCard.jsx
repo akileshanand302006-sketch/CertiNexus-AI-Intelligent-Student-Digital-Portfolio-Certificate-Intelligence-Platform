@@ -13,8 +13,8 @@ export default function SectionCard({
   title,
   subtitle,
   icon: Icon,
-  iconColor = 'var(--primary-hi)',
-  iconBg = 'rgba(94, 190, 151, 0.16)',
+  iconColor = 'var(--primary)',
+  iconBg = 'var(--surface-soft)',
   actions,
   children,
   variant = 'glass',
@@ -24,7 +24,7 @@ export default function SectionCard({
   bodyStyle,
   style,
 }) {
-  const { isDark } = useTheme() ?? { isDark: true }
+  const { isDark } = useTheme() ?? { isDark: false }
   const variantClass =
     variant === 'glass'
       ? 'ei-card-glass'
@@ -128,10 +128,10 @@ export default function SectionCard({
         edgeSensitivity={26}
         coneSpread={25}
         animated
-        backgroundColor={isDark ? '#0E3B2E' : '#ECFBF3'}
-        glowColor={isDark ? '155 64 52' : '156 54 34'}
-        colors={isDark ? ['#5EBE97', '#2E7D5B', '#D6F7E8'] : ['#174D38', '#2E7D5B', '#5EBE97']}
-        fillOpacity={isDark ? 0.36 : 0.2}
+        backgroundColor={isDark ? '#144432' : '#F8F7F0'}
+        glowColor={isDark ? '155 64 52' : '152 46 34'}
+        colors={isDark ? ['#5EBE97', '#D5B779', '#C8BCE8'] : ['#2E7D5B', '#D5B779', '#477EAA']}
+        fillOpacity={isDark ? 0.32 : 0.16}
         style={style}
       >
         {glassContent}

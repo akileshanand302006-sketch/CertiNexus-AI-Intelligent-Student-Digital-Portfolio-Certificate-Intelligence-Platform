@@ -12,7 +12,7 @@ export function CategoryIcon({ category = '', documentType = '', size = 18, chip
         height: chipSize,
         background: meta.tintBg,
         color: meta.color,
-        borderColor: `${meta.color}33`,
+        borderColor: `color-mix(in srgb, ${meta.color} 22%, transparent)`,
       }}
     >
       <Icon size={size} strokeWidth={1.75} />

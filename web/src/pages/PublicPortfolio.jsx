@@ -94,7 +94,7 @@ export default function PublicPortfolio() {
       </header>
 
       {/* Main Container */}
-      <div style={{ maxWidth: 960, margin: '0 auto', paddingTop: '110px', paddingBottom: '60px', paddingLeft: '24px', paddingRight: '24px', position: 'relative', zIndex: 10 }}>
+      <div className="cn-theme-scope" style={{ maxWidth: 960, margin: '0 auto', paddingTop: '110px', paddingBottom: '60px', paddingLeft: '24px', paddingRight: '24px', position: 'relative', zIndex: 10 }}>
         {/* Profile Island */}
         <FadeContent trigger="mount" effect="focus" duration={0.75}>
           <SpotlightCard

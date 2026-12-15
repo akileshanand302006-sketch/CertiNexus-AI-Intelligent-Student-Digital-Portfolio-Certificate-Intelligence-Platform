@@ -27,20 +27,21 @@ function EmeraldBackgroundComponent() {
   const backdropStyle = isDark
     ? {
         background:
-          'radial-gradient(ellipse 85% 60% at 50% -10%, rgba(46, 125, 91, 0.26) 0%, transparent 65%), ' +
-          'radial-gradient(circle 720px at 88% 28%, rgba(94, 190, 151, 0.14) 0%, transparent 62%), ' +
-          'radial-gradient(circle 680px at 12% 82%, rgba(23, 77, 56, 0.42) 0%, transparent 68%), ' +
-          'linear-gradient(160deg, #071D16 0%, #0E3B2E 55%, #071D16 100%)',
+          'radial-gradient(ellipse 85% 60% at 50% -10%, rgba(94, 190, 151, 0.24) 0%, transparent 65%), ' +
+          'radial-gradient(circle 720px at 88% 28%, rgba(213, 183, 121, 0.10) 0%, transparent 62%), ' +
+          'radial-gradient(circle 680px at 12% 82%, rgba(46, 125, 91, 0.36) 0%, transparent 68%), ' +
+          'linear-gradient(160deg, #0E3B2E 0%, #174D38 52%, #0E3B2E 100%)',
       }
     : {
         background:
-          'radial-gradient(ellipse 85% 60% at 50% -10%, rgba(94, 190, 151, 0.28) 0%, transparent 65%), ' +
-          'radial-gradient(circle 700px at 88% 30%, rgba(46, 125, 91, 0.14) 0%, transparent 65%), ' +
-          'linear-gradient(160deg, #D6F7E8 0%, #eafcf4 55%, #d9f8ea 100%)',
+          'radial-gradient(ellipse 85% 60% at 50% -10%, rgba(94, 190, 151, 0.24) 0%, transparent 65%), ' +
+          'radial-gradient(circle 680px at 88% 22%, rgba(213, 183, 121, 0.14) 0%, transparent 64%), ' +
+          'radial-gradient(circle 640px at 14% 84%, rgba(169, 201, 216, 0.18) 0%, transparent 65%), ' +
+          'linear-gradient(160deg, #DCECE0 0%, #E5F1E8 52%, #EAF4EC 100%)',
       }
 
-  const shardColor = isDark ? '#2E7D5B' : '#174D38'
-  const accentColor = isDark ? '#5EBE97' : '#2E7D5B'
+  const shardColor = isDark ? '#5EBE97' : '#2E7D5B'
+  const accentColor = isDark ? '#D5B779' : '#5EBE97'
 
   return (
     <div

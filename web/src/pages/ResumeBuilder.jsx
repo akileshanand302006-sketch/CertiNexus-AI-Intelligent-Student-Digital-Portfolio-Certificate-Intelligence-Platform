@@ -579,12 +579,12 @@ export default function ResumeBuilder() {
                   <span>•</span>
                   <span style={{ color: 'var(--primary-hi)', fontWeight: 600 }}>{activeResume.status}</span>
                   <span>•</span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: saveState === 'error' ? '#fca5a5' : saveState === 'saving' ? '#F5B942' : '#9FDAC0' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: saveState === 'error' ? 'var(--danger)' : saveState === 'saving' ? 'var(--warn)' : 'var(--success)', fontWeight: 600 }}>
                     {saveState === 'saving' && <><Loader2 size={11} className="animate-spin" /> Saving...</>}
                     {saveState === 'saved' && <><CheckCircle2 size={11} /> Saved</>}
                     {saveState === 'unsaved' && 'Unsaved changes...'}
                     {saveState === 'error' && (
-                      <button type="button" onClick={() => flushSaveToBackend(activeResume)} style={{ background: 'none', border: 'none', color: '#fca5a5', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>
+                      <button type="button" onClick={() => flushSaveToBackend(activeResume)} style={{ background: 'none', border: 'none', color: 'var(--danger)', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>
                         Save error (Retry)
                       </button>
                     )}
@@ -722,9 +722,9 @@ export default function ResumeBuilder() {
                         gap: '6px',
                         padding: '8px 10px',
                         borderRadius: '10px',
-                        border: isActive ? '1px solid var(--primary-hi)' : '1px solid transparent',
-                        background: isActive ? 'rgba(94, 190, 151, 0.16)' : 'transparent',
-                        color: isActive ? '#D6F7E8' : 'var(--text-2)',
+                        border: isActive ? '1px solid var(--primary)' : '1px solid transparent',
+                        background: isActive ? 'var(--primary)' : 'transparent',
+                        color: isActive ? '#FFFFFF' : 'var(--text-2)',
                         fontSize: '0.82rem',
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -826,7 +826,7 @@ export default function ResumeBuilder() {
                     value={zoomMode}
                     onChange={(e) => setZoomMode(e.target.value === 'fit' ? 'fit' : Number(e.target.value))}
                     style={{
-                      background: 'rgba(10, 26, 20, 0.5)', border: '1px solid var(--border)',
+                      background: 'var(--surface-2)', border: '1px solid var(--border)',
                       color: 'var(--text-1)', borderRadius: '8px', padding: '4px 8px', fontSize: '0.76rem',
                     }}
                   >
@@ -929,13 +929,13 @@ export default function ResumeBuilder() {
         <div
           style={{
             position: 'fixed', inset: 0, zIndex: 1100,
-            background: 'rgba(5, 19, 14, 0.9)', backdropFilter: 'blur(12px)',
+            background: 'rgba(14, 59, 46, 0.72)', backdropFilter: 'blur(12px)',
             overflowY: 'auto', padding: '24px',
           }}
         >
           <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px', alignItems: 'center' }}>
             <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ color: '#F0F5F3', fontWeight: 700, fontSize: '1.05rem' }}>
+              <div style={{ color: '#FFFFFF', fontWeight: 700, fontSize: '1.05rem' }}>
                 {activeResume.title} — Full Print Preview ({activeResume.page_size || 'A4'})
               </div>
               <div style={{ display: 'flex', gap: '10px' }}>

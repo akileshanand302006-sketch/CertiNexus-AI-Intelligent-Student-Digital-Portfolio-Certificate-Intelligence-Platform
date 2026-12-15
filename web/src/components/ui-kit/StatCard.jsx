@@ -12,8 +12,8 @@ export default function StatCard({
   unit = '',
   helper,
   icon: Icon,
-  iconColor = 'var(--primary-hi)',
-  iconBg = 'rgba(16, 185, 129, 0.12)',
+  iconColor = 'var(--primary)',
+  iconBg = 'var(--surface-soft)',
   progress,
   spotlight = true,
   active = false,
@@ -52,7 +52,7 @@ export default function StatCard({
       </div>
 
       {progress != null && (
-        <div style={{ height: 4, borderRadius: 999, background: 'rgba(255, 255, 255, 0.07)', overflow: 'hidden' }}>
+        <div style={{ height: 4, borderRadius: 999, background: 'color-mix(in srgb, var(--text-3) 20%, transparent)', overflow: 'hidden' }}>
           <div
             style={{
               width: `${Math.min(100, Math.max(0, Number(progress)))}%`,

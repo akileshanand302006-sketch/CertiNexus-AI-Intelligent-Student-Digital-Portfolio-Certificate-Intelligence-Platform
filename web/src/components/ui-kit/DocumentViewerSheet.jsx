@@ -270,7 +270,7 @@ export default function DocumentViewerSheet({
                       overflowY: 'auto',
                       padding: '18px',
                       background: '#ffffff',
-                      color: '#071D16',
+                      color: '#263A30',
                       borderRadius: '10px',
                       display: 'flex',
                       flexDirection: 'column',
@@ -278,22 +278,22 @@ export default function DocumentViewerSheet({
                     }}
                   >
                     <div style={{ borderBottom: '2px solid #2E7D5B', paddingBottom: '8px' }}>
-                      <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#071D16' }}>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#263A30' }}>
                         {user?.full_name || user?.username || 'Candidate'}
                       </div>
-                      <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#174D38' }}>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#2E7D5B' }}>
                         {ext.headline || cert.title}
                       </div>
                     </div>
-                    <div style={{ fontSize: '0.76rem', color: '#0E3B2E', lineHeight: 1.5 }}>
+                    <div style={{ fontSize: '0.76rem', color: '#526258', lineHeight: 1.5 }}>
                       {ext.summary || cert.ai_summary}
                     </div>
                     {skills.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', paddingTop: '6px', borderTop: '1px solid #d6f7e8' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', paddingTop: '6px', borderTop: '1px solid #EEF3EC' }}>
                         {skills.map((sk) => {
                           const sName = typeof sk === 'string' ? sk : sk.name;
                           return (
-                            <span key={sName} style={{ fontSize: '0.68rem', fontWeight: 600, padding: '2px 6px', background: '#D6F7E8', color: '#0E3B2E', borderRadius: '4px' }}>
+                            <span key={sName} style={{ fontSize: '0.68rem', fontWeight: 600, padding: '2px 6px', background: '#D6F7E8', color: '#174D38', borderRadius: '4px' }}>
                               {sName}
                             </span>
                           );
