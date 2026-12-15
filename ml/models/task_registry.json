@@ -244,7 +244,7 @@
         "macro_f1": 1.0
       },
       "model_path": "ml/models/indian_id_yolo/id_classifier_tuned.pt",
-      "updated_at": "2026-12-14T17:53:39Z"
+      "updated_at": "2026-12-14T18:50:27Z"
     },
     {
       "task": "indian_document_24_classification_layoutlmv3",
@@ -259,12 +259,12 @@
       "status": "Trained & Evaluated on GPU",
       "hardware": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
       "tuned": {
-        "accuracy": 0.7516,
-        "macro_f1": 0.5137
+        "accuracy": 0.7898,
+        "macro_f1": 0.5898
       },
       "model_path": "ml/models/layoutlmv3_doc24",
-      "updated_at": "2026-12-14T17:53:39Z"
+      "updated_at": "2026-12-14T18:50:27Z"
     }
   ],
-  "updated_at": "2026-12-14T17:53:39Z"
+  "updated_at": "2026-12-14T18:50:27Z"
 }

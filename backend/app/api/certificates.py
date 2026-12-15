@@ -644,7 +644,18 @@ def _process_certificate(cert: Certificate, db: Session):
 
         # Step 6: Skill graph & portfolio synchronization
         event_bus.emit(cert.id, "saving_document", 95, "Saving structured extraction and evidence")
+        cert.recipient_name = cert.recipient_name or ""
+        cert.organization = cert.organization or ""
+        cert.institution = cert.institution or ""
+        cert.event = cert.event or ""
+        cert.title = cert.title or clean_title
         cert.issue_date = cert.issue_date or "Not specified"
+        cert.duration = cert.duration or ""
+        cert.certificate_id_extracted = cert.certificate_id_extracted or ""
+        cert.achievement_level = cert.achievement_level or ""
+        cert.ai_summary = cert.ai_summary or ""
+        cert.category = cert.category or "Unclassified"
+        cert.ai_category = cert.ai_category or cert.category
         cert.status = "analyzing"
         db.commit()
 

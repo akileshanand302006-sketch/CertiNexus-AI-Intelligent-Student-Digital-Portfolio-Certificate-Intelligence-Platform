@@ -41,11 +41,12 @@ else:
             "keepalives_idle": 30,
             "keepalives_interval": 10,
             "keepalives_count": 5,
+            "prepare_threshold": None,
         },
         pool_pre_ping=True,
-        pool_size=10,
-        max_overflow=20,
-        pool_recycle=300,
+        pool_size=5,
+        max_overflow=10,
+        pool_recycle=120,
         echo=False,
     )
 
@@ -67,7 +68,7 @@ def get_db():
 
 def create_tables():
     """Ensure SQLAlchemy metadata tables exist (safe no-op when already applied via migrations)."""
-    from app.models import certificate, user  # noqa: F401 — register ORM metadata
+    from app.models import certificate, resume, user  # noqa: F401 — register ORM metadata
 
     Base.metadata.create_all(bind=engine)
 

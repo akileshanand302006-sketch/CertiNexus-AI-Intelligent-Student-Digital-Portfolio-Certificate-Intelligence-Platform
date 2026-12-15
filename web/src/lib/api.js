@@ -179,7 +179,7 @@ class ApiClient {
     return this.request(`/search?${params}`)
   }
 
-  // Resume
+  // Resume Studio
   getResumeData() { return this.request('/resume/data') }
   generateResume(data) {
     return this.request('/resume/generate', { method: 'POST', body: JSON.stringify(data) })
@@ -198,6 +198,73 @@ class ApiClient {
   }
   saveResumeToPortfolio(data) {
     return this.request('/resume/save-to-portfolio', { method: 'POST', body: JSON.stringify(data) })
+  }
+
+  // Resume Studio — Full Workspace APIs
+  getResumeTemplates() { return this.request('/resume/templates') }
+  getResumePortfolioSources() { return this.request('/resume/portfolio-sources') }
+  listResumes() { return this.request('/resume/resumes') }
+  createResume(data) {
+    return this.request('/resume/resumes', { method: 'POST', body: JSON.stringify(data) })
+  }
+  getResume(id) { return this.request(`/resume/resumes/${id}`) }
+  updateResume(id, data) {
+    return this.request(`/resume/resumes/${id}`, { method: 'PUT', body: JSON.stringify(data) })
+  }
+  duplicateResume(id, data = {}) {
+    return this.request(`/resume/resumes/${id}/duplicate`, { method: 'POST', body: JSON.stringify(data) })
+  }
+  deleteResume(id) {
+    return this.request(`/resume/resumes/${id}`, { method: 'DELETE' })
+  }
+  createResumeVersion(id, data = {}) {
+    return this.request(`/resume/resumes/${id}/versions`, { method: 'POST', body: JSON.stringify(data) })
+  }
+  restoreResumeVersion(id, versionId) {
+    return this.request(`/resume/resumes/${id}/versions/${versionId}/restore`, { method: 'POST' })
+  }
+  async importResumeFile({ file, pastedText }) {
+    const formData = new FormData()
+    if (file) formData.append('file', file)
+    if (pastedText) formData.append('pasted_text', pastedText)
+    return this.request('/resume/import', { method: 'POST', body: formData })
+  }
+  listResumeImports() { return this.request('/resume/imports') }
+  deleteResumeImport(importId) {
+    return this.request(`/resume/imports/${importId}`, { method: 'DELETE' })
+  }
+  async exportStudioResume(id, title = 'Resume', format = 'pdf', pageSize = 'A4') {
+    const safeName = (title || 'Resume').replace(/[^a-z0-9-_]/gi, '_')
+    const url = `${this.baseUrl}/resume/resumes/${id}/export?format=${format}&page_size=${pageSize}`
+    return this.downloadAuthenticatedFile(url, `${safeName}.${format}`, { method: 'POST' })
+  }
+  aiAssistResumeText(data) {
+    return this.request('/resume/ai/assist', { method: 'POST', body: JSON.stringify(data) })
+  }
+  aiMatchJobDescription(data) {
+    return this.request('/resume/ai/jd-match', { method: 'POST', body: JSON.stringify(data) })
+  }
+  aiAuditResumeAts(resumePayload) {
+    return this.request('/resume/ai/ats-audit', { method: 'POST', body: JSON.stringify(resumePayload) })
+  }
+
+  // Cover Letter Studio
+  listCoverLetters() { return this.request('/resume/cover-letters') }
+  createCoverLetter(data) {
+    return this.request('/resume/cover-letters', { method: 'POST', body: JSON.stringify(data) })
+  }
+  updateCoverLetter(id, data) {
+    return this.request(`/resume/cover-letters/${id}`, { method: 'PUT', body: JSON.stringify(data) })
+  }
+  deleteCoverLetter(id) {
+    return this.request(`/resume/cover-letters/${id}`, { method: 'DELETE' })
+  }
+  aiDraftCoverLetter(data) {
+    return this.request('/resume/cover-letters/ai-draft', { method: 'POST', body: JSON.stringify(data) })
+  }
+  async exportCoverLetterPdf(id, title = 'Cover_Letter') {
+    const safeName = (title || 'Cover_Letter').replace(/[^a-z0-9-_]/gi, '_')
+    return this.downloadAuthenticatedFile(`${this.baseUrl}/resume/cover-letters/${id}/export`, `${safeName}.pdf`, { method: 'POST' })
   }
 
   // AI Chatbot

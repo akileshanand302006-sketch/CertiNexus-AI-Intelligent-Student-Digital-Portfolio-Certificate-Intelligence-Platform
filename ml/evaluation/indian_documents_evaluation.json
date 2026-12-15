@@ -46,41 +46,45 @@
       "transcript",
       "workshop_certificate"
     ],
-    "train_docs": 286,
-    "val_docs": 76,
-    "test_docs": 161,
-    "best_epoch": 6,
-    "val_macro_f1": 0.4918,
+    "train_docs": 319,
+    "val_docs": 79,
+    "test_docs": 176,
+    "best_epoch": 9,
+    "val_macro_f1": 0.6397,
     "tuned_test": {
-      "accuracy": 0.7516,
-      "macro_f1": 0.5137
+      "accuracy": 0.7898,
+      "macro_f1": 0.5898
     },
     "model_dir": "ml/models/layoutlmv3_doc24",
-    "elapsed_sec": 1801.62
+    "elapsed_sec": 2487.06
   },
   "indian_kyc_extraction_eval": {
     "evaluated_docs": 90,
-    "elapsed_sec": 975.75,
+    "elapsed_sec": 676.3,
     "before_regex_only": {
-      "id_number_accuracy": 0.5778,
-      "name_accuracy": 0.1667,
-      "dob_accuracy": 0.6111,
+      "id_number_accuracy": 0.9444,
+      "name_accuracy": 0.9556,
+      "dob_accuracy": 1.0,
       "counts": {
-        "id_hits": 52,
-        "name_hits": 15,
-        "dob_hits": 55,
-        "total": 90
+        "id_hits": 85,
+        "id_total": 90,
+        "name_hits": 86,
+        "name_total": 90,
+        "dob_hits": 90,
+        "dob_total": 90
       }
     },
     "after_yolo_openbharat_hybrid": {
-      "id_number_accuracy": 0.6,
-      "name_accuracy": 0.2,
-      "dob_accuracy": 0.6111,
+      "id_number_accuracy": 0.9667,
+      "name_accuracy": 0.9889,
+      "dob_accuracy": 1.0,
       "counts": {
-        "id_hits": 54,
-        "name_hits": 18,
-        "dob_hits": 55,
-        "total": 90
+        "id_hits": 87,
+        "id_total": 90,
+        "name_hits": 89,
+        "name_total": 90,
+        "dob_hits": 90,
+        "dob_total": 90
       }
     }
   }

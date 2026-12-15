@@ -245,8 +245,19 @@ class ResumeRecord(Base):
     id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     title = Column(String(255), default="ATS Resume")
+    target_role = Column(String(255), default="Software Developer")
     focus = Column(String(50), default="sde")
     template = Column(String(50), default="modern")
+    template_id = Column(String(100), default="modern_two_column")
+    status = Column(String(50), default="Draft")
+    language = Column(String(20), default="en")
+    region = Column(String(20), default="IN")
+    page_size = Column(String(20), default="A4")
+    page_count = Column(Integer, default=1)
+    current_version = Column(Integer, default=1)
+    is_master = Column(Boolean, default=False)
+    last_exported_at = Column(DateTime(timezone=True), nullable=True)
+    settings = Column(JSONType, default=dict)
     structured_data = Column(JSONType, default=dict)
     storage_bucket = Column(String(100), default="generated-resumes")
     storage_path = Column(String(500), default="")
@@ -254,6 +265,30 @@ class ResumeRecord(Base):
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
 
     user = relationship("User", back_populates="resumes")
+    sections = relationship(
+        "ResumeSection",
+        back_populates="resume",
+        cascade="all, delete-orphan",
+        order_by="ResumeSection.display_order",
+    )
+    design_settings = relationship(
+        "ResumeDesignSetting",
+        back_populates="resume",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    versions = relationship(
+        "ResumeVersion",
+        back_populates="resume",
+        cascade="all, delete-orphan",
+        order_by="ResumeVersion.version_number.desc()",
+    )
+    exports = relationship(
+        "ResumeExport",
+        back_populates="resume",
+        cascade="all, delete-orphan",
+        order_by="ResumeExport.created_at.desc()",
+    )
 
 
 class GeneratedReport(Base):
