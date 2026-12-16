@@ -7,6 +7,7 @@ into structured resume formats for preview, customization, and export.
 
 from typing import Any, Dict, List, Optional
 import copy
+import json
 import os
 import uuid
 from datetime import datetime
@@ -41,6 +42,7 @@ from app.services.resume_studio_pdf import (
     render_cover_letter_pdf,
     render_resume_studio_docx,
     render_resume_studio_pdf,
+    render_resume_studio_txt,
 )
 from app.services.resume_studio_service import (
     assist_resume_text,
@@ -668,6 +670,69 @@ async def restore_resume_version(
     return persist_resume_tree(db, rec, snap)
 
 
+@router.post("/resumes/{resume_id}/versions/{version_id}/rename")
+async def rename_resume_version(
+    resume_id: str,
+    version_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    rec = _get_owned_resume(db, resume_id, user.id)
+    ver = db.query(ResumeVersion).filter(ResumeVersion.id == version_id, ResumeVersion.resume_id == rec.id).first()
+    if not ver:
+        raise HTTPException(status_code=404, detail="Version snapshot not found")
+    label = str(payload.get("label") or "").strip()[:120]
+    if not label:
+        raise HTTPException(status_code=400, detail="Version label is required")
+    ver.label = label
+    db.commit()
+    return {"id": ver.id, "label": ver.label, "version_number": ver.version_number}
+
+
+@router.get("/resumes/{resume_id}/versions/compare")
+async def compare_resume_versions(
+    resume_id: str,
+    v1: str = Query(...),
+    v2: Optional[str] = Query(None, description="Second version ID; omit to compare against live resume"),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Compare two resume snapshots (or snapshot vs current live resume)."""
+    rec = _get_owned_resume(db, resume_id, user.id)
+    ver1 = db.query(ResumeVersion).filter(ResumeVersion.id == v1, ResumeVersion.resume_id == rec.id).first()
+    if not ver1:
+        raise HTTPException(status_code=404, detail="Base version snapshot not found")
+    snap1 = ver1.snapshot or {}
+    if v2:
+        ver2 = db.query(ResumeVersion).filter(ResumeVersion.id == v2, ResumeVersion.resume_id == rec.id).first()
+        if not ver2:
+            raise HTTPException(status_code=404, detail="Target version snapshot not found")
+        snap2 = ver2.snapshot or {}
+        label2 = ver2.label
+    else:
+        snap2 = hydrate_resume_record(rec)
+        label2 = "Current Live Resume"
+
+    s1_map = {s.get("section_type"): len(s.get("entries") or []) for s in (snap1.get("sections") or [])}
+    s2_map = {s.get("section_type"): len(s.get("entries") or []) for s in (snap2.get("sections") or [])}
+    all_keys = sorted(set(s1_map.keys()) | set(s2_map.keys()))
+    section_diffs = [
+        {"section_type": k, "v1_entries": s1_map.get(k, 0), "v2_entries": s2_map.get(k, 0), "delta": s2_map.get(k, 0) - s1_map.get(k, 0)}
+        for k in all_keys
+        if s1_map.get(k, 0) != s2_map.get(k, 0)
+    ]
+
+    return {
+        "v1": {"id": ver1.id, "label": ver1.label, "version_number": ver1.version_number, "template_id": snap1.get("template_id")},
+        "v2": {"id": v2 or "live", "label": label2, "template_id": snap2.get("template_id")},
+        "title_changed": snap1.get("title") != snap2.get("title"),
+        "template_changed": snap1.get("template_id") != snap2.get("template_id"),
+        "summary_changed": (snap1.get("summary_text") or "").strip() != (snap2.get("summary_text") or "").strip(),
+        "section_diffs": section_diffs,
+    }
+
+
 @router.post("/import")
 async def import_existing_resume(
     file: Optional[UploadFile] = File(None),
@@ -777,20 +842,20 @@ async def delete_resume_import(
 @router.post("/resumes/{resume_id}/export")
 async def export_resume_studio(
     resume_id: str,
-    format: str = Query("pdf", pattern="^(pdf|docx)$"),
-    page_size: Optional[str] = Query(None, pattern="^(A4|Letter)$"),
+    format: str = Query("pdf", pattern="^(pdf|docx|txt|json)$"),
+    page_size: Optional[str] = Query(None, pattern="^(A4|Letter|Legal)$"),
     disposition: str = Query("attachment", pattern="^(attachment|inline)$"),
     payload: Optional[Dict[str, Any]] = Body(None),
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """Compile selectable PDF or DOCX matching the preview design, upload to Supabase Storage, and stream."""
+    """Compile selectable PDF, DOCX, Plain Text, or JSON backup matching the preview design."""
     rec = _get_owned_resume(db, resume_id, user.id)
     hyd = hydrate_resume_record(rec)
     if isinstance(payload, dict):
-        if payload.get("format") in ("pdf", "docx"):
+        if payload.get("format") in ("pdf", "docx", "txt", "json"):
             format = payload["format"]
-        if payload.get("page_size") in ("A4", "Letter"):
+        if payload.get("page_size") in ("A4", "Letter", "Legal"):
             page_size = payload["page_size"]
     if page_size:
         hyd["page_size"] = page_size
@@ -800,6 +865,14 @@ async def export_resume_studio(
         out_bytes = render_resume_studio_docx(hyd)
         media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         ext = "docx"
+    elif format == "txt":
+        out_bytes = render_resume_studio_txt(hyd)
+        media = "text/plain; charset=utf-8"
+        ext = "txt"
+    elif format == "json":
+        out_bytes = json.dumps(hyd, indent=2, default=str).encode("utf-8")
+        media = "application/json"
+        ext = "json"
     else:
         out_bytes = render_resume_studio_pdf(hyd)
         media = "application/pdf"

@@ -1,0 +1,43 @@
+name: CertiNexus AI CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  frontend:
+    name: Frontend Lint & Vite Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx oxlint src/ --quiet
+      - run: npm run build
+
+  backend:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0 tesseract-ocr poppler-utils
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest httpx
+      - env:
+          ENVIRONMENT: test
+          JWT_SECRET: ci-test-jwt-secret-key
+        run: pytest backend/tests/test_certinexus_v3_workflows.py backend/tests/test_delete_and_cleanup.py backend/tests/test_supabase_migration.py -v

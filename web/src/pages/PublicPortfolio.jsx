@@ -15,11 +15,12 @@ import AnimatedContent from '../components/common/AnimatedContent.jsx'
 import FadeContent from '../components/common/FadeContent.jsx'
 
 export default function PublicPortfolio() {
-  const { username } = useParams()
+  const { username, token } = useParams()
   const navigate = useNavigate()
+  const isSharedToken = Boolean(token)
   const { data: portfolio, isLoading, error } = useQuery({
-    queryKey: ['public-portfolio', username],
-    queryFn: () => api.getPublicPortfolio(username),
+    queryKey: isSharedToken ? ['shared-portfolio', token] : ['public-portfolio', username],
+    queryFn: () => (isSharedToken ? api.getSharedPortfolio(token) : api.getPublicPortfolio(username)),
   })
 
   if (isLoading) {
@@ -39,7 +40,9 @@ export default function PublicPortfolio() {
             Portfolio Not Available
           </h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '24px' }}>
-            This portfolio is set to private by the student or does not exist.
+            {isSharedToken
+              ? 'This scoped recruiter link has expired, been revoked, or does not exist.'
+              : 'This portfolio is set to private by the student or does not exist.'}
           </p>
           <SpecularButton variant="primary" size="md" onClick={() => navigate('/')}>
             Return to CertiNexus AI
@@ -49,7 +52,18 @@ export default function PublicPortfolio() {
     )
   }
 
-  const { user, certificates = [], skills = [], portfolio_completeness = 0 } = portfolio
+  const {
+    user,
+    certificates = [],
+    skills: rawSkills = [],
+    skill_graph,
+    portfolio_completeness = 0,
+    privacy_notice,
+    share_title,
+  } = portfolio
+  const skills = rawSkills.length > 0
+    ? rawSkills
+    : (skill_graph?.skills || []).map((s) => s.skill)
 
   return (
     <div style={{ height: '100vh', overflowY: 'auto', overflowX: 'hidden', position: 'relative', zIndex: 1 }}>
@@ -123,6 +137,16 @@ export default function PublicPortfolio() {
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '6px' }}>
             {user.full_name || user.username}
           </h1>
+          {share_title && (
+            <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--brand-ice)', marginBottom: '6px' }}>
+              {share_title}
+            </div>
+          )}
+          {privacy_notice && (
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', marginBottom: '10px' }}>
+              {privacy_notice}
+            </div>
+          )}
 
           {user.institution && (
             <p style={{ color: 'var(--brand-ice)', fontSize: '0.95rem', fontWeight: 500, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>

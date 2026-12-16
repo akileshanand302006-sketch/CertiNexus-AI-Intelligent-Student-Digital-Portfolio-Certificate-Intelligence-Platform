@@ -302,4 +302,58 @@ class GeneratedReport(Base):
     storage_bucket = Column(String(100), default="generated-reports")
     storage_path = Column(String(500), default="")
     file_size = Column(BigInteger, default=0)
+    report_sha256 = Column(String(64), default="", index=True)
+    report_version = Column(String(32), default="3.0.0")
+    summary_json = Column(JSONType, default=dict)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+
+
+class DocumentProcessingJob(Base):
+    __tablename__ = "document_processing_jobs"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    certificate_id = Column(Uuid(as_uuid=False), ForeignKey("certificates.id", ondelete="CASCADE"), nullable=False, index=True)
+    job_type = Column(String(40), default="ingest_pipeline")
+    status = Column(String(40), default="queued", index=True)
+    stage = Column(String(64), default="upload_received")
+    progress = Column(Integer, default=5)
+    attempts = Column(Integer, default=0)
+    max_attempts = Column(Integer, default=3)
+    error_message = Column(Text, default="")
+    cancelled = Column(Boolean, default=False)
+    idempotency_key = Column(String(128), default="", index=True)
+    metadata_json = Column(JSONType, default=dict)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ShareLink(Base):
+    __tablename__ = "share_links"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token = Column(String(96), unique=True, nullable=False, index=True)
+    title = Column(String(200), default="Verified Portfolio Snapshot")
+    recruiter_mode = Column(Boolean, default=True)
+    selected_certificate_ids = Column(JSONType, default=list)
+    hide_identity_fields = Column(Boolean, default=True)
+    is_active = Column(Boolean, default=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    view_count = Column(Integer, default=0)
+    last_viewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    action = Column(String(80), nullable=False, index=True)
+    resource_type = Column(String(60), default="")
+    resource_id = Column(String(120), default="")
+    details = Column(JSONType, default=dict)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow)

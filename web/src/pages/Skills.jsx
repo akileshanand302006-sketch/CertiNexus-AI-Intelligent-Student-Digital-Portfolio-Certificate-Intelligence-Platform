@@ -62,6 +62,24 @@ export default function Skills() {
   const [cleaningEmpty, setCleaningEmpty] = useState(false);
   const [deleteDocTarget, setDeleteDocTarget] = useState(null);
   const [deletingDoc, setDeletingDoc] = useState(false);
+  const [skillGraph, setSkillGraph] = useState(null);
+  const [selectedCompetencyTier, setSelectedCompetencyTier] = useState('All');
+
+  useEffect(() => {
+    let active = true;
+    api.getPortfolioSkillGraph()
+      .then((res) => { if (active) setSkillGraph(res); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [uniqueSkills, documentCount]);
+
+  const competencyMap = useMemo(() => {
+    const m = {};
+    (skillGraph?.skills || []).forEach((item) => {
+      if (item?.skill) m[item.skill.toLowerCase()] = item;
+    });
+    return m;
+  }, [skillGraph]);
 
   useEffect(() => {
     const q = searchParams.get('q');
@@ -87,6 +105,10 @@ export default function Skills() {
     const q = searchQuery.trim().toLowerCase();
     let list = docScopedSkills.filter((sk) => {
       if (activeCategory !== 'All' && sk.category !== activeCategory) return false;
+      if (selectedCompetencyTier !== 'All') {
+        const tier = competencyMap[sk.name.toLowerCase()]?.competency_level || (sk.isVerified ? 'Learned' : 'Mentioned');
+        if (tier !== selectedCompetencyTier) return false;
+      }
       if (q) {
         const matchesName = sk.name.toLowerCase().includes(q);
         const matchesDoc = sk.sources.some((src) => src.title.toLowerCase().includes(q));
@@ -230,6 +252,57 @@ export default function Skills() {
           );
         })}
       </section>
+
+      {/* 5-Tier Competency Evidence Distribution */}
+      <SectionCard
+        title="5-Tier Competency Evidence Graph"
+        subtitle="Traceable evidence strength from resume claim (Mentioned) up to audited credentials (Endorsed)"
+        icon={Cpu}
+        actions={selectedCompetencyTier !== 'All' ? (
+          <button
+            type="button"
+            onClick={() => setSelectedCompetencyTier('All')}
+            className="ei-btn-ghost"
+            style={{ height: 28, padding: '0 10px', fontSize: '0.72rem' }}
+          >
+            Clear Tier Filter ({selectedCompetencyTier})
+          </button>
+        ) : null}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+          {[
+            { id: 'Mentioned', desc: 'Resume / CV claim only', color: '#94a3b8' },
+            { id: 'Learned', desc: 'Course / Training cert', color: '#477EAA' },
+            { id: 'Demonstrated', desc: 'Internship / Hackathon / Project', color: '#2E7D5B' },
+            { id: 'Assessed', desc: 'University Marksheet / Exam', color: '#D5B779' },
+            { id: 'Endorsed', desc: 'Instructor / Mentor verified', color: '#10b981' },
+          ].map((tier) => {
+            const count = skillGraph?.summary?.competency_tiers?.[tier.id] ?? 0;
+            const isSelected = selectedCompetencyTier === tier.id;
+            return (
+              <button
+                key={tier.id}
+                type="button"
+                onClick={() => setSelectedCompetencyTier(isSelected ? 'All' : tier.id)}
+                style={{
+                  textAlign: 'left',
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  border: isSelected ? `1.5px solid ${tier.color}` : '1px solid var(--border)',
+                  background: isSelected ? `color-mix(in srgb, ${tier.color} 14%, var(--surface-2))` : 'var(--surface-2)',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-1)' }}>{tier.id}</span>
+                  <span style={{ fontFamily: 'var(--font-code)', fontSize: '0.9rem', fontWeight: 700, color: tier.color }}>{count}</span>
+                </div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-3)', marginTop: 3 }}>{tier.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+      </SectionCard>
 
       {/* Evidence Ratio Bar */}
       <SectionCard
@@ -486,8 +559,11 @@ export default function Skills() {
                           </button>
                         </div>
                       </div>
-                      <div style={{ marginTop: '7px', fontSize: '0.74rem', color: catMeta?.color || 'var(--text-3)', fontWeight: 600 }}>
-                        {sk.category}
+                      <div style={{ marginTop: '7px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.74rem', color: catMeta?.color || 'var(--text-3)', fontWeight: 600 }}>
+                        <span>{sk.category}</span>
+                        <span style={{ fontSize: '0.68rem', padding: '1px 7px', borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text-2)' }}>
+                          {competencyMap[sk.name.toLowerCase()]?.competency_level || (sk.isVerified ? 'Learned' : 'Mentioned')}
+                        </span>
                       </div>
                     </div>
 

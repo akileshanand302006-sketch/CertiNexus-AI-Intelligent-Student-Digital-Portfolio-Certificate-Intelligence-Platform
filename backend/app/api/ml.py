@@ -8,7 +8,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from app.api.auth import get_current_user_dep
@@ -322,3 +322,65 @@ async def predict_rvl_cdip_document(
         return clf.predict(raw_bytes=content, top_k=top_k)
     except Exception as e:
         raise HTTPException(400, f"Could not process document image for RVL-CDIP inference: {e}")
+
+
+@router.post("/explain-text")
+async def explain_classification_text(
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(get_current_user_dep),
+):
+    """Run live calibrated DocumentTypeRouter + TF-IDF feature attribution on submitted text."""
+    import time as _t
+    text = str(payload.get("text") or "").strip()
+    filename = str(payload.get("filename") or "sample.pdf")
+    if len(text) < 5:
+        raise HTTPException(400, "Please supply at least 5 characters of document text")
+
+    t0 = _t.time()
+    from ml.classifiers.document_router import DocumentTypeRouter
+    router_clf = DocumentTypeRouter()
+    route_info = router_clf.route(text, filename)
+    elapsed_ms = round((_t.time() - t0) * 1000, 2)
+
+    scores = route_info.get("scores", {}) if isinstance(route_info.get("scores"), dict) else {}
+    positive_terms = [{"term": k, "weight": round(float(v), 4)} for k, v in sorted(scores.items(), key=lambda kv: -float(kv[1]))[:8] if float(v) > 0]
+    negative_terms = [{"term": k, "weight": round(float(v), 4)} for k, v in sorted(scores.items(), key=lambda kv: float(kv[1]))[:5] if float(v) < 0]
+
+    return {
+        "document_type": route_info.get("document_type"),
+        "label": route_info.get("label"),
+        "canonical_type": route_info.get("canonical_type"),
+        "confidence": route_info.get("confidence"),
+        "requires_review": route_info.get("requires_review", False),
+        "unknown_rejected": route_info.get("canonical_type") == "unknown",
+        "threshold_note": "Documents scoring below the calibrated probability threshold route to Unknown / Needs Review rather than forced categorization.",
+        "model_backend": route_info.get("model_backend", "DocumentTypeRouter"),
+        "classifier_version": route_info.get("classifier_version", "CertiNexus-DocClassifier-v2.0"),
+        "inference_ms": elapsed_ms,
+        "positive_terms": positive_terms,
+        "negative_terms": negative_terms,
+        "top_candidates": route_info.get("page_predictions", [{}])[0].get("top_candidates", []) if route_info.get("page_predictions") else [],
+        "explainability_note": "Feature weights indicate statistical term influence on classification, not proof of document authenticity.",
+    }
+
+
+@router.get("/ablation-summary")
+async def get_ablation_summary(user: User = Depends(get_current_user_dep)):
+    """Return measured ablation & OCR evaluation summary from persisted evaluation JSON reports."""
+    comp_p = os.path.join(EVAL_DIR, "comprehensive_evaluation.json")
+    ocr_p = os.path.join(EVAL_DIR, "ocr_evaluation.json")
+    field_p = os.path.join(EVAL_DIR, "field_extraction_evaluation.json")
+    out: Dict[str, Any] = {"available": False, "stages": []}
+    if os.path.exists(ocr_p):
+        with open(ocr_p, "r", encoding="utf-8") as f:
+            out["ocr_evaluation"] = json.load(f)
+            out["available"] = True
+    if os.path.exists(field_p):
+        with open(field_p, "r", encoding="utf-8") as f:
+            out["field_extraction"] = json.load(f)
+            out["available"] = True
+    if os.path.exists(comp_p):
+        with open(comp_p, "r", encoding="utf-8") as f:
+            out["comprehensive"] = json.load(f)
+            out["available"] = True
+    return out

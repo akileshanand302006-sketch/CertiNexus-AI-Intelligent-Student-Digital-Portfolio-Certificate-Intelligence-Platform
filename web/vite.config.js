@@ -15,6 +15,9 @@ function autoBackendPlugin() {
   return {
     name: 'auto-backend-server',
     configureServer(server) {
+      if (process.env.CERTINEXUS_BACKEND_MANAGED === '1') {
+        return
+      }
       // Check if backend is alive
       const checkBackend = () => {
         return new Promise((resolve) => {

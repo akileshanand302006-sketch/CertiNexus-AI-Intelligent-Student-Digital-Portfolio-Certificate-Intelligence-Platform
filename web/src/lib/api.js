@@ -137,6 +137,34 @@ class ApiClient {
     const token = this.getToken()
     return `${this.baseUrl}/certificates/${id}/file${token ? `?token=${encodeURIComponent(token)}` : ''}`
   }
+  getCertificateQualityPreviewUrl(id, mode = 'corrected') {
+    const token = this.getToken()
+    const params = new URLSearchParams({ mode })
+    if (token) params.set('token', token)
+    return `${this.baseUrl}/certificates/${id}/quality-preview?${params.toString()}`
+  }
+  async uploadBulkCertificates(files, asyncMode = true) {
+    const formData = new FormData()
+    for (const f of files) {
+      formData.append('files', f)
+    }
+    return this.request(`/certificates/upload-bulk?async_mode=${asyncMode ? 'true' : 'false'}`, {
+      method: 'POST',
+      body: formData,
+    })
+  }
+  getProcessingJobs() { return this.request('/certificates/jobs') }
+  cancelProcessingJob(jobId) { return this.request(`/certificates/jobs/${jobId}/cancel`, { method: 'POST' }) }
+  retryProcessingJob(jobId, asyncMode = true) {
+    return this.request(`/certificates/jobs/${jobId}/retry?async_mode=${asyncMode ? 'true' : 'false'}`, { method: 'POST' })
+  }
+  getReviewQueue() { return this.request('/certificates/review-queue') }
+  resolveReviewItem(certId, payload) {
+    return this.request(`/certificates/review-queue/${certId}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
 
   async downloadAuthenticatedFile(url, filename, options = {}) {
     const headers = { ...options.headers }
@@ -176,6 +204,40 @@ class ApiClient {
   cleanupEmptyData(options = {}) {
     return this.request('/portfolio/cleanup-empty', { method: 'POST', body: JSON.stringify(options) })
   }
+  getProvenanceGraph() { return this.request('/portfolio/provenance-graph') }
+  getCrossDocConsistency() { return this.request('/portfolio/consistency') }
+  getDuplicateClusters() { return this.request('/portfolio/duplicates') }
+  getDocumentRelationships() { return this.request('/portfolio/relationships') }
+  matchCareerJd(jdText) {
+    return this.request('/portfolio/career/jd-match', {
+      method: 'POST',
+      body: JSON.stringify({ jd_text: jdText }),
+    })
+  }
+  generateInterviewPrep(role = 'Software Development Engineer') {
+    return this.request('/portfolio/career/interview-prep', {
+      method: 'POST',
+      body: JSON.stringify({ role }),
+    })
+  }
+  listShareLinks() { return this.request('/portfolio/share-links') }
+  createShareLink(payload) {
+    return this.request('/portfolio/share-links', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+  revokeShareLink(linkId) {
+    return this.request(`/portfolio/share-links/${linkId}`, { method: 'DELETE' })
+  }
+  getSharedPortfolio(token) { return this.request(`/portfolio/shared/${encodeURIComponent(token)}`) }
+  listReports() { return this.request('/portfolio/reports') }
+  verifyReport(reportId) { return this.request(`/portfolio/reports/verify/${encodeURIComponent(reportId)}`) }
+
+  // User Privacy / DPDP / Audit
+  exportMyData() { return this.request('/users/me/export') }
+  getAuditLog() { return this.request('/users/me/audit-log') }
+  deleteMyAccount() { return this.request('/users/me', { method: 'DELETE' }) }
 
   // Search
   searchCertificates(query, category) {
@@ -228,6 +290,14 @@ class ApiClient {
   }
   restoreResumeVersion(id, versionId) {
     return this.request(`/resume/resumes/${id}/versions/${versionId}/restore`, { method: 'POST' })
+  }
+  renameResumeVersion(id, versionId, label) {
+    return this.request(`/resume/resumes/${id}/versions/${versionId}/rename`, { method: 'POST', body: JSON.stringify({ label }) })
+  }
+  compareResumeVersions(id, v1, v2 = '') {
+    const params = new URLSearchParams({ v1 })
+    if (v2) params.set('v2', v2)
+    return this.request(`/resume/resumes/${id}/versions/compare?${params.toString()}`)
   }
   async importResumeFile({ file, pastedText }) {
     const formData = new FormData()
@@ -401,6 +471,13 @@ class ApiClient {
   getConfusionMatrix() { return this.request('/admin/confusion-matrix') }
   getErrorAnalysis() { return this.request('/admin/error-analysis') }
   getEvaluationOverview() { return this.request('/ml/evaluation-overview') }
+  explainMlText(text, filename = 'sample.txt') {
+    return this.request('/ml/explain-text', {
+      method: 'POST',
+      body: JSON.stringify({ text, filename }),
+    })
+  }
+  getAblationSummary() { return this.request('/ml/ablation-summary') }
   getDatasetStorage() { return this.request('/ml/dataset-storage') }
   getTaskEvaluations() { return this.request('/ml/task-evaluations') }
   getRvlCdipOverview() { return this.request('/ml/rvl-cdip/overview') }

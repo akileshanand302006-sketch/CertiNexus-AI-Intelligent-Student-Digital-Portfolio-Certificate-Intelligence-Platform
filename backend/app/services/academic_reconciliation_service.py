@@ -191,9 +191,30 @@ def build_academic_trajectory(certificates: List[Any]) -> Dict[str, Any]:
     # Latest printed CGPA (never silently recomputed without official rules)
     latest_cgpa = next((s["cgpa_printed"] for s in reversed(semesters) if s.get("cgpa_printed") is not None), None)
 
+    # Detect missing intermediate semester records cleanly (never infer failure from missing marksheet)
+    recorded_sem_nums = sorted({s["semester_normalized"] for s in semesters if s.get("semester_normalized")})
+    missing_semesters: List[int] = []
+    if recorded_sem_nums:
+        max_sem = max(recorded_sem_nums)
+        missing_semesters = [num for num in range(1, max_sem + 1) if num not in recorded_sem_nums]
+
+    # Grade distribution across recorded subjects
+    grade_dist: Dict[str, int] = {}
+    for subj in subject_history.values():
+        latest_att = subj["attempts"][-1] if subj.get("attempts") else {}
+        g = str(latest_att.get("grade") or "").strip().upper()
+        if g:
+            grade_dist[g] = grade_dist.get(g, 0) + 1
+
     return {
         "total_marksheets": len(semesters),
         "semesters": sorted(semesters, key=lambda x: (x["semester_normalized"] or 99, str(x.get("declaration_date") or ""))),
+        "missing_semesters": missing_semesters,
+        "missing_semester_notice": (
+            f"Semester(s) {', '.join(str(x) for x in missing_semesters)} not uploaded yet — missing records never imply failure."
+            if missing_semesters else None
+        ),
+        "grade_distribution": grade_dist,
         "subject_history": list(subject_history.values()),
         "arrear_reconciliation": {
             "total_subjects_tracked": len(subject_history),

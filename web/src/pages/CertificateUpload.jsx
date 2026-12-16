@@ -25,6 +25,11 @@ import {
   UploadCloud,
   User,
   Vote,
+  AlertTriangle,
+  CheckCircle2,
+  Eye,
+  Layers,
+  XCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api.js';
@@ -128,6 +133,26 @@ export default function CertificateUpload() {
   const [deletingDoc, setDeletingDoc] = useState(false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [cleaningEmpty, setCleaningEmpty] = useState(false);
+  const [jobs, setJobs] = useState([]);
+  const [loadingJobs, setLoadingJobs] = useState(false);
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [previewMode, setPreviewMode] = useState('corrected');
+
+  const fetchJobs = useCallback(async () => {
+    setLoadingJobs(true);
+    try {
+      const res = await api.getProcessingJobs();
+      setJobs(Array.isArray(res?.jobs) ? res.jobs : []);
+    } catch {
+      // silent
+    } finally {
+      setLoadingJobs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchJobs();
+  }, [fetchJobs]);
 
   const eventSourceRef = useRef(null);
   const pollTimerRef = useRef(null);
@@ -306,15 +331,36 @@ export default function CertificateUpload() {
     }
   }, [cleanupStreams, finalizeResult]);
 
-  const onDrop = useCallback((acceptedFiles) => {
-    if (acceptedFiles && acceptedFiles.length > 0) {
-      handleUpload(acceptedFiles[0]);
+  const handleBulkUpload = useCallback(async (files) => {
+    if (!files?.length) return;
+    setBulkUploading(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.uploadBulkCertificates(files, true);
+      const okCount = res?.uploaded?.length || 0;
+      const errCount = res?.errors?.length || 0;
+      toast.success(`Queued ${okCount} document(s)${errCount ? ` (${errCount} rejected)` : ''}`);
+      await fetchJobs();
+      refetchAll();
+    } catch (err) {
+      toast.error(err?.message || 'Bulk upload failed');
+    } finally {
+      setBulkUploading(false);
     }
-  }, [handleUpload]);
+  }, [fetchJobs, refetchAll]);
+
+  const onDrop = useCallback((acceptedFiles) => {
+    if (!acceptedFiles || acceptedFiles.length === 0) return;
+    if (acceptedFiles.length === 1) {
+      handleUpload(acceptedFiles[0]);
+    } else {
+      handleBulkUpload(acceptedFiles);
+    }
+  }, [handleUpload, handleBulkUpload]);
 
   const { getRootProps, getInputProps, isDragActive, open: openFilePicker } = useDropzone({
     onDrop,
-    multiple: false,
+    multiple: true,
     maxSize: 15 * 1024 * 1024,
     accept: {
       'application/pdf': ['.pdf'],
@@ -432,16 +478,17 @@ export default function CertificateUpload() {
                       <UploadCloud size={26} />
                     </div>
                     <div style={{ fontFamily: "'Sora', sans-serif", fontSize: '1.12rem', fontWeight: 700, color: 'var(--text-1)' }}>
-                      {isDragActive ? 'Drop document to begin neural extraction' : 'Drop your Certificate, Marksheet, Resume or ID here'}
+                      {isDragActive ? 'Drop document(s) to begin neural extraction' : 'Drop one or multiple Certificates, Marksheets, Resumes or IDs'}
                     </div>
                     <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-2)', maxWidth: '48ch', lineHeight: 1.5 }}>
-                      Automatically detects layout blocks, extracts subject grade tables, masks Aadhaar UIDs, classifies domain, and normalizes technical skills.
+                      Single file streams live 4-stage OCR telemetry; multi-file drops enqueue isolated parallel jobs with Retry & Cancel controls.
                     </p>
                     <SpecularButton
                       variant="primary"
                       size="sm"
                       radius={12}
                       autoAnimate
+                      disabled={bulkUploading}
                       onClick={(e) => {
                         e.stopPropagation();
                         openFilePicker();
@@ -449,7 +496,7 @@ export default function CertificateUpload() {
                       style={{ marginTop: '4px' }}
                     >
                       <ScanLine size={15} />
-                      <span>Choose Document File</span>
+                      <span>{bulkUploading ? 'Queuing Batch...' : 'Choose File(s)'}</span>
                     </SpecularButton>
                   </div>
                 </ElectricBorder>
@@ -825,6 +872,80 @@ export default function CertificateUpload() {
                     </div>
                   )}
 
+                  {/* Quality Score & Original vs Corrected Preview */}
+                  {result.quality_score?.assessed && (
+                    <div style={{ padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-1)' }}>
+                          <Eye size={14} style={{ color: 'var(--primary-hi)' }} />
+                          <span>Capture Quality Diagnostics · {result.quality_score.overall_quality}/100</span>
+                          {result.quality_score.needs_retake && (
+                            <span style={{ fontSize: '0.7rem', padding: '2px 7px', borderRadius: '999px', background: 'rgba(217, 119, 6, 0.16)', color: '#d97706' }}>
+                              Retake Suggested
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'inline-flex', gap: '4px', padding: '2px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--surface-1)' }}>
+                          {['original', 'corrected'].map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => setPreviewMode(m)}
+                              style={{
+                                padding: '3px 9px',
+                                borderRadius: '6px',
+                                border: 0,
+                                fontSize: '0.71rem',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                background: previewMode === m ? 'var(--primary)' : 'transparent',
+                                color: previewMode === m ? '#fff' : 'var(--text-2)',
+                              }}
+                            >
+                              {m === 'original' ? 'Original' : 'Preprocessed'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <img
+                        src={api.getCertificateQualityPreviewUrl(result.id, previewMode)}
+                        alt={`${previewMode} preview`}
+                        style={{ width: '100%', maxHeight: '200px', objectFit: 'contain', borderRadius: '8px', background: 'rgba(0,0,0,0.06)' }}
+                      />
+                      {Array.isArray(result.quality_score.recommendations) && result.quality_score.recommendations.length > 0 && (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-2)' }}>
+                          {result.quality_score.recommendations.join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Deterministic Field Validation Report */}
+                  {result.extraction_data?.validation?.checks?.length > 0 && (
+                    <div style={{ padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-3)' }}>
+                          Deterministic Format &amp; Rule Validation
+                        </span>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: result.extraction_data.validation.overall_status === 'passed' ? '#10b981' : '#d97706' }}>
+                          {result.extraction_data.validation.overall_status}
+                        </span>
+                      </div>
+                      {result.extraction_data.validation.checks.map((chk, idx) => (
+                        <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', padding: '5px 8px', borderRadius: '8px', background: 'var(--surface-1)', border: '1px solid var(--border)' }}>
+                          <span style={{ fontWeight: 600, color: 'var(--text-1)', textTransform: 'capitalize' }}>{chk.field.replace(/_/g, ' ')}</span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: chk.status === 'valid' ? '#10b981' : (chk.status === 'invalid' ? '#ef4444' : '#d97706') }}>
+                            {chk.status === 'valid' ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
+                            <span>{chk.detail}</span>
+                          </span>
+                        </div>
+                      ))}
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-3)' }}>
+                        {result.extraction_data.validation.authenticity_disclaimer}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Extracted Raw / Clean OCR Text Preview */}
                   {(result.clean_text || result.raw_ocr_text) && (
                     <div style={{ borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-2)', overflow: 'hidden' }}>
@@ -973,6 +1094,89 @@ export default function CertificateUpload() {
               })}
             </div>
           </SectionCard>
+
+          {jobs.length > 0 && (
+            <SectionCard
+              title="Bulk & Async Job Queue"
+              subtitle="Per-document processing jobs with retry & cancel control"
+              icon={Layers}
+              actions={(
+                <button
+                  type="button"
+                  onClick={fetchJobs}
+                  disabled={loadingJobs}
+                  className="ei-btn-ghost"
+                  style={{ height: '28px', padding: '0 9px', fontSize: '0.72rem' }}
+                >
+                  <RefreshCw size={12} />
+                  <span>{loadingJobs ? 'Refreshing...' : 'Refresh'}</span>
+                </button>
+              )}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', maxHeight: '260px', overflowY: 'auto' }}>
+                {jobs.slice(0, 8).map((job) => (
+                  <div
+                    key={job.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      padding: '8px 10px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-2)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {job.metadata?.filename || job.certificate_id}
+                      </div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-2)' }}>
+                        {job.status} · {job.stage} ({job.progress}%) · attempts {job.attempts}/{job.max_attempts}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '5px', flexShrink: 0 }}>
+                      {(job.status === 'queued' || job.status === 'running') && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await api.cancelProcessingJob(job.id);
+                            fetchJobs();
+                          }}
+                          className="ei-btn-ghost"
+                          style={{ height: '26px', padding: '0 7px', fontSize: '0.7rem', color: '#ef4444' }}
+                        >
+                          <XCircle size={12} /> Cancel
+                        </button>
+                      )}
+                      {(job.status === 'failed' || job.status === 'cancelled') && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await api.retryProcessingJob(job.id, true);
+                            fetchJobs();
+                          }}
+                          className="ei-btn-ghost"
+                          style={{ height: '26px', padding: '0 7px', fontSize: '0.7rem', color: 'var(--primary-hi)' }}
+                        >
+                          <RefreshCw size={12} /> Retry
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/certificates/${job.certificate_id}`)}
+                        className="ei-btn-ghost"
+                        style={{ height: '26px', padding: '0 7px', fontSize: '0.7rem' }}
+                      >
+                        Inspect
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </SectionCard>
+          )}
 
           {recentScans.length > 0 && (
             <SectionCard

@@ -1,9 +1,10 @@
 /**
  * CertiNexus AI — Unified Development Server
- * Automatically starts FastAPI backend (port 8000) and Vite frontend (port 5173).
+ * Automatically starts FastAPI backend (port 8000) and Vite frontend (port 5173)
+ * with zero shell-quoting deprecation warnings and clean lifecycle management.
  */
 
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import http from 'node:http'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -13,29 +14,52 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const projectRoot = path.resolve(__dirname, '..')
 
-// Find python executable in venv or environment
+function hasUvicorn(pythonCmd) {
+  try {
+    execFileSync(pythonCmd, ['-c', 'import uvicorn, fastapi'], { stdio: 'ignore', timeout: 4000 })
+    return true
+  } catch {
+    return false
+  }
+}
+
 function getPythonPath() {
   const candidates = [
-    'C:\\Users\\HP\\AppData\\Local\\Programs\\Python\\Python314\\python.exe',
+    process.env.PYTHON,
+    path.join(projectRoot, '.venv', 'Scripts', 'python.exe'),
     path.join(projectRoot, 'venv', 'Scripts', 'python.exe'),
     path.join(__dirname, 'venv', 'Scripts', 'python.exe'),
     path.join(projectRoot, 'venv', 'bin', 'python'),
+    'C:\\Users\\HP\\AppData\\Local\\Programs\\Python\\Python314\\python.exe',
     'python',
     'py',
-  ]
+  ].filter(Boolean)
+
   for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
+    if ((candidate.includes(path.sep) || candidate.includes('/')) && !fs.existsSync(candidate)) {
+      continue
+    }
+    if (hasUvicorn(candidate)) {
       return candidate
     }
   }
   return 'python'
 }
 
-// Check if backend is alive
 function checkBackendAlive() {
   return new Promise((resolve) => {
     const req = http.get('http://127.0.0.1:8000/api/health', (res) => {
-      resolve(res.statusCode === 200 || res.statusCode === 204)
+      let body = ''
+      res.on('data', (chunk) => { body += chunk })
+      res.on('end', () => {
+        if (res.statusCode !== 200 && res.statusCode !== 204) return resolve(false)
+        try {
+          const data = JSON.parse(body || '{}')
+          resolve(data.status ? data.status !== 'degraded' : true)
+        } catch {
+          resolve(true)
+        }
+      })
     })
     req.on('error', () => resolve(false))
     req.setTimeout(800, () => {
@@ -45,9 +69,11 @@ function checkBackendAlive() {
   })
 }
 
-// Wait for backend to be ready
-async function waitForBackend(maxAttempts = 20) {
+async function waitForBackend(maxAttempts = 60) {
   for (let i = 0; i < maxAttempts; i++) {
+    if (backendProcess && backendProcess.exitCode !== null) {
+      return false
+    }
     const isAlive = await checkBackendAlive()
     if (isAlive) return true
     await new Promise((r) => setTimeout(r, 400))
@@ -57,26 +83,23 @@ async function waitForBackend(maxAttempts = 20) {
 
 let backendProcess = null
 let frontendProcess = null
+let cleaned = false
 
 function cleanup() {
+  if (cleaned) return
+  cleaned = true
   console.log('\n\x1b[33m[CertiNexus AI]\x1b[0m Shutting down development services...')
-  if (backendProcess) {
+  for (const proc of [backendProcess, frontendProcess]) {
+    if (!proc || proc.exitCode !== null) continue
     try {
       if (process.platform === 'win32') {
-        spawn('taskkill', ['/pid', backendProcess.pid.toString(), '/f', '/t'])
+        spawn('taskkill', ['/pid', proc.pid.toString(), '/f', '/t'], { stdio: 'ignore' })
       } else {
-        backendProcess.kill('SIGTERM')
+        proc.kill('SIGTERM')
       }
-    } catch (_) {}
-  }
-  if (frontendProcess) {
-    try {
-      if (process.platform === 'win32') {
-        spawn('taskkill', ['/pid', frontendProcess.pid.toString(), '/f', '/t'])
-      } else {
-        frontendProcess.kill('SIGTERM')
-      }
-    } catch (_) {}
+    } catch {
+      // ignore
+    }
   }
   process.exit(0)
 }
@@ -116,21 +139,31 @@ async function main() {
     if (ready) {
       console.log('\x1b[32m✔ [FastAPI]\x1b[0m Backend is ready on http://127.0.0.1:8000\n')
     } else {
-      console.log('\x1b[33m⚠ [FastAPI]\x1b[0m Backend starting up in background...\n')
+      console.log('\x1b[33m⚠ [FastAPI]\x1b[0m Backend still warming up or failed to start; inspect logs above.\n')
     }
   }
 
-  // Start Vite frontend cleanly via npm run dev:vite
   console.log('\x1b[35mℹ [Vite]\x1b[0m Starting React frontend...\n')
-  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+  const viteCli = path.join(__dirname, 'node_modules', 'vite', 'bin', 'vite.js')
 
-  frontendProcess = spawn(npmCmd, ['run', 'dev:vite'], {
-    cwd: __dirname,
-    stdio: 'inherit',
-    shell: true,
-  })
+  if (fs.existsSync(viteCli)) {
+    frontendProcess = spawn(process.execPath, [viteCli], {
+      cwd: __dirname,
+      stdio: 'inherit',
+      shell: false,
+      env: { ...process.env, CERTINEXUS_BACKEND_MANAGED: '1' },
+    })
+  } else {
+    const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+    frontendProcess = spawn(npmCmd, ['run', 'dev:vite'], {
+      cwd: __dirname,
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+      env: { ...process.env, CERTINEXUS_BACKEND_MANAGED: '1' },
+    })
+  }
 
-  frontendProcess.on('exit', (code) => {
+  frontendProcess.on('exit', () => {
     cleanup()
   })
 }

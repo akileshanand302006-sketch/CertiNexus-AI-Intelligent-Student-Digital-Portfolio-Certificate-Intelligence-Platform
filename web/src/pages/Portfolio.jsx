@@ -30,7 +30,13 @@ import {
 } from '../lib/categoryMeta.js';
 import PageContainer from '../components/ui-kit/PageContainer.jsx';
 import SectionCard from '../components/ui-kit/SectionCard.jsx';
+import SegmentedTabs from '../components/ui-kit/SegmentedTabs.jsx';
 import FilterBar from '../components/ui-kit/FilterBar.jsx';
+import {
+  IdentityConsistencyPanel,
+  ProvenanceSharingPrivacyPanel,
+  ReviewQueuePanel,
+} from '../components/portfolio/PortfolioIntelligencePanels.jsx';
 import { CategoryBadge, CategoryIcon } from '../components/ui-kit/CategoryBadge.jsx';
 import { ConfidenceMeter } from '../components/ui-kit/AiIndicators.jsx';
 import { SkillChip } from '../components/ui-kit/SkillEvidence.jsx';
@@ -86,6 +92,11 @@ export default function Portfolio() {
   const [deletingSkill, setDeletingSkill] = useState(false);
   const [cleanupModalOpen, setCleanupModalOpen] = useState(false);
   const [cleaningEmpty, setCleaningEmpty] = useState(false);
+  const [portfolioTab, setPortfolioTab] = useState('records');
+  const reviewNeededCount = useMemo(
+    () => (certificates || []).filter((c) => !c.is_reviewed && (c.status === 'review_required' || (c.ai_confidence || 0) < 0.7)).length,
+    [certificates],
+  );
 
   useEffect(() => {
     if (portfolio && typeof portfolio.is_public === 'boolean') {
@@ -457,7 +468,35 @@ export default function Portfolio() {
       </GlassSurface>
       </BorderGlow>
 
+      {/* Portfolio Intelligence Sub-Navigation Tabs */}
+      <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+        <SegmentedTabs
+          layoutId="portfolioIntelligenceTabs"
+          value={portfolioTab}
+          onChange={setPortfolioTab}
+          tabs={[
+            { id: 'records', label: 'Credentials & Holo Vault', count: documentCount },
+            { id: 'review', label: 'Review Queue', count: reviewNeededCount },
+            { id: 'identity', label: 'Consistency & Duplicates' },
+            { id: 'provenance', label: 'Provenance, Sharing & Privacy' },
+          ]}
+        />
+      </div>
+
+      {portfolioTab === 'review' && (
+        <ReviewQueuePanel onChanged={refetchAll} />
+      )}
+
+      {portfolioTab === 'identity' && (
+        <IdentityConsistencyPanel onInspectCert={(id) => navigate(`/certificates/${id}`)} />
+      )}
+
+      {portfolioTab === 'provenance' && (
+        <ProvenanceSharingPrivacyPanel />
+      )}
+
       {/* Main 12-Col Bento */}
+      {portfolioTab === 'records' && (
       <section className="ei-bento-grid">
         {/* Left: Accredited Certificates */}
         <SectionCard
@@ -876,6 +915,7 @@ export default function Portfolio() {
           </SectionCard>
         </div>
       </section>
+      )}
 
       <DocumentViewerSheet
         cert={selectedCert}

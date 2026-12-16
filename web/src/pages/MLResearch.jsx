@@ -33,6 +33,9 @@ export default function MLResearch() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('benchmarks');
   const [cleaning, setCleaning] = useState(false);
+  const [explainInput, setExplainInput] = useState('ANNA UNIVERSITY CHENNAI STATEMENT OF MARKS B.E. COMPUTER SCIENCE SGPA 8.75');
+  const [explainResult, setExplainResult] = useState(null);
+  const [explaining, setExplaining] = useState(false);
 
   const { data: overview, isLoading: loadOverview, isError, error, refetch } = useQuery({
     queryKey: ['ml-eval-overview'],
@@ -51,6 +54,38 @@ export default function MLResearch() {
     queryFn: () => api.getRvlCdipOverview(),
     retry: 1,
   });
+
+  const { data: confusionMatrix } = useQuery({
+    queryKey: ['ml-confusion-matrix'],
+    queryFn: () => api.getConfusionMatrix(),
+    retry: 1,
+  });
+
+  const { data: errorAnalysis } = useQuery({
+    queryKey: ['ml-error-analysis'],
+    queryFn: () => api.getErrorAnalysis(),
+    retry: 1,
+  });
+
+  const { data: ablation } = useQuery({
+    queryKey: ['ml-ablation-summary'],
+    queryFn: () => api.getAblationSummary(),
+    retry: 1,
+  });
+
+  const handleExplainText = async (e) => {
+    e.preventDefault();
+    if (!explainInput.trim()) return;
+    setExplaining(true);
+    try {
+      const res = await api.explainMlText(explainInput, 'live_tester.pdf');
+      setExplainResult(res);
+    } catch (err) {
+      toast.error(err?.message || 'Attribution inference failed');
+    } finally {
+      setExplaining(false);
+    }
+  };
 
   const handleCleanup = async () => {
     setCleaning(true);
@@ -157,6 +192,7 @@ export default function MLResearch() {
         onChange={setActiveTab}
         tabs={[
           { id: 'benchmarks', label: 'Classifier Benchmarks', icon: Activity, count: models.length },
+          { id: 'explain', label: 'Explainability & Matrix', icon: Cpu },
           { id: 'ocr', label: 'OCR & Extraction', icon: FileSpreadsheet },
           { id: 'governance', label: 'Dataset Governance', icon: Database },
           { id: 'rvl', label: 'RVL-CDIP Experiments', icon: FlaskConical },
@@ -198,6 +234,133 @@ export default function MLResearch() {
         </section>
       )}
 
+      {activeTab === 'explain' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <SectionCard
+            title="Live Document Classification & Feature Attribution Tester"
+            subtitle="Test DocumentTypeRouter + calibrated confidence & unknown rejection threshold in real time"
+            icon={Cpu}
+          >
+            <form onSubmit={handleExplainText} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <textarea
+                rows={4}
+                value={explainInput}
+                onChange={(e) => setExplainInput(e.target.value)}
+                placeholder="Paste extracted document text to inspect predicted class, confidence, and contributing keywords..."
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text-1)', fontSize: '0.82rem' }}
+              />
+              <SpecularButton type="submit" variant="primary" size="sm" radius={10} disabled={explaining} style={{ alignSelf: 'flex-start' }}>
+                {explaining ? 'Evaluating...' : 'Run Explainable Classifier'}
+              </SpecularButton>
+            </form>
+
+            {explainResult && (
+              <div style={{ marginTop: '14px', padding: '14px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <strong style={{ fontSize: '0.96rem', color: 'var(--primary-hi)' }}>{explainResult.label || explainResult.document_type}</strong>
+                    <span style={{ marginLeft: '10px', fontSize: '0.78rem', color: 'var(--text-2)' }}>
+                      Canonical: {explainResult.canonical_type} · Confidence: {Math.round((explainResult.confidence || 0) * 100)}% · {explainResult.inference_ms} ms
+                    </span>
+                  </div>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: explainResult.unknown_rejected || explainResult.requires_review ? 'rgba(217,119,6,0.16)' : 'rgba(16,185,129,0.16)', color: explainResult.unknown_rejected || explainResult.requires_review ? '#d97706' : '#10b981' }}>
+                    {explainResult.unknown_rejected ? 'Rejected as Unknown' : (explainResult.requires_review ? 'Needs Review' : 'Confident Prediction')}
+                  </span>
+                </div>
+                {explainResult.positive_terms?.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {explainResult.positive_terms.map((t, idx) => (
+                      <span key={idx} style={{ fontSize: '0.72rem', padding: '3px 8px', borderRadius: '999px', background: 'rgba(16,185,129,0.12)', color: '#10b981', border: '1px solid rgba(16,185,129,0.28)' }}>
+                        +{t.term} ({t.weight})
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>
+                  {explainResult.explainability_note}
+                </div>
+              </div>
+            )}
+          </SectionCard>
+
+          <div className="ei-bento-grid">
+            <SectionCard
+              className="ei-col-8"
+              title="Holdout Confusion Matrix"
+              subtitle={`Measured across ${confusionMatrix?.labels?.length || 0} classes`}
+              icon={Activity}
+            >
+              {Array.isArray(confusionMatrix?.matrix) && Array.isArray(confusionMatrix?.labels) ? (
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.72rem' }}>
+                    <thead>
+                      <tr>
+                        <th style={{ textAlign: 'left', padding: '6px', borderBottom: '1px solid var(--border)' }}>True \\ Pred</th>
+                        {confusionMatrix.labels.map((lbl, i) => (
+                          <th key={i} title={lbl} style={{ padding: '6px', borderBottom: '1px solid var(--border)', textAlign: 'center' }}>
+                            {lbl.slice(0, 6)}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {confusionMatrix.matrix.map((row, rIdx) => (
+                        <tr key={rIdx}>
+                          <td style={{ padding: '6px', fontWeight: 600, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>
+                            {confusionMatrix.labels[rIdx]}
+                          </td>
+                          {row.map((val, cIdx) => (
+                            <td
+                              key={cIdx}
+                              className="tabular-nums"
+                              style={{
+                                padding: '6px',
+                                textAlign: 'center',
+                                borderBottom: '1px solid var(--border)',
+                                fontWeight: rIdx === cIdx ? 700 : 400,
+                                background: rIdx === cIdx && val > 0 ? 'rgba(16,185,129,0.15)' : (val > 0 ? 'rgba(217,119,6,0.15)' : 'transparent'),
+                                color: rIdx === cIdx ? '#10b981' : 'var(--text-2)',
+                              }}
+                            >
+                              {val}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-3)' }}>No confusion matrix JSON evaluated yet.</div>
+              )}
+            </SectionCard>
+
+            <SectionCard
+              className="ei-col-4"
+              title="Error Analysis Diagnostics"
+              subtitle="Holdout misclassification count & confusion pairs"
+              icon={ShieldCheck}
+            >
+              {errorAnalysis ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.8rem' }}>
+                  <div>Test Samples: <strong>{errorAnalysis.total_test_samples}</strong></div>
+                  <div>Total Errors: <strong>{errorAnalysis.total_errors}</strong> ({(Number(errorAnalysis.error_rate || 0) * 100).toFixed(2)}%)</div>
+                  {Object.keys(errorAnalysis.confusion_pairs || {}).length === 0 ? (
+                    <div style={{ fontSize: '0.75rem', color: '#10b981' }}>Zero confusion pairs recorded on latest evaluation split.</div>
+                  ) : (
+                    Object.entries(errorAnalysis.confusion_pairs).map(([pair, cnt]) => (
+                      <div key={pair} style={{ fontSize: '0.74rem', color: 'var(--text-2)' }}>{pair}: {cnt}</div>
+                    ))
+                  )}
+                </div>
+              ) : (
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-3)' }}>Error analysis report not found yet.</div>
+              )}
+            </SectionCard>
+          </div>
+        </div>
+      )}
+
       {activeTab === 'ocr' && (
         <SectionCard
           title="OCR & Structured Field Extraction Pipeline"
@@ -217,6 +380,12 @@ export default function MLResearch() {
               </div>
             ))}
           </div>
+          {ablation?.available && (
+            <div style={{ marginTop: '14px', padding: '12px 14px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface-2)', fontSize: '0.78rem', color: 'var(--text-2)' }}>
+              <strong>Measured Ablation &amp; Evaluation Artifacts Loaded:</strong>{' '}
+              {['ocr_evaluation', 'field_extraction', 'comprehensive'].filter((k) => ablation[k]).join(', ')}
+            </div>
+          )}
         </SectionCard>
       )}
 

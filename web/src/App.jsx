@@ -20,6 +20,7 @@ const Skills = lazy(() => import('./pages/Skills.jsx'))
 const Analytics = lazy(() => import('./pages/Analytics.jsx'))
 const Portfolio = lazy(() => import('./pages/Portfolio.jsx'))
 const PublicPortfolio = lazy(() => import('./pages/PublicPortfolio.jsx'))
+const ReportVerify = lazy(() => import('./pages/ReportVerify.jsx'))
 const MLResearch = lazy(() => import('./pages/MLResearch.jsx'))
 const ResumeBuilder = lazy(() => import('./pages/ResumeBuilder.jsx'))
 const AIAssistant = lazy(() => import('./pages/AIAssistant.jsx'))
@@ -90,6 +91,8 @@ export default function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/portfolio/:username" element={<PublicPortfolio />} />
+                <Route path="/shared/:token" element={<PublicPortfolio />} />
+                <Route path="/verify/:reportId" element={<ReportVerify />} />
 
                 {/* Protected routes */}
                 <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>

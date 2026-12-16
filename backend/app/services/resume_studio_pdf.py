@@ -8,17 +8,20 @@ and `sections` / `entries` tree rendered in the React live preview.
 
 from __future__ import annotations
 
+import base64
 import html
 import io
+import json
 from typing import Any, Dict, List, Optional, Tuple
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
-from reportlab.lib.pagesizes import A4, LETTER
+from reportlab.lib.pagesizes import A4, LEGAL, LETTER
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import (
     HRFlowable,
+    Image as RLImage,
     KeepTogether,
     Paragraph,
     SimpleDocTemplate,
@@ -42,11 +45,24 @@ def _hex(val: Any, fallback: str) -> colors.Color:
 
 def _map_pdf_font_family(font_name: str) -> Tuple[str, str, str]:
     fn = (font_name or "Inter").lower()
-    if any(k in fn for k in ("merriweather", "georgia", "times", "serif", "garamond")):
+    if any(k in fn for k in ("merriweather", "georgia", "lora", "baskerville", "times", "serif", "garamond")):
         return ("Times-Roman", "Times-Bold", "Times-Italic")
     if any(k in fn for k in ("mono", "jetbrains", "courier")):
         return ("Courier", "Courier-Bold", "Courier-Oblique")
     return ("Helvetica", "Helvetica-Bold", "Helvetica-Oblique")
+
+
+def _decode_photo_flowable(photo_url: str, size_pt: float) -> Optional[RLImage]:
+    if not photo_url or not str(photo_url).startswith("data:image/"):
+        return None
+    try:
+        _, b64_data = photo_url.split(",", 1)
+        raw = base64.b64decode(b64_data)
+        img = RLImage(io.BytesIO(raw), width=size_pt, height=size_pt)
+        img.hAlign = "CENTER"
+        return img
+    except Exception:
+        return None
 
 
 def _esc(val: Any) -> str:
@@ -160,16 +176,20 @@ def _build_section_flowables(
     h_style_mode = (design.get("heading_style") or "underlined").lower()
 
     head_flows: List[Any] = []
-    if h_style_mode == "boxed":
+    if h_style_mode in ("boxed", "pill"):
         box = Table([[Paragraph(h_text, st_heading)]], colWidths=[col_width])
         box.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, -1), sec_bg_color),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
             ("TOPPADDING", (0, 0), (-1, -1), 3),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ]))
         head_flows.extend([box, Spacer(1, 4)])
+    elif h_style_mode == "double_rule":
+        head_flows.append(HRFlowable(width="100%", thickness=0.5, color=primary_color, spaceBefore=0, spaceAfter=2))
+        head_flows.append(Paragraph(h_text, st_heading))
+        head_flows.append(HRFlowable(width="100%", thickness=1.0, color=primary_color, spaceBefore=1, spaceAfter=4))
     elif h_style_mode == "accent":
         bar = Table([["", Paragraph(h_text, st_heading)]], colWidths=[3.5, max(20, col_width - 3.5)])
         bar.setStyle(TableStyle([
@@ -198,6 +218,25 @@ def _build_section_flowables(
                 all_sk.extend(str(x) for x in (c.get("items") or ([c.get("name")] if c.get("name") else [])))
             if all_sk:
                 entry_blocks.append(Paragraph(_esc(", ".join(all_sk)), st_body))
+        elif display_mode == "columns" and col_width > 220 and len(entries) >= 2:
+            half = (len(entries) + 1) // 2
+            left_col: List[Any] = []
+            right_col: List[Any] = []
+            for idx_sk, e in enumerate(entries):
+                c = e.get("content") or {}
+                cat = c.get("category") or ""
+                items = [str(x) for x in (c.get("items") or ([c.get("name")] if c.get("name") else []))]
+                if not items:
+                    continue
+                line = Paragraph(f"<b>{_esc(cat)}:</b> {_esc(', '.join(items))}" if cat else _esc(", ".join(items)), st_body)
+                if idx_sk < half:
+                    left_col.append(line)
+                else:
+                    right_col.append(line)
+            if left_col or right_col:
+                sk_tbl = Table([[left_col or [Spacer(1, 1)], right_col or [Spacer(1, 1)]]], colWidths=[col_width * 0.49, col_width * 0.49])
+                sk_tbl.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 6)]))
+                entry_blocks.append(sk_tbl)
         else:
             for e in entries:
                 c = e.get("content") or {}
@@ -222,13 +261,15 @@ def _build_section_flowables(
             entry_blocks.append(Paragraph(sep.join(_esc(p) for p in parts), st_body))
     else:
         entry_layout = design.get("entry_layout", "dates_right")
+        sub_style = design.get("entry_subtitle_style", "normal")
+        b_char = {"disc": "•", "square": "▪", "dash": "–", "chevron": "›"}.get(design.get("bullet_style", "disc"), "•")
         show_dates = sec.get("settings", {}).get("show_dates", True)
         show_loc = sec.get("settings", {}).get("show_location", True)
 
         for e in entries:
             c = e.get("content") or {}
             title = c.get("job_title") or c.get("degree") or c.get("name") or c.get("title") or ""
-            org = c.get("company") or c.get("institution") or c.get("issuer") or c.get("role") or ""
+            org = c.get("company") or c.get("organization") or c.get("institution") or c.get("issuer") or c.get("subtitle") or c.get("role") or ""
             loc = c.get("location") or ""
             date_str = " – ".join(
                 x for x in [
@@ -240,10 +281,12 @@ def _build_section_flowables(
             if not show_dates:
                 date_str = ""
 
-            sub_parts = [x for x in [org, loc if show_loc else "", f"GPA/Score: {c['cgpa']}" if c.get("cgpa") else ""] if x]
+            gpa_str = c.get("cgpa") or c.get("gpa") or c.get("grade") or ""
+            sub_parts = [x for x in [org, loc if show_loc else "", f"GPA/Score: {gpa_str}" if gpa_str else ""] if x]
             header_line = f"<b>{_esc(title)}</b>" if title else ""
             if org and title:
-                header_line = f"<b>{_esc(title)}</b> — {_esc(org)}"
+                org_fmt = f"<b>{_esc(org)}</b>" if sub_style == "bold" else (f"<i>{_esc(org)}</i>" if sub_style == "italic" else _esc(org))
+                header_line = f"<b>{_esc(title)}</b> — {org_fmt}"
             elif org and not title:
                 header_line = f"<b>{_esc(org)}</b>"
 
@@ -279,7 +322,7 @@ def _build_section_flowables(
                 ef.append(Paragraph(_esc(c["description"]), st_body))
             for b in c.get("bullets") or []:
                 if str(b).strip():
-                    ef.append(Paragraph(f"• {_esc(b)}", st_body))
+                    ef.append(Paragraph(f"{b_char} {_esc(b)}", st_body))
             if c.get("coursework"):
                 ef.append(Paragraph(f"<i>Coursework:</i> {_esc(c['coursework'])}", st_body))
             if c.get("credential_id"):
@@ -314,7 +357,8 @@ def render_resume_studio_pdf(resume_payload: Dict[str, Any]) -> bytes:
     design["spacing"] = {**tpl_def.get("spacing", {}), **(design.get("spacing") or {})}
     design["fonts"] = {**tpl_def.get("fonts", {}), **(design.get("fonts") or {})}
 
-    page_size = LETTER if str(resume_payload.get("page_size", "A4")).upper() == "LETTER" else A4
+    ps_code = str(resume_payload.get("page_size", "A4")).upper()
+    page_size = LETTER if ps_code == "LETTER" else (LEGAL if ps_code == "LEGAL" else A4)
     sp = design["spacing"]
     lm = max(6.0, float(sp.get("left_margin", 14))) * mm
     rm = max(6.0, float(sp.get("right_margin", 14))) * mm
@@ -352,14 +396,17 @@ def render_resume_studio_pdf(resume_payload: Dict[str, Any]) -> bytes:
 
     hdr_mode = (design.get("header_layout") or "split").lower()
     is_centered = hdr_mode == "centered"
-    is_banner = hdr_mode == "banner"
+    is_banner = hdr_mode in ("banner", "banner_dark", "banner_tinted")
+    banner_bg = colors.HexColor(c_map["secondary"]) if hdr_mode == "banner_tinted" else primary_c
+    banner_ink = head_c if hdr_mode == "banner_tinted" else colors.white
+    banner_sub = primary_c if hdr_mode == "banner_tinted" else colors.HexColor("#D6F7E8")
 
     st_name = ParagraphStyle(
         "DocName",
         fontName=n_bold,
         fontSize=name_sz,
         leading=name_sz * 1.18,
-        textColor=colors.white if is_banner else head_c,
+        textColor=banner_ink if is_banner else head_c,
         alignment=TA_CENTER if is_centered else TA_LEFT,
     )
     st_role = ParagraphStyle(
@@ -367,7 +414,7 @@ def render_resume_studio_pdf(resume_payload: Dict[str, Any]) -> bytes:
         fontName=b_reg,
         fontSize=small_sz + 1.4,
         leading=(small_sz + 1.4) * 1.25,
-        textColor=colors.HexColor("#D6F7E8") if is_banner else primary_c,
+        textColor=banner_sub if is_banner else primary_c,
         alignment=TA_CENTER if is_centered else TA_LEFT,
         spaceAfter=4,
     )
@@ -376,7 +423,7 @@ def render_resume_studio_pdf(resume_payload: Dict[str, Any]) -> bytes:
         fontName=b_reg,
         fontSize=small_sz,
         leading=small_sz * 1.35,
-        textColor=colors.white if is_banner else muted_c,
+        textColor=banner_ink if is_banner else muted_c,
         alignment=TA_CENTER if is_centered else TA_LEFT,
     )
 
@@ -407,11 +454,19 @@ def render_resume_studio_pdf(resume_payload: Dict[str, Any]) -> bytes:
     if contact_parts:
         hdr_flows.append(Paragraph("  •  ".join(contact_parts), st_contact))
 
+    photo_flow = _decode_photo_flowable(personal.get("photo_url", ""), max(42, min(92, float(design.get("photo_size", 68))))) if personal.get("show_photo") else None
+
     story: List[Any] = []
     if is_banner:
-        banner_tbl = Table([[hdr_flows]], colWidths=[avail_w])
+        if photo_flow:
+            row_cells = [[photo_flow, hdr_flows]] if design.get("photo_position", "right") == "left" else [[hdr_flows, photo_flow]]
+            col_ws = [78, avail_w - 78] if design.get("photo_position", "right") == "left" else [avail_w - 78, 78]
+        else:
+            row_cells, col_ws = [[hdr_flows]], [avail_w]
+        banner_tbl = Table(row_cells, colWidths=col_ws)
         banner_tbl.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), primary_c),
+            ("BACKGROUND", (0, 0), (-1, -1), banner_bg),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("LEFTPADDING", (0, 0), (-1, -1), 14),
             ("RIGHTPADDING", (0, 0), (-1, -1), 14),
             ("TOPPADDING", (0, 0), (-1, -1), 12),
@@ -419,14 +474,46 @@ def render_resume_studio_pdf(resume_payload: Dict[str, Any]) -> bytes:
         ]))
         story.extend([banner_tbl, Spacer(1, 10)])
     else:
-        story.extend(hdr_flows)
-        story.append(HRFlowable(width="100%", thickness=1.0, color=primary_c, spaceBefore=6, spaceAfter=10))
+        if photo_flow:
+            row_cells = [[photo_flow, hdr_flows]] if design.get("photo_position", "right") == "left" else [[hdr_flows, photo_flow]]
+            col_ws = [74, avail_w - 74] if design.get("photo_position", "right") == "left" else [avail_w - 74, 74]
+            hdr_tbl = Table(row_cells, colWidths=col_ws)
+            hdr_tbl.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+            story.append(hdr_tbl)
+        else:
+            story.extend(hdr_flows)
+        if design.get("show_dividers", True):
+            story.append(HRFlowable(width="100%", thickness=1.0, color=primary_c, spaceBefore=6, spaceAfter=10))
 
     summary_text = resume_payload.get("summary_text") or ""
     sections = sorted(resume_payload.get("sections") or [], key=lambda x: x.get("display_order", 0))
     layout_mode = (design.get("layout_mode") or "one_column").lower()
 
-    if layout_mode == "two_column":
+    if layout_mode == "mix":
+        summary_secs = [s for s in sections if s.get("section_type") == "summary"]
+        body_secs = [s for s in sections if s.get("section_type") != "summary"]
+        for ss in summary_secs:
+            story.extend(_build_section_flowables(ss, summary_text, design, False, avail_w))
+        sb_pct = max(24.0, min(45.0, float(design.get("sidebar_width", 33)))) / 100.0
+        sb_w = avail_w * sb_pct
+        mn_w = avail_w * (1.0 - sb_pct)
+        sb_side = (design.get("sidebar_side") or "left").lower()
+        sb_flows: List[Any] = []
+        mn_flows: List[Any] = []
+        for sec in body_secs:
+            slot = (sec.get("column_slot") or "main").lower()
+            if slot == "sidebar":
+                sb_flows.extend(_build_section_flowables(sec, summary_text, design, True, sb_w - 16, allow_keep=False))
+            else:
+                mn_flows.extend(_build_section_flowables(sec, summary_text, design, False, mn_w - 16, allow_keep=False))
+        sb_bg = _hex(c_map.get("sidebar_bg", "#F3F7F5"), "#F3F7F5")
+        cols = [[mn_flows or [Spacer(1, 1)], sb_flows or [Spacer(1, 1)]]] if sb_side == "right" else [[sb_flows or [Spacer(1, 1)], mn_flows or [Spacer(1, 1)]]]
+        widths = [mn_w, sb_w] if sb_side == "right" else [sb_w, mn_w]
+        sb_col_idx = 1 if sb_side == "right" else 0
+        mix_tbl = Table(cols, colWidths=widths)
+        mix_tbl.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("BACKGROUND", (sb_col_idx, 0), (sb_col_idx, 0), sb_bg), ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+        story.append(mix_tbl)
+    elif layout_mode == "two_column":
         sb_pct = max(22.0, min(45.0, float(design.get("sidebar_width", 33)))) / 100.0
         sb_w = avail_w * sb_pct
         mn_w = avail_w * (1.0 - sb_pct)
@@ -470,11 +557,16 @@ def render_resume_studio_pdf(resume_payload: Dict[str, Any]) -> bytes:
         for sec in sections:
             story.extend(_build_section_flowables(sec, summary_text, design, False, avail_w))
 
-    show_page_num = bool((resume_payload.get("settings") or {}).get("show_page_numbers", True))
-    footer_note = str((resume_payload.get("settings") or {}).get("footer_text") or "").strip()
+    cfg_settings = resume_payload.get("settings") or {}
+    show_footer = bool(cfg_settings.get("show_footer", True))
+    show_page_num = bool(cfg_settings.get("show_page_numbers", True))
+    show_name_footer = bool(cfg_settings.get("show_name_in_footer", False))
+    footer_note = str(cfg_settings.get("footer_text") or "").strip()
+    if show_name_footer and full_name:
+        footer_note = f"{full_name}  ·  {footer_note}" if footer_note else full_name
 
     def _draw_footer(canvas_obj: Any, doc_obj: Any) -> None:
-        if not show_page_num and not footer_note:
+        if not show_footer or (not show_page_num and not footer_note):
             return
         canvas_obj.saveState()
         canvas_obj.setFont(b_reg, 8)
@@ -566,6 +658,56 @@ def render_resume_studio_docx(resume_payload: Dict[str, Any]) -> bytes:
     buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue()
+
+
+def render_resume_studio_txt(resume_payload: Dict[str, Any]) -> bytes:
+    """Render clean plain-text ATS verification copy of the resume."""
+    lines: List[str] = []
+    personal = resume_payload.get("personal") or {}
+    if personal.get("full_name"):
+        lines.append(str(personal["full_name"]).upper())
+    if personal.get("professional_title") or resume_payload.get("target_role"):
+        lines.append(str(personal.get("professional_title") or resume_payload.get("target_role")))
+    contacts = [str(personal.get(k)) for k in ("email", "phone", "city", "linkedin", "github", "website") if personal.get(k)]
+    if contacts:
+        lines.append(" | ".join(contacts))
+    lines.append("")
+
+    summary_text = (resume_payload.get("summary_text") or "").strip()
+    for sec in sorted(resume_payload.get("sections") or [], key=lambda x: x.get("display_order", 0)):
+        if not sec.get("is_visible", True):
+            continue
+        st = sec.get("section_type")
+        entries = [e for e in (sec.get("entries") or []) if e.get("is_visible", True)]
+        if st == "summary":
+            if not summary_text:
+                continue
+            lines.append((sec.get("heading") or "SUMMARY").upper())
+            lines.append(summary_text)
+            lines.append("")
+            continue
+        if not entries:
+            continue
+        lines.append((sec.get("heading") or st or "SECTION").upper())
+        for e in entries:
+            c = e.get("content") or {}
+            if st == "skills":
+                items = [str(x) for x in (c.get("items") or [])]
+                if items:
+                    cat = c.get("category")
+                    lines.append(f"{cat}: {', '.join(items)}" if cat else ", ".join(items))
+            elif st == "languages":
+                if c.get("language"):
+                    lines.append(f"{c['language']} ({c.get('proficiency', '')})".strip())
+            else:
+                head = " — ".join(str(x) for x in [c.get("job_title") or c.get("degree") or c.get("name") or c.get("title"), c.get("company") or c.get("organization") or c.get("institution") or c.get("issuer")] if x)
+                if head:
+                    lines.append(head)
+                for b in c.get("bullets") or []:
+                    if str(b).strip():
+                        lines.append(f"  - {b}")
+        lines.append("")
+    return "\n".join(lines).encode("utf-8")
 
 
 def render_cover_letter_pdf(cover_letter: Dict[str, Any], personal: Optional[Dict[str, Any]] = None) -> bytes:

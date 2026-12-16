@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import io
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -292,3 +292,42 @@ def generate_portfolio_report_pdf(
 
     doc.build(story)
     return buf.getvalue()
+
+
+def stamp_and_persist_report(
+    db: Any,
+    user_id: str,
+    pdf_bytes: bytes,
+    report_type: str = "portfolio",
+    certificate_id: Any = None,
+    summary_json: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Compute deterministic SHA-256 report hash & persist GeneratedReport record for integrity verification."""
+    import hashlib
+    import uuid
+    from app.models.certificate import GeneratedReport
+
+    rep_id = str(uuid.uuid4())
+    sha = hashlib.sha256(pdf_bytes).hexdigest()
+    rec = GeneratedReport(
+        id=rep_id,
+        user_id=user_id,
+        certificate_id=certificate_id,
+        report_type=report_type,
+        format="pdf",
+        file_size=len(pdf_bytes),
+        report_sha256=sha,
+        report_version="3.0.0",
+        summary_json=summary_json or {},
+    )
+    try:
+        db.add(rec)
+        db.commit()
+    except Exception:
+        db.rollback()
+    return {
+        "report_id": rep_id,
+        "report_sha256": sha,
+        "report_version": "3.0.0",
+        "issued_at": datetime.utcnow().isoformat() + "Z",
+    }

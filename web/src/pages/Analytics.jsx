@@ -25,7 +25,12 @@ import {
 import PageContainer from '../components/ui-kit/PageContainer.jsx';
 import PageHeader from '../components/ui-kit/PageHeader.jsx';
 import SectionCard from '../components/ui-kit/SectionCard.jsx';
+import SegmentedTabs from '../components/ui-kit/SegmentedTabs.jsx';
 import StatCard from '../components/ui-kit/StatCard.jsx';
+import {
+  AcademicJourneyPanel,
+  CareerPrepPanel,
+} from '../components/analytics/AcademicAndCareerPanels.jsx';
 import {
   CompetencyRadarChart,
   DonutChart,
@@ -58,6 +63,7 @@ export default function Analytics() {
   const navigate = useNavigate();
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [cleaningEmpty, setCleaningEmpty] = useState(false);
+  const [analyticsTab, setAnalyticsTab] = useState('overview');
   const {
     uniqueSkills,
     totalDetections,
@@ -269,6 +275,24 @@ export default function Analytics() {
         )}
       />
 
+      <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+        <SegmentedTabs
+          layoutId="analyticsWorkspaceTabs"
+          value={analyticsTab}
+          onChange={setAnalyticsTab}
+          tabs={[
+            { id: 'overview', label: 'Analytics Overview' },
+            { id: 'academic', label: 'Academic Journey' },
+            { id: 'career', label: 'Career & Interview Prep' },
+          ]}
+        />
+      </div>
+
+      {analyticsTab === 'academic' && <AcademicJourneyPanel />}
+      {analyticsTab === 'career' && <CareerPrepPanel />}
+
+      {analyticsTab === 'overview' && (
+      <>
       <section className="ei-kpi-grid-4">
         <StatCard
           label="Credentials"
@@ -447,6 +471,8 @@ export default function Analytics() {
           </SectionCard>
         )}
       </section>
+      </>
+      )}
       <ConfirmPopupModal
         open={cleanupOpen}
         title="Clear Empty & Orphaned Data?"

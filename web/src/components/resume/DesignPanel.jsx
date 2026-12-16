@@ -1,19 +1,43 @@
 /**
- * CertiNexus AI — FlowCV-Inspired Advanced Design Customization Panel
- * Controls Colors, Typography, Spacing & Margins (sliders + steppers), Layout & Page,
- * Heading & Entry styles, Skills/Languages formatting, and Custom Presets.
+ * CertiNexus AI — FlowCV-Inspired 14-Section Customization Studio
+ * Left vertical rail:
+ *  1. Document   2. Templates  3. Layout    4. Font Size   5. Spacing
+ *  6. Entries    7. Headings   8. Font      9. Colors     10. Header
+ * 11. Photo     12. Links     13. Footer   14. Sections
+ * Every setting updates both the Live Paper Preview and PDF Export engine 1:1.
  */
 
 import { useState } from 'react'
-import { RotateCcw, ShieldCheck, BookmarkPlus } from 'lucide-react'
+import {
+  FileText, LayoutTemplate, Columns, Type, MoveVertical, ListOrdered, Heading,
+  Sparkles, Palette, PanelTop, Image as ImageIcon, Link2, PanelBottom, Layers,
+  RotateCcw, Undo2, Redo2, Eye, EyeOff, ArrowUp, ArrowDown, Upload, Trash2, BookmarkPlus
+} from 'lucide-react'
 import { COLOR_PALETTE_PRESETS, FONT_OPTIONS, FONT_PAIRING_PRESETS } from './resumeConstants.js'
+import ResumeDocumentPreview from './ResumeDocumentPreview.jsx'
 import toast from 'react-hot-toast'
+
+const NAV_ITEMS = [
+  { id: 'document', label: 'Document', icon: FileText },
+  { id: 'templates', label: 'Templates', icon: LayoutTemplate },
+  { id: 'layout', label: 'Layout', icon: Columns },
+  { id: 'font_size', label: 'Font Size', icon: Type },
+  { id: 'spacing', label: 'Spacing', icon: MoveVertical },
+  { id: 'entries', label: 'Entries', icon: ListOrdered },
+  { id: 'headings', label: 'Headings', icon: Heading },
+  { id: 'font', label: 'Font', icon: Sparkles },
+  { id: 'colors', label: 'Colors', icon: Palette },
+  { id: 'header', label: 'Header', icon: PanelTop },
+  { id: 'photo', label: 'Photo', icon: ImageIcon },
+  { id: 'links', label: 'Links', icon: Link2 },
+  { id: 'footer', label: 'Footer', icon: PanelBottom },
+  { id: 'sections', label: 'Sections', icon: Layers },
+]
 
 function StepperSlider({ label, value, min, max, step = 1, unit = '', onChange }) {
   const num = Number(value ?? min)
   const dec = () => onChange(Math.max(min, Number((num - step).toFixed(2))))
   const inc = () => onChange(Math.min(max, Number((num + step).toFixed(2))))
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
@@ -49,13 +73,68 @@ function StepperSlider({ label, value, min, max, step = 1, unit = '', onChange }
   )
 }
 
+function SegmentedChoice({ label, value, options, onChange }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      {label && <div style={{ fontSize: '0.76rem', color: 'var(--text-2)', fontWeight: 600 }}>{label}</div>}
+      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        {options.map((opt) => {
+          const val = typeof opt === 'string' ? opt : opt.value
+          const text = typeof opt === 'string' ? opt : opt.label
+          const active = value === val
+          return (
+            <button
+              key={val}
+              type="button"
+              onClick={() => onChange(val)}
+              style={{
+                flex: '1 1 auto',
+                padding: '7px 10px',
+                borderRadius: '9px',
+                border: active ? '1.5px solid var(--primary)' : '1px solid var(--border)',
+                background: active ? 'rgba(94, 190, 151, 0.16)' : 'var(--bg)',
+                color: active ? 'var(--primary-hi)' : 'var(--text-2)',
+                fontSize: '0.77rem',
+                fontWeight: active ? 700 : 600,
+                cursor: 'pointer',
+              }}
+            >
+              {text}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+const fieldStyle = {
+  width: '100%',
+  padding: '8px 10px',
+  borderRadius: '9px',
+  background: 'var(--bg)',
+  border: '1px solid var(--border)',
+  color: 'var(--text-1)',
+  fontSize: '0.82rem',
+}
+
 export default function DesignPanel({
   resume,
+  templates = [],
   onUpdateDesign,
   onUpdatePageSize,
+  onUpdateMeta,
+  onUpdatePersonal,
+  onUpdateSections,
+  onSelectTemplate,
+  onOpenTemplates,
   onResetDesign,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
 }) {
-  const [subTab, setSubTab] = useState('colors') // 'colors' | 'typography' | 'layout' | 'styles'
+  const [section, setSection] = useState('document')
   const [customPresets, setCustomPresets] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('certinexus_custom_design_presets') || '[]')
@@ -69,26 +148,31 @@ export default function DesignPanel({
   const typo = design.typography || {}
   const spacing = design.spacing || {}
   const fonts = design.fonts || {}
+  const settings = resume?.settings || {}
+  const personal = resume?.personal || {}
+  const sections = [...(resume?.sections || [])].sort((a, b) => (a.display_order || 0) - (b.display_order || 0))
 
   const patchDesign = (patch) => onUpdateDesign({ ...design, ...patch })
   const patchNested = (key, patch) => onUpdateDesign({ ...design, [key]: { ...(design[key] || {}), ...patch } })
+  const patchSettings = (patch) => onUpdateMeta?.({ settings: { ...settings, ...patch } })
 
-  const applyAtsSafePreset = () => {
-    onUpdateDesign({
-      ...design,
-      layout_mode: 'one_column',
-      header_layout: 'centered',
-      heading_style: 'divider',
-      heading_caps: 'uppercase',
-      show_icons: false,
-      show_dividers: true,
-      colors: COLOR_PALETTE_PRESETS.find((p) => p.id === 'monochrome_ats')?.colors || colors,
-    })
-    toast.success('Applied ATS-Safe Single-Column Monochrome Preset')
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Choose an image under 2 MB')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      onUpdatePersonal?.({ ...personal, photo_url: reader.result, show_photo: true })
+      toast.success('Profile photo updated')
+    }
+    reader.readAsDataURL(file)
   }
 
   const saveCustomPreset = () => {
-    const name = `Preset ${customPresets.length + 1} (${resume?.title?.slice(0, 12) || 'Custom'})`
+    const name = `Preset ${customPresets.length + 1}`
     const next = [...customPresets, { id: `pre-${Date.now()}`, name, design }]
     setCustomPresets(next)
     localStorage.setItem('certinexus_custom_design_presets', JSON.stringify(next))
@@ -96,334 +180,553 @@ export default function DesignPanel({
   }
 
   return (
-    <div style={{ background: 'var(--surface-glass)', border: '1px solid var(--border)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      {/* Quick Preset Controls */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          {[
-            ['colors', 'Colors'],
-            ['typography', 'Type & Spacing'],
-            ['layout', 'Layout & Page'],
-            ['styles', 'Headings & Format'],
-          ].map(([k, lbl]) => {
-            const active = subTab === k
-            return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setSubTab(k)}
-                style={{
-                  padding: '6px 11px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
-                  background: active ? 'var(--primary)' : 'var(--bg)',
-                  border: `1px solid ${active ? 'var(--primary-hi)' : 'var(--border)'}`,
-                  color: active ? '#fff' : 'var(--text-2)',
-                }}
-              >
-                {lbl}
+    <div style={{ display: 'grid', gridTemplateColumns: '126px minmax(0, 1fr)', gap: '12px', alignItems: 'start' }}>
+      {/* Left 14-item Customization Rail (FlowCV reference) */}
+      <nav
+        aria-label="Customization sections"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '2px',
+          padding: '6px',
+          borderRadius: '14px',
+          background: 'var(--bg)',
+          border: '1px solid var(--border)',
+          position: 'sticky',
+          top: '12px',
+        }}
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon
+          const active = section === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSection(item.id)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '7px 8px',
+                borderRadius: '8px',
+                border: 'none',
+                borderLeft: active ? '2.5px solid var(--primary-hi)' : '2.5px solid transparent',
+                background: active ? 'rgba(94, 190, 151, 0.14)' : 'transparent',
+                color: active ? 'var(--primary-hi)' : 'var(--text-2)',
+                fontSize: '0.76rem',
+                fontWeight: active ? 700 : 500,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Icon size={13} />
+              <span>{item.label}</span>
+            </button>
+          )
+        })}
+      </nav>
+
+      {/* Right Active Settings Card + Template Switcher Card */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
+        {/* Active Settings Group */}
+        <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '14px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800, color: 'var(--text-1)' }}>
+              {NAV_ITEMS.find((n) => n.id === section)?.label} Settings
+            </h3>
+            <div style={{ display: 'flex', gap: '5px' }}>
+              {onUndo && (
+                <button type="button" onClick={onUndo} disabled={!canUndo} title="Undo" style={{ padding: '4px 7px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-2)', opacity: canUndo ? 1 : 0.4, cursor: 'pointer' }}>
+                  <Undo2 size={13} />
+                </button>
+              )}
+              {onRedo && (
+                <button type="button" onClick={onRedo} disabled={!canRedo} title="Redo" style={{ padding: '4px 7px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-2)', opacity: canRedo ? 1 : 0.4, cursor: 'pointer' }}>
+                  <Redo2 size={13} />
+                </button>
+              )}
+              <button type="button" onClick={onResetDesign} title="Restore template defaults" style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--danger)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <RotateCcw size={12} /> Reset
               </button>
-            )
-          })}
-        </div>
-
-        <div style={{ display: 'flex', gap: '6px' }}>
-          <button type="button" onClick={applyAtsSafePreset} title="ATS-Safe Preset" style={{ padding: '6px 10px', borderRadius: '8px', background: 'rgba(94,190,151,0.14)', border: '1px solid var(--border-strong)', color: 'var(--primary-hi)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <ShieldCheck size={13} /> ATS Mode
-          </button>
-          <button type="button" onClick={saveCustomPreset} title="Save Custom Design Preset" style={{ padding: '6px 10px', borderRadius: '8px', background: 'var(--glass-pill)', border: '1px solid var(--border)', color: 'var(--text-1)', fontSize: '0.75rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <BookmarkPlus size={13} /> Save Preset
-          </button>
-          <button type="button" onClick={onResetDesign} title="Reset to template defaults" style={{ padding: '6px 10px', borderRadius: '8px', background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-2)', fontSize: '0.75rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <RotateCcw size={13} /> Reset
-          </button>
-        </div>
-      </div>
-
-      {subTab === 'colors' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-2)', marginBottom: '6px', fontWeight: 600 }}>Color Palette Presets</div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {COLOR_PALETTE_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => patchDesign({ colors: p.colors })}
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '6px 10px', borderRadius: '999px',
-                    background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-1)', fontSize: '0.76rem', cursor: 'pointer',
-                  }}
-                >
-                  <span style={{ width: '13px', height: '13px', borderRadius: '50%', background: p.colors.primary, border: '1px solid #fff' }} />
-                  {p.name}
-                </button>
-              ))}
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: '10px' }}>
-            {[
-              ['primary', 'Primary Accent'],
-              ['secondary', 'Secondary Tint'],
-              ['heading', 'Heading Ink'],
-              ['body', 'Body Text'],
-              ['muted', 'Muted Metadata'],
-              ['divider', 'Divider Line'],
-              ['sidebar_bg', 'Sidebar Background'],
-              ['sidebar_text', 'Sidebar Text'],
-              ['link', 'Hyperlink Color'],
-            ].map(([ck, clbl]) => (
-              <div key={ck} style={{ display: 'flex', flexDirection: 'column', gap: '4px', background: 'var(--bg)', padding: '8px', borderRadius: '10px', border: '1px solid var(--border)' }}>
-                <span style={{ fontSize: '0.73rem', color: 'var(--text-2)' }}>{clbl}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="color"
-                    value={colors[ck] || '#174D38'}
-                    onChange={(e) => patchNested('colors', { [ck]: e.target.value })}
-                    style={{ width: '28px', height: '24px', border: 'none', background: 'transparent', cursor: 'pointer' }}
-                  />
-                  <input
-                    value={colors[ck] || ''}
-                    onChange={(e) => patchNested('colors', { [ck]: e.target.value })}
-                    style={{ flex: 1, minWidth: 0, background: 'transparent', border: '1px solid var(--border)', borderRadius: '6px', padding: '3px 6px', fontSize: '0.74rem', color: 'var(--text-1)', fontFamily: 'var(--font-code)' }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {subTab === 'typography' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-2)', marginBottom: '6px', fontWeight: 600 }}>Font Pairing Presets</div>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              {FONT_PAIRING_PRESETS.map((fp) => (
-                <button
-                  key={fp.id}
-                  type="button"
-                  onClick={() => patchNested('fonts', { heading: fp.heading, body: fp.body, name: fp.nameFont })}
-                  style={{ padding: '6px 10px', borderRadius: '9px', background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-1)', fontSize: '0.76rem', cursor: 'pointer' }}
-                >
-                  {fp.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
-            {[['name', 'Name Font'], ['heading', 'Heading Font'], ['body', 'Body Font']].map(([fk, flbl]) => (
-              <div key={fk}>
-                <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-2)', marginBottom: '3px' }}>{flbl}</label>
-                <select
-                  value={fonts[fk] || 'Inter'}
-                  onChange={(e) => patchNested('fonts', { [fk]: e.target.value })}
-                  style={{ width: '100%', padding: '7px 9px', borderRadius: '9px', background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-1)', fontSize: '0.8rem' }}
-                >
-                  {FONT_OPTIONS.map((fo) => <option key={fo.id} value={fo.id}>{fo.label}</option>)}
+          {/* 1. DOCUMENT */}
+          {section === 'document' && (
+            <>
+              <div>
+                <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-2)', display: 'block', marginBottom: '4px' }}>Language</label>
+                <select value={settings.language || 'English (US)'} onChange={(e) => patchSettings({ language: e.target.value })} style={fieldStyle}>
+                  <option value="English (US)">English (US)</option>
+                  <option value="English (UK)">English (UK)</option>
+                  <option value="English (India)">English (India)</option>
                 </select>
               </div>
-            ))}
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <StepperSlider label="Name Font Size" value={typo.name_size ?? 21} min={15} max={28} step={0.5} unit="pt" onChange={(v) => patchNested('typography', { name_size: v })} />
-            <StepperSlider label="Heading Size" value={typo.heading_size ?? 10.5} min={8.5} max={14} step={0.5} unit="pt" onChange={(v) => patchNested('typography', { heading_size: v })} />
-            <StepperSlider label="Body Font Size" value={typo.body_size ?? 9.5} min={8.5} max={12} step={0.25} unit="pt" onChange={(v) => patchNested('typography', { body_size: v })} />
-            <StepperSlider label="Line Height" value={typo.line_height ?? 1.38} min={1.15} max={1.75} step={0.05} onChange={(v) => patchNested('typography', { line_height: v })} />
-            <StepperSlider label="Top / Bottom Margin" value={spacing.top_margin ?? 14} min={8} max={25} step={1} unit="mm" onChange={(v) => patchNested('spacing', { top_margin: v, bottom_margin: v })} />
-            <StepperSlider label="Left / Right Margin" value={spacing.left_margin ?? 15} min={8} max={25} step={1} unit="mm" onChange={(v) => patchNested('spacing', { left_margin: v, right_margin: v })} />
-            <StepperSlider label="Section Spacing" value={spacing.section_gap ?? 11} min={5} max={22} step={1} unit="pt" onChange={(v) => patchNested('spacing', { section_gap: v })} />
-            <StepperSlider label="Entry Spacing" value={spacing.entry_gap ?? 7} min={3} max={16} step={1} unit="pt" onChange={(v) => patchNested('spacing', { entry_gap: v })} />
-          </div>
-        </div>
-      )}
-
-      {subTab === 'layout' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-2)', marginBottom: '6px', fontWeight: 600 }}>Columns & Arrangement</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              {[
-                ['one_column', 'Single Column'],
-                ['two_column', 'Two Columns (Sidebar)'],
-              ].map(([lm, lbl]) => {
-                const active = (design.layout_mode || 'one_column') === lm
-                return (
-                  <button
-                    key={lm}
-                    type="button"
-                    onClick={() => patchDesign({ layout_mode: lm })}
-                    style={{
-                      padding: '10px', borderRadius: '10px', cursor: 'pointer', fontWeight: 600, fontSize: '0.82rem',
-                      background: active ? 'rgba(94, 190, 151, 0.2)' : 'var(--bg)',
-                      border: `1px solid ${active ? 'var(--primary-hi)' : 'var(--border)'}`,
-                      color: 'var(--text-1)',
-                    }}
-                  >
-                    {lbl}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {design.layout_mode === 'two_column' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: '12px', alignItems: 'center' }}>
               <div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-2)', marginBottom: '4px' }}>Sidebar Side</div>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  {['left', 'right'].map((side) => (
-                    <button
-                      key={side}
-                      type="button"
-                      onClick={() => patchDesign({ sidebar_side: side })}
-                      style={{
-                        flex: 1, padding: '7px', borderRadius: '8px', cursor: 'pointer', textTransform: 'capitalize', fontWeight: 600, fontSize: '0.8rem',
-                        background: (design.sidebar_side || 'left') === side ? 'var(--primary)' : 'var(--bg)',
-                        border: '1px solid var(--border)', color: '#fff',
-                      }}
-                    >
-                      {side}
-                    </button>
-                  ))}
-                </div>
+                <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-2)', display: 'block', marginBottom: '4px' }}>Date Format</label>
+                <select value={settings.date_format || 'MM/YYYY'} onChange={(e) => patchSettings({ date_format: e.target.value })} style={fieldStyle}>
+                  <option value="MM/YYYY">MM/YYYY (11/2026)</option>
+                  <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+                  <option value="MMM YYYY">MMM YYYY (Nov 2026)</option>
+                  <option value="YYYY">Year Only (2026)</option>
+                </select>
               </div>
-              <StepperSlider label="Sidebar Width" value={design.sidebar_width ?? 33} min={25} max={44} step={1} unit="%" onChange={(v) => patchDesign({ sidebar_width: v })} />
-            </div>
+              <SegmentedChoice
+                label="Page Format"
+                value={resume?.page_size || 'A4'}
+                options={[{ value: 'A4', label: 'A4' }, { value: 'Letter', label: 'US Letter' }, { value: 'Legal', label: 'Legal' }]}
+                onChange={(v) => onUpdatePageSize?.(v)}
+              />
+              <SegmentedChoice
+                label="Measurement Units"
+                value={settings.units || 'mm'}
+                options={[{ value: 'mm', label: 'mm' }, { value: 'in', label: 'inches' }]}
+                onChange={(v) => patchSettings({ units: v })}
+              />
+              <SegmentedChoice
+                label="Default Export Format"
+                value={settings.default_export || 'pdf'}
+                options={[{ value: 'pdf', label: 'PDF' }, { value: 'docx', label: 'DOCX' }, { value: 'txt', label: 'Plain Text' }]}
+                onChange={(v) => patchSettings({ default_export: v })}
+              />
+            </>
           )}
 
-          <div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-2)', marginBottom: '6px', fontWeight: 600 }}>Header Layout Style</div>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              {[
-                ['split', 'Split Left'],
-                ['centered', 'Centered Classic'],
-                ['minimal', 'Minimal Top'],
-                ['banner', 'Forest Banner'],
-              ].map(([hl, lbl]) => (
-                <button
-                  key={hl}
-                  type="button"
-                  onClick={() => patchDesign({ header_layout: hl })}
-                  style={{
-                    padding: '7px 11px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
-                    background: (design.header_layout || 'split') === hl ? 'var(--primary)' : 'var(--bg)',
-                    border: '1px solid var(--border)', color: (design.header_layout || 'split') === hl ? '#fff' : 'var(--text-2)',
-                  }}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
+          {/* 2. TEMPLATES */}
+          {section === 'templates' && (
+            <>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-2)' }}>
+                Switch layouts without touching your resume content ({templates.length} distinct templates).
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
+                {templates.slice(0, 6).map((tpl) => {
+                  const active = resume?.template_id === tpl.id
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => onSelectTemplate?.(tpl)}
+                      style={{
+                        padding: '6px',
+                        borderRadius: '10px',
+                        border: active ? '2px solid var(--primary)' : '1px solid var(--border)',
+                        background: 'var(--surface-glass)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <div style={{ width: '100%', height: '94px', overflow: 'hidden', borderRadius: '4px', pointerEvents: 'none', background: '#fff' }}>
+                        <ResumeDocumentPreview resume={{ ...resume, template_id: tpl.id, design: tpl.template_definition }} zoom={0.12} compactThumbnail />
+                      </div>
+                      <span style={{ fontSize: '0.68rem', fontWeight: 700, color: active ? 'var(--primary-hi)' : 'var(--text-1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+                        {tpl.name}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={onOpenTemplates}
+                style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid var(--primary)', background: 'linear-gradient(135deg, #2E7D5B, #174D38)', color: '#fff', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
+              >
+                Browse All {templates.length} Templates
+              </button>
+            </>
+          )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-2)', marginBottom: '4px' }}>Page Size</label>
-              <select value={resume?.page_size || 'A4'} onChange={(e) => onUpdatePageSize(e.target.value)} style={{ width: '100%', padding: '8px 10px', borderRadius: '9px', background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-1)' }}>
-                <option value="A4">A4 (210 × 297 mm)</option>
-                <option value="Letter">US Letter (8.5 × 11 in)</option>
-              </select>
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-2)', marginBottom: '4px' }}>Photo Shape</label>
-              <select value={design.photo_shape || 'squircle'} onChange={(e) => patchDesign({ photo_shape: e.target.value })} style={{ width: '100%', padding: '8px 10px', borderRadius: '9px', background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-1)' }}>
-                <option value="squircle">Squircle</option>
-                <option value="circle">Circle</option>
-              </select>
-            </div>
-          </div>
-        </div>
-      )}
+          {/* 3. LAYOUT */}
+          {section === 'layout' && (
+            <>
+              <SegmentedChoice
+                label="Columns"
+                value={design.layout_mode || 'one_column'}
+                options={[
+                  { value: 'one_column', label: 'One' },
+                  { value: 'two_column', label: 'Two' },
+                  { value: 'mix', label: 'Mix (Summary + 2 Col)' },
+                ]}
+                onChange={(v) => patchDesign({ layout_mode: v })}
+              />
+              {design.layout_mode !== 'one_column' && (
+                <>
+                  <SegmentedChoice
+                    label="Sidebar Position"
+                    value={design.sidebar_side || 'left'}
+                    options={[{ value: 'left', label: 'Left Column' }, { value: 'right', label: 'Right Column' }]}
+                    onChange={(v) => patchDesign({ sidebar_side: v })}
+                  />
+                  <StepperSlider label="Sidebar Width" value={design.sidebar_width ?? 33} min={25} max={44} step={1} unit="%" onChange={(v) => patchDesign({ sidebar_width: v })} />
+                  <StepperSlider label="Column Gap" value={design.column_gap ?? 18} min={8} max={32} step={2} unit="px" onChange={(v) => patchDesign({ column_gap: v })} />
+                </>
+              )}
+              <StepperSlider label="Margin Top" value={spacing.top_margin ?? 14} min={6} max={28} step={1} unit="mm" onChange={(v) => patchNested('spacing', { top_margin: v })} />
+              <StepperSlider label="Margin Bottom" value={spacing.bottom_margin ?? 14} min={6} max={28} step={1} unit="mm" onChange={(v) => patchNested('spacing', { bottom_margin: v })} />
+              <StepperSlider label="Margin Left" value={spacing.left_margin ?? 15} min={6} max={28} step={1} unit="mm" onChange={(v) => patchNested('spacing', { left_margin: v })} />
+              <StepperSlider label="Margin Right" value={spacing.right_margin ?? 15} min={6} max={28} step={1} unit="mm" onChange={(v) => patchNested('spacing', { right_margin: v })} />
+            </>
+          )}
 
-      {subTab === 'styles' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-2)', marginBottom: '6px', fontWeight: 600 }}>Heading Style</div>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              {['simple', 'underlined', 'divider', 'accent', 'boxed', 'minimal'].map((hs) => (
-                <button
-                  key={hs}
-                  type="button"
-                  onClick={() => patchDesign({ heading_style: hs })}
-                  style={{
-                    padding: '6px 10px', borderRadius: '8px', textTransform: 'capitalize', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
-                    background: (design.heading_style || 'underlined') === hs ? 'var(--primary)' : 'var(--bg)',
-                    border: '1px solid var(--border)', color: (design.heading_style || 'underlined') === hs ? '#fff' : 'var(--text-2)',
-                  }}
-                >
-                  {hs}
-                </button>
-              ))}
-            </div>
-          </div>
+          {/* 4. FONT SIZE */}
+          {section === 'font_size' && (
+            <>
+              <StepperSlider label="Name Size" value={typo.name_size ?? 21} min={15} max={32} step={1} unit="pt" onChange={(v) => patchNested('typography', { name_size: v })} />
+              <StepperSlider label="Job Title Size" value={typo.title_size ?? 11} min={8.5} max={16} step={0.5} unit="pt" onChange={(v) => patchNested('typography', { title_size: v })} />
+              <StepperSlider label="Section Headings" value={typo.heading_size ?? 10.5} min={8.5} max={15} step={0.5} unit="pt" onChange={(v) => patchNested('typography', { heading_size: v })} />
+              <StepperSlider label="Entry Subheadings" value={typo.subheading_size ?? 9.8} min={8} max={13} step={0.5} unit="pt" onChange={(v) => patchNested('typography', { subheading_size: v })} />
+              <StepperSlider label="Body & Bullets" value={typo.body_size ?? 9.5} min={7.5} max={12} step={0.5} unit="pt" onChange={(v) => patchNested('typography', { body_size: v })} />
+              <StepperSlider label="Dates & Contact" value={typo.small_size ?? 8.5} min={7} max={11} step={0.5} unit="pt" onChange={(v) => patchNested('typography', { small_size: v })} />
+            </>
+          )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-2)', marginBottom: '3px' }}>Heading Capitalization</label>
-              <select value={design.heading_caps || 'uppercase'} onChange={(e) => patchDesign({ heading_caps: e.target.value })} style={{ width: '100%', padding: '7px 9px', borderRadius: '9px', background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-1)' }}>
-                <option value="uppercase">UPPERCASE</option>
-                <option value="capitalize">Title Case</option>
-                <option value="normal">As Typed</option>
-              </select>
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-2)', marginBottom: '3px' }}>Entry Dates Placement</label>
-              <select value={design.entry_layout || 'dates_right'} onChange={(e) => patchDesign({ entry_layout: e.target.value })} style={{ width: '100%', padding: '7px 9px', borderRadius: '9px', background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-1)' }}>
-                <option value="dates_right">Dates Right-Aligned</option>
-                <option value="dates_left">Dates Inline Left</option>
-                <option value="dates_above">Dates Above Title</option>
-                <option value="dates_below">Dates Below Title</option>
-              </select>
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-2)', marginBottom: '3px' }}>Skills Display</label>
-              <select value={design.skills_display || 'grouped'} onChange={(e) => patchDesign({ skills_display: e.target.value })} style={{ width: '100%', padding: '7px 9px', borderRadius: '9px', background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-1)' }}>
-                <option value="grouped">Grouped Categories</option>
-                <option value="comma">Comma-Separated List</option>
-                <option value="compact_list">Compact Bulleted List</option>
-                <option value="levels">With Verified Level Label</option>
-              </select>
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-2)', marginBottom: '3px' }}>Languages Display</label>
-              <select value={design.languages_display || 'with_level'} onChange={(e) => patchDesign({ languages_display: e.target.value })} style={{ width: '100%', padding: '7px 9px', borderRadius: '9px', background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-1)' }}>
-                <option value="with_level">With Proficiency</option>
-                <option value="inline">Inline Compact List</option>
-              </select>
-            </div>
-          </div>
+          {/* 5. SPACING */}
+          {section === 'spacing' && (
+            <>
+              <StepperSlider label="Line Height" value={typo.line_height ?? 1.4} min={1.1} max={1.85} step={0.05} onChange={(v) => patchNested('typography', { line_height: v })} />
+              <StepperSlider label="Header Spacing" value={spacing.header_gap ?? 12} min={4} max={26} step={1} unit="px" onChange={(v) => patchNested('spacing', { header_gap: v })} />
+              <StepperSlider label="Section Spacing" value={spacing.section_gap ?? 12} min={4} max={26} step={1} unit="px" onChange={(v) => patchNested('spacing', { section_gap: v })} />
+              <StepperSlider label="Heading Spacing" value={spacing.heading_gap ?? 6} min={2} max={16} step={1} unit="px" onChange={(v) => patchNested('spacing', { heading_gap: v })} />
+              <StepperSlider label="Entry Spacing" value={spacing.entry_gap ?? 8} min={3} max={20} step={1} unit="px" onChange={(v) => patchNested('spacing', { entry_gap: v })} />
+              <StepperSlider label="Paragraph Spacing" value={spacing.paragraph_gap ?? 3} min={0} max={12} step={1} unit="px" onChange={(v) => patchNested('spacing', { paragraph_gap: v })} />
+              <StepperSlider label="Bullet Spacing" value={spacing.bullet_gap ?? 2.5} min={0} max={10} step={0.5} unit="px" onChange={(v) => patchNested('spacing', { bullet_gap: v })} />
+            </>
+          )}
 
-          <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--text-2)' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-              <input type="checkbox" checked={Boolean(design.show_icons)} onChange={(e) => patchDesign({ show_icons: e.target.checked })} />
-              Contact / Link Icons
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-              <input type="checkbox" checked={design.show_dividers !== false} onChange={(e) => patchDesign({ show_dividers: e.target.checked })} />
-              Section Dividers
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-              <input type="checkbox" checked={design.show_links !== false} onChange={(e) => patchDesign({ show_links: e.target.checked })} />
-              Hyperlink URLs
-            </label>
-          </div>
+          {/* 6. ENTRIES */}
+          {section === 'entries' && (
+            <>
+              <SegmentedChoice
+                label="Subtitle Style"
+                value={design.entry_subtitle_style || 'normal'}
+                options={[{ value: 'normal', label: 'Normal' }, { value: 'bold', label: 'Bold' }, { value: 'italic', label: 'Italic' }]}
+                onChange={(v) => patchDesign({ entry_subtitle_style: v })}
+              />
+              <SegmentedChoice
+                label="Date Position"
+                value={design.entry_layout || 'dates_right'}
+                options={[
+                  { value: 'dates_right', label: 'Right' },
+                  { value: 'dates_left', label: 'Inline Left' },
+                  { value: 'dates_above', label: 'Above' },
+                  { value: 'dates_below', label: 'Below' },
+                ]}
+                onChange={(v) => patchDesign({ entry_layout: v })}
+              />
+              <SegmentedChoice
+                label="Bullet Marker"
+                value={design.bullet_style || 'disc'}
+                options={[{ value: 'disc', label: '• Disc' }, { value: 'square', label: '▪ Square' }, { value: 'dash', label: '– Dash' }, { value: 'chevron', label: '› Chevron' }]}
+                onChange={(v) => patchDesign({ bullet_style: v })}
+              />
+              <SegmentedChoice
+                label="Skills Format"
+                value={design.skills_display || 'grouped'}
+                options={[
+                  { value: 'grouped', label: 'Grouped' },
+                  { value: 'chips', label: 'Pills' },
+                  { value: 'columns', label: 'Columns' },
+                  { value: 'bullets', label: 'Bullets' },
+                  { value: 'comma', label: 'Inline' },
+                ]}
+                onChange={(v) => patchDesign({ skills_display: v })}
+              />
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={Boolean(design.entry_divider)} onChange={(e) => patchDesign({ entry_divider: e.target.checked })} />
+                Show subtle dashed divider between entries
+              </label>
+            </>
+          )}
 
-          {customPresets.length > 0 && (
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: '8px' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-3)', marginBottom: '5px' }}>Saved Custom Presets</div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {customPresets.map((cp) => (
-                  <button key={cp.id} type="button" onClick={() => onUpdateDesign(cp.design)} style={{ padding: '5px 10px', borderRadius: '8px', background: 'var(--bg)', border: '1px solid var(--border-strong)', color: 'var(--primary-hi)', fontSize: '0.75rem', cursor: 'pointer' }}>
-                    Apply: {cp.name}
+          {/* 7. HEADINGS */}
+          {section === 'headings' && (
+            <>
+              <SegmentedChoice
+                label="Heading Style"
+                value={design.heading_style || 'underlined'}
+                options={[
+                  { value: 'underlined', label: 'Line' },
+                  { value: 'boxed', label: 'Box' },
+                  { value: 'pill', label: 'Pill' },
+                  { value: 'accent', label: 'Accent' },
+                  { value: 'double_rule', label: 'Double' },
+                  { value: 'minimal', label: 'Simple' },
+                ]}
+                onChange={(v) => patchDesign({ heading_style: v })}
+              />
+              <SegmentedChoice
+                label="Capitalization"
+                value={design.heading_caps || 'uppercase'}
+                options={[{ value: 'capitalize', label: 'Capitalize' }, { value: 'uppercase', label: 'Uppercase' }, { value: 'normal', label: 'Normal' }]}
+                onChange={(v) => patchDesign({ heading_caps: v })}
+              />
+              <StepperSlider label="Letter Spacing" value={typo.letter_spacing ?? 0.25} min={0} max={2.5} step={0.1} onChange={(v) => patchNested('typography', { letter_spacing: v })} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={design.show_dividers !== false} onChange={(e) => patchDesign({ show_dividers: e.target.checked })} />
+                Show section dividers
+              </label>
+            </>
+          )}
+
+          {/* 8. FONT */}
+          {section === 'font' && (
+            <>
+              <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-2)' }}>Font Pairings</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {FONT_PAIRING_PRESETS.map((fp) => (
+                  <button
+                    key={fp.id}
+                    type="button"
+                    onClick={() => patchNested('fonts', { heading: fp.heading, body: fp.body, name: fp.nameFont })}
+                    style={{ padding: '6px 9px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--surface-glass)', color: 'var(--text-1)', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    {fp.name}
                   </button>
                 ))}
               </div>
+              {['name', 'heading', 'body'].map((roleKey) => (
+                <div key={roleKey}>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-2)', textTransform: 'capitalize', display: 'block', marginBottom: '4px' }}>
+                    {roleKey} Font
+                  </label>
+                  <select value={fonts[roleKey] || 'Inter'} onChange={(e) => patchNested('fonts', { [roleKey]: e.target.value })} style={fieldStyle}>
+                    {FONT_OPTIONS.map((f) => <option key={f.id} value={f.id}>{f.label} — {f.role}</option>)}
+                  </select>
+                </div>
+              ))}
+            </>
+          )}
+
+          {/* 9. COLORS */}
+          {section === 'colors' && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-2)' }}>Curated Palettes</span>
+                <button type="button" onClick={saveCustomPreset} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--primary-hi)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                  <BookmarkPlus size={12} /> Save Preset
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {COLOR_PALETTE_PRESETS.map((pal) => (
+                  <button
+                    key={pal.id}
+                    type="button"
+                    title={pal.name}
+                    onClick={() => patchNested('colors', pal.colors)}
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '50%',
+                      border: colors.primary === pal.colors.primary ? '2.5px solid var(--text-1)' : '1.5px solid var(--border)',
+                      background: `linear-gradient(135deg, ${pal.colors.primary} 55%, ${pal.colors.secondary} 45%)`,
+                      cursor: 'pointer',
+                    }}
+                  />
+                ))}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+                {[
+                  ['primary', 'Primary'],
+                  ['secondary', 'Secondary'],
+                  ['heading', 'Headings'],
+                  ['body', 'Body Ink'],
+                  ['sidebar_bg', 'Sidebar Fill'],
+                  ['sidebar_text', 'Sidebar Ink'],
+                  ['divider', 'Divider'],
+                  ['link', 'Hyperlinks'],
+                ].map(([k, lbl]) => (
+                  <label key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 8px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--surface-glass)', fontSize: '0.74rem' }}>
+                    <span style={{ color: 'var(--text-2)' }}>{lbl}</span>
+                    <input type="color" value={colors[k] || '#174D38'} onChange={(e) => patchNested('colors', { [k]: e.target.value })} style={{ width: '24px', height: '20px', border: 'none', background: 'transparent', cursor: 'pointer' }} />
+                  </label>
+                ))}
+              </div>
+              {customPresets.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {customPresets.map((cp) => (
+                    <button key={cp.id} type="button" onClick={() => onUpdateDesign(cp.design)} style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border)', background: 'var(--surface-glass)', color: 'var(--text-2)', fontSize: '0.72rem', cursor: 'pointer' }}>
+                      {cp.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* 10. HEADER */}
+          {section === 'header' && (
+            <>
+              <SegmentedChoice
+                label="Header Arrangement"
+                value={design.header_layout || 'split'}
+                options={[
+                  { value: 'centered', label: 'Centered' },
+                  { value: 'left', label: 'Left' },
+                  { value: 'split', label: 'Split' },
+                  { value: 'banner_tinted', label: 'Tinted Banner' },
+                  { value: 'banner_dark', label: 'Solid Banner' },
+                  { value: 'minimal_bar', label: 'Top Bar' },
+                ]}
+                onChange={(v) => patchDesign({ header_layout: v })}
+              />
+              <SegmentedChoice
+                label="Contact Grid Layout"
+                value={personal.contact_layout || 'inline'}
+                options={[{ value: 'inline', label: 'Inline Wrap' }, { value: 'two_col', label: '2 Columns' }, { value: 'stacked', label: 'Stacked' }]}
+                onChange={(v) => onUpdatePersonal?.({ ...personal, contact_layout: v })}
+              />
+            </>
+          )}
+
+          {/* 11. PHOTO */}
+          {section === 'photo' && (
+            <>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={Boolean(personal.show_photo)} onChange={(e) => onUpdatePersonal?.({ ...personal, show_photo: e.target.checked })} />
+                Display Profile Photograph
+              </label>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '9px', border: '1px solid var(--primary)', color: 'var(--primary-hi)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
+                  <Upload size={13} /> {personal.photo_url ? 'Replace Photo' : 'Upload Photo'}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handlePhotoUpload} style={{ display: 'none' }} />
+                </label>
+                {personal.photo_url && (
+                  <button type="button" onClick={() => onUpdatePersonal?.({ ...personal, photo_url: '', show_photo: false })} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 10px', borderRadius: '9px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--danger)', fontSize: '0.76rem', cursor: 'pointer' }}>
+                    <Trash2 size={13} /> Remove
+                  </button>
+                )}
+              </div>
+              <SegmentedChoice
+                label="Crop Shape"
+                value={design.photo_shape || 'circle'}
+                options={[{ value: 'circle', label: 'Circle' }, { value: 'rounded', label: 'Rounded' }, { value: 'square', label: 'Square' }]}
+                onChange={(v) => patchDesign({ photo_shape: v })}
+              />
+              <SegmentedChoice
+                label="Position"
+                value={design.photo_position || 'right'}
+                options={[{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]}
+                onChange={(v) => patchDesign({ photo_position: v })}
+              />
+              <StepperSlider label="Photo Size" value={design.photo_size ?? 68} min={44} max={104} step={2} unit="px" onChange={(v) => patchDesign({ photo_size: v })} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={design.photo_border !== false} onChange={(e) => patchDesign({ photo_border: e.target.checked })} />
+                Show accent frame border
+              </label>
+            </>
+          )}
+
+          {/* 12. LINKS */}
+          {section === 'links' && (
+            <>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={design.show_icons !== false} onChange={(e) => patchDesign({ show_icons: e.target.checked })} />
+                Show contact &amp; link icons
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={Boolean(settings.underline_links)} onChange={(e) => patchSettings({ underline_links: e.target.checked })} />
+                Underline clickable links
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={Boolean(settings.show_full_urls)} onChange={(e) => patchSettings({ show_full_urls: e.target.checked })} />
+                Display full https:// URLs
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 10px', borderRadius: '9px', border: '1px solid var(--border)', fontSize: '0.78rem' }}>
+                <span style={{ color: 'var(--text-2)' }}>Link Accent Color</span>
+                <input type="color" value={colors.link || colors.primary || '#174D38'} onChange={(e) => patchNested('colors', { link: e.target.value })} />
+              </label>
+            </>
+          )}
+
+          {/* 13. FOOTER */}
+          {section === 'footer' && (
+            <>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={settings.show_footer !== false} onChange={(e) => patchSettings({ show_footer: e.target.checked })} />
+                Enable page footer
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={settings.show_page_numbers !== false} onChange={(e) => patchSettings({ show_page_numbers: e.target.checked })} />
+                Show page numbers (Page X / Y)
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={Boolean(settings.show_name_in_footer)} onChange={(e) => patchSettings({ show_name_in_footer: e.target.checked })} />
+                Include full name in footer
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={Boolean(settings.footer_divider)} onChange={(e) => patchSettings({ footer_divider: e.target.checked })} />
+                Show thin divider above footer
+              </label>
+              <div>
+                <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-2)', display: 'block', marginBottom: '4px' }}>Custom Footer Note</label>
+                <input value={settings.footer_text || ''} onChange={(e) => patchSettings({ footer_text: e.target.value })} placeholder="e.g., Portfolio Verified by CertiNexus" style={fieldStyle} />
+              </div>
+            </>
+          )}
+
+          {/* 14. SECTIONS */}
+          {section === 'sections' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {sections.map((sec, idx) => (
+                <div key={sec.id} style={{ padding: '8px 10px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface-glass)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <input
+                      value={sec.heading || ''}
+                      onChange={(e) => onUpdateSections?.(sections.map((s) => s.id === sec.id ? { ...s, heading: e.target.value } : s))}
+                      style={{ flex: 1, minWidth: 0, padding: '4px 7px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', fontSize: '0.78rem', fontWeight: 700 }}
+                    />
+                    {design.layout_mode !== 'one_column' && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateSections?.(sections.map((s) => s.id === sec.id ? { ...s, column_slot: s.column_slot === 'sidebar' ? 'main' : 'sidebar' } : s))}
+                        style={{ padding: '3px 7px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--primary-hi)', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        {sec.column_slot === 'sidebar' ? 'Side' : 'Main'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => {
+                        const next = [...sections]
+                        const [m] = next.splice(idx, 1)
+                        next.splice(idx - 1, 0, m)
+                        onUpdateSections?.(next.map((s, i) => ({ ...s, display_order: i })))
+                      }}
+                      style={{ padding: '3px', border: 'none', background: 'transparent', color: 'var(--text-2)', cursor: idx === 0 ? 'default' : 'pointer', opacity: idx === 0 ? 0.3 : 1 }}
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === sections.length - 1}
+                      onClick={() => {
+                        const next = [...sections]
+                        const [m] = next.splice(idx, 1)
+                        next.splice(idx + 1, 0, m)
+                        onUpdateSections?.(next.map((s, i) => ({ ...s, display_order: i })))
+                      }}
+                      style={{ padding: '3px', border: 'none', background: 'transparent', color: 'var(--text-2)', cursor: idx === sections.length - 1 ? 'default' : 'pointer', opacity: idx === sections.length - 1 ? 0.3 : 1 }}
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSections?.(sections.map((s) => s.id === sec.id ? { ...s, is_visible: !s.is_visible } : s))}
+                      style={{ padding: '3px', border: 'none', background: 'transparent', color: sec.is_visible ? 'var(--primary-hi)' : 'var(--text-3)', cursor: 'pointer' }}
+                    >
+                      {sec.is_visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
-      )}
+      </div>
     </div>
   )
 }

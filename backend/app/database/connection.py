@@ -67,10 +67,27 @@ def get_db():
 
 
 def create_tables():
-    """Ensure SQLAlchemy metadata tables exist (safe no-op when already applied via migrations)."""
+    """Ensure SQLAlchemy metadata tables and v3 columns exist cleanly on SQLite & PostgreSQL."""
     from app.models import ai_assistant, certificate, resume, user  # noqa: F401 — register ORM metadata
 
     Base.metadata.create_all(bind=engine)
+    try:
+        with engine.begin() as conn:
+            dialect = engine.dialect.name
+            if dialect == "postgresql":
+                conn.execute(text("ALTER TABLE public.generated_reports ADD COLUMN IF NOT EXISTS report_sha256 VARCHAR(64) DEFAULT ''"))
+                conn.execute(text("ALTER TABLE public.generated_reports ADD COLUMN IF NOT EXISTS report_version VARCHAR(32) DEFAULT '3.0.0'"))
+                conn.execute(text("ALTER TABLE public.generated_reports ADD COLUMN IF NOT EXISTS summary_json JSONB DEFAULT '{}'::jsonb"))
+            elif dialect == "sqlite":
+                cols = {row[1] for row in conn.execute(text("PRAGMA table_info(generated_reports)")).fetchall()}
+                if "report_sha256" not in cols:
+                    conn.execute(text("ALTER TABLE generated_reports ADD COLUMN report_sha256 VARCHAR(64) DEFAULT ''"))
+                if "report_version" not in cols:
+                    conn.execute(text("ALTER TABLE generated_reports ADD COLUMN report_version VARCHAR(32) DEFAULT '3.0.0'"))
+                if "summary_json" not in cols:
+                    conn.execute(text("ALTER TABLE generated_reports ADD COLUMN summary_json JSON DEFAULT '{}'"))
+    except Exception:
+        pass
 
 
 def check_database_health() -> Dict[str, Any]:

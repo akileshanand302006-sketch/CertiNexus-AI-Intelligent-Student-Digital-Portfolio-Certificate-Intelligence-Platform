@@ -24,7 +24,17 @@ from app.core.config import settings
 from app.database.connection import SessionLocal, get_db
 from app.services.authenticity_service import assess_document_authenticity, validate_verification_url
 from app.services.processing_queue import event_bus
-from app.services.report_service import generate_document_report_docx, generate_document_report_pdf
+from app.services.report_service import (
+    generate_document_report_docx,
+    generate_document_report_pdf,
+    stamp_and_persist_report,
+)
+from app.services.quality_validation_service import (
+    assess_document_quality,
+    render_quality_preview_bytes,
+    validate_document_fields,
+)
+from app.services.provenance_intelligence_service import log_audit_event
 from app.services.supabase_service import (
     create_signed_url,
     delete_object,
@@ -35,6 +45,7 @@ from app.services.supabase_service import (
 from app.models.certificate import (
     Achievement,
     Certificate,
+    DocumentProcessingJob,
     ExtractedEntity,
     ModelFeedback,
     OCRRegion,
@@ -152,26 +163,44 @@ def _run_process_in_new_session(cert_id: str) -> None:
         db.close()
 
 
-@router.post("/upload", response_model=CertificateResponse)
-async def upload_certificate(
-    file: UploadFile = File(...),
-    async_mode: bool = Query(False, description="Process asynchronously and stream live SSE progress"),
-    user: User = Depends(get_current_user_dep),
-    db: Session = Depends(get_db),
-):
-    """Upload a certificate or document for layout-aware AI processing."""
+class ReviewResolvePayload(BaseModel):
+    action: str  # accept | edit | unreadable | reject | reprocess
+    category: Optional[str] = None
+    title: Optional[str] = None
+    fields: Optional[Dict[str, Any]] = None
+    notes: Optional[str] = None
+
+
+async def _ingest_validated_document(
+    file: UploadFile,
+    user: User,
+    db: Session,
+    async_mode: bool = False,
+    idempotency_key: Optional[str] = None,
+) -> tuple[Certificate, DocumentProcessingJob]:
+    """Validate, persist, enqueue job, and optionally dispatch background processing."""
+    if idempotency_key:
+        existing_job = db.query(DocumentProcessingJob).filter(
+            DocumentProcessingJob.user_id == user.id,
+            DocumentProcessingJob.idempotency_key == idempotency_key,
+        ).first()
+        if existing_job:
+            existing_cert = db.query(Certificate).filter(
+                Certificate.id == existing_job.certificate_id,
+                Certificate.user_id == user.id,
+            ).first()
+            if existing_cert:
+                return existing_cert, existing_job
+
     file_ext = os.path.splitext(file.filename or "file")[1].lower()
     content_type = (file.content_type or "").lower()
 
-    # Validate file type or extension
     if content_type not in ALLOWED_TYPES and file_ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(400, f"Unsupported file type: {file.content_type} ({file_ext})")
 
-    # Read and validate file bytes
     content = await file.read()
     _validate_file_bytes(content, file_ext, content_type)
 
-    # Save local working copy for OCR/ML and upload to private Supabase Storage
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     file_ext = os.path.splitext(file.filename or "file")[1]
     cert_id = str(uuid.uuid4())
@@ -190,11 +219,9 @@ async def upload_certificate(
         except Exception as exc:
             print(f"Notice: Supabase Storage upload notice for {cert_id}: {exc}")
 
-    # Create default title from original filename
     base_title = os.path.splitext(file.filename or "Document")[0]
     clean_title = base_title.replace('_', ' ').replace('-', ' ').title()
 
-    # Create certificate record
     cert = Certificate(
         id=cert_id,
         user_id=user.id,
@@ -209,22 +236,83 @@ async def upload_certificate(
         status="uploaded",
     )
     db.add(cert)
+
+    job = DocumentProcessingJob(
+        id=str(uuid.uuid4()),
+        user_id=user.id,
+        certificate_id=cert_id,
+        job_type="ingest_pipeline",
+        status="queued" if async_mode else "running",
+        stage="upload_received",
+        progress=5,
+        attempts=0,
+        idempotency_key=idempotency_key or "",
+        metadata_json={"filename": file.filename, "file_size": len(content), "sha256": file_sha256},
+    )
+    db.add(job)
     db.commit()
     db.refresh(cert)
+    db.refresh(job)
+
+    log_audit_event(db, user.id, "document.uploaded", "certificate", cert.id, {"filename": file.filename, "async_mode": async_mode})
+    db.commit()
 
     event_bus.emit(cert.id, "upload_received", 5, "Upload received and stored securely")
     event_bus.emit(cert.id, "validating_file", 12, "File signature and limits validated")
 
     if async_mode:
         asyncio.create_task(asyncio.to_thread(_run_process_in_new_session, cert.id))
-        return cert
+        return cert, job
 
-
-
-
-    # Synchronous mode (default for backwards compatibility with existing clients/tests)
     _process_certificate(cert, db)
+    db.refresh(cert)
+    db.refresh(job)
+    return cert, job
+
+
+@router.post("/upload", response_model=CertificateResponse)
+async def upload_certificate(
+    file: UploadFile = File(...),
+    async_mode: bool = Query(False, description="Process asynchronously and stream live SSE progress"),
+    idempotency_key: Optional[str] = Header(None, alias="X-Idempotency-Key"),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Upload a certificate or document for layout-aware AI processing."""
+    cert, _ = await _ingest_validated_document(file, user, db, async_mode=async_mode, idempotency_key=idempotency_key)
     return cert
+
+
+@router.post("/upload-bulk")
+async def upload_bulk_certificates(
+    files: List[UploadFile] = File(...),
+    async_mode: bool = Query(True, description="Process bulk files asynchronously with queued jobs"),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Upload up to 20 documents at once; one failing file does not block valid files."""
+    if not files:
+        raise HTTPException(400, "No files supplied")
+    if len(files) > 20:
+        raise HTTPException(400, "Maximum 20 files allowed per bulk batch")
+
+    uploaded = []
+    errors = []
+    for f in files:
+        try:
+            cert, job = await _ingest_validated_document(f, user, db, async_mode=async_mode)
+            uploaded.append({
+                "certificate_id": cert.id,
+                "job_id": job.id,
+                "filename": cert.original_filename,
+                "status": cert.status,
+            })
+        except HTTPException as exc:
+            errors.append({"filename": f.filename or "unknown", "error": str(exc.detail)})
+        except Exception as exc:
+            errors.append({"filename": f.filename or "unknown", "error": str(exc)})
+
+    return {"total": len(files), "uploaded": uploaded, "errors": errors}
 
 
 
@@ -237,8 +325,36 @@ def _process_certificate(cert: Certificate, db: Session):
 
     start_time = time.time()
 
+    def _sync_job(stage: str, progress: int, status: str = "running", error_msg: str = "", bump_attempt: bool = False):
+        try:
+            job = (
+                db.query(DocumentProcessingJob)
+                .filter(DocumentProcessingJob.certificate_id == cert.id)
+                .order_by(DocumentProcessingJob.created_at.desc())
+                .first()
+            )
+            if not job:
+                return
+            if job.cancelled and status == "running":
+                raise InterruptedError("Processing cancelled by user")
+            if bump_attempt:
+                job.attempts = (job.attempts or 0) + 1
+            job.stage = stage
+            job.progress = progress
+            job.status = status
+            if error_msg:
+                job.error_message = error_msg[:1000]
+            if status in ("completed", "review_required", "failed", "cancelled"):
+                job.completed_at = datetime.utcnow()
+            db.commit()
+        except InterruptedError:
+            raise
+        except Exception:
+            pass
+
     try:
         # Step 1: Preprocessing, Layout Detection, OCR & Table Reconstruction
+        _sync_job("ocr_processing", 20, "running", bump_attempt=True)
         cert.status = "ocr_processing"
         db.commit()
 
@@ -257,6 +373,12 @@ def _process_certificate(cert: Certificate, db: Session):
         event_bus.emit(cert.id, "preprocessing_document", 22, "Preprocessing document (orientation, skew, contrast)")
         event_bus.emit(cert.id, "detecting_layout", 35, "Analyzing page layout blocks and columns")
         raw_text, ocr_engine, regions_data, quality_data, doc_layout = _run_ocr_pipeline_with_layout(cert.file_path, cert.file_type)
+        doc_quality = assess_document_quality(_resolve_existing_file_path(cert.file_path), cert.file_type or "")
+        if doc_quality.get("assessed"):
+            merged_q = dict(quality_data or {})
+            merged_q.update(doc_quality)
+            quality_data = merged_q
+        _sync_job("extracting_text", 50, "running")
         event_bus.emit(
             cert.id,
             "extracting_text",
@@ -593,12 +715,22 @@ def _process_certificate(cert: Certificate, db: Session):
             existing_user_docs=other_docs,
             check_url_live=False,
         )
+        validation_report = validate_document_fields(
+            cert.document_type or "",
+            (cert.extraction_data or {}).get("fields", {}) if isinstance(cert.extraction_data, dict) else {},
+            raw_text or "",
+        )
         if isinstance(cert.extraction_data, dict):
             cert.extraction_data["authenticity"] = authenticity
+            cert.extraction_data["validation"] = validation_report
             if route_info.get("is_mixed_document"):
                 cert.extraction_data.setdefault("warnings", []).extend(route_info.get("mixed_page_alerts", []))
             if authenticity.get("has_duplicates"):
                 cert.extraction_data.setdefault("warnings", []).append("Potential duplicate upload detected; flagged for user review.")
+            if validation_report.get("overall_status") == "failed":
+                cert.extraction_data.setdefault("warnings", []).append("One or more extracted field formats failed validation checks.")
+            if isinstance(cert.quality_score, dict) and cert.quality_score.get("needs_retake"):
+                cert.extraction_data.setdefault("warnings", []).append("Low capture quality detected; inspect Quality Diagnostics before trusting OCR.")
 
         # Build Explanation data
         pos_terms = [t for t in cert.ai_important_terms if t.get("weight", 0) > 0][:8]
@@ -689,6 +821,8 @@ def _process_certificate(cert: Certificate, db: Session):
             or canonical_type == "unknown"
             or (cert.ai_confidence or 0.0) < 0.70
             or authenticity.get("has_duplicates", False)
+            or validation_report.get("overall_status") == "failed"
+            or bool(isinstance(cert.quality_score, dict) and cert.quality_score.get("needs_retake"))
         )
         cert.status = "review_required" if needs_review else "completed"
 
@@ -712,6 +846,8 @@ def _process_certificate(cert: Certificate, db: Session):
         except Exception as exc:
             print(f"Achievement sync notice: {exc}")
 
+        _sync_job("review_required" if needs_review else "completed", 100, cert.status)
+        log_audit_event(db, cert.user_id, "document.processed", "certificate", cert.id, {"status": cert.status, "document_type": cert.document_type})
         db.commit()
 
         event_bus.emit(
@@ -723,6 +859,14 @@ def _process_certificate(cert: Certificate, db: Session):
             extra={"document_type": cert.document_type, "category": cert.category},
         )
 
+    except InterruptedError:
+        db.rollback()
+        db_cert = db.query(Certificate).filter(Certificate.id == cert.id).first()
+        if db_cert:
+            db_cert.status = "cancelled"
+            db.commit()
+        _sync_job("cancelled", 0, "cancelled", "Cancelled by user")
+        event_bus.emit(cert.id, "failed", 0, "Processing cancelled by user", status="cancelled")
     except Exception as e:
         traceback.print_exc()
         try:
@@ -733,6 +877,7 @@ def _process_certificate(cert: Certificate, db: Session):
                 db.commit()
         except Exception:
             db.rollback()
+        _sync_job("failed", 0, "failed", str(e))
         event_bus.emit(cert.id, "failed", 0, f"Processing failed: {e}", status="failed")
         print(f"Certificate processing failed: {e}")
 
@@ -839,6 +984,244 @@ def _update_student_skill(user_id: str, skill_name: str, cert_id: str, db: Sessi
             source_certificate_id=cert_id,
         )
         db.add(skill)
+
+
+@router.get("/jobs")
+async def list_processing_jobs(
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """List recent asynchronous/bulk ingestion jobs for the current user."""
+    jobs = (
+        db.query(DocumentProcessingJob)
+        .filter(DocumentProcessingJob.user_id == user.id)
+        .order_by(DocumentProcessingJob.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    return {
+        "jobs": [
+            {
+                "id": j.id,
+                "certificate_id": j.certificate_id,
+                "status": j.status,
+                "stage": j.stage,
+                "progress": j.progress,
+                "attempts": j.attempts,
+                "max_attempts": j.max_attempts,
+                "error_message": j.error_message,
+                "cancelled": j.cancelled,
+                "metadata": j.metadata_json or {},
+                "created_at": j.created_at.isoformat() if j.created_at else None,
+                "completed_at": j.completed_at.isoformat() if j.completed_at else None,
+            }
+            for j in jobs
+        ]
+    }
+
+
+@router.post("/jobs/{job_id}/cancel")
+async def cancel_processing_job(
+    job_id: str,
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Cancel a queued or running document job."""
+    job = db.query(DocumentProcessingJob).filter(
+        DocumentProcessingJob.id == job_id,
+        DocumentProcessingJob.user_id == user.id,
+    ).first()
+    if not job:
+        raise HTTPException(404, "Processing job not found")
+    job.cancelled = True
+    job.status = "cancelled"
+    job.stage = "cancelled"
+    job.completed_at = datetime.utcnow()
+    cert = db.query(Certificate).filter(Certificate.id == job.certificate_id, Certificate.user_id == user.id).first()
+    if cert and cert.status not in ("completed", "review_required"):
+        cert.status = "cancelled"
+    db.commit()
+    return {"cancelled": True, "job_id": job.id, "status": job.status}
+
+
+@router.post("/jobs/{job_id}/retry")
+async def retry_processing_job(
+    job_id: str,
+    async_mode: bool = Query(True),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Retry a failed or cancelled ingestion job."""
+    job = db.query(DocumentProcessingJob).filter(
+        DocumentProcessingJob.id == job_id,
+        DocumentProcessingJob.user_id == user.id,
+    ).first()
+    if not job:
+        raise HTTPException(404, "Processing job not found")
+    cert = db.query(Certificate).filter(Certificate.id == job.certificate_id, Certificate.user_id == user.id).first()
+    if not cert:
+        raise HTTPException(404, "Associated certificate not found")
+    job.cancelled = False
+    job.status = "queued" if async_mode else "running"
+    job.stage = "retrying"
+    job.progress = 10
+    job.error_message = ""
+    job.completed_at = None
+    cert.status = "uploaded"
+    db.commit()
+    if async_mode:
+        asyncio.create_task(asyncio.to_thread(_run_process_in_new_session, cert.id))
+        return {"retried": True, "job_id": job.id, "certificate_id": cert.id, "status": "queued"}
+    _process_certificate(cert, db)
+    db.refresh(job)
+    return {"retried": True, "job_id": job.id, "certificate_id": cert.id, "status": job.status}
+
+
+@router.get("/review-queue")
+async def get_review_queue(
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Return documents flagged for low confidence, validation failure, duplicates, or mixed-page warnings."""
+    certs = (
+        db.query(Certificate)
+        .filter(Certificate.user_id == user.id)
+        .order_by(Certificate.created_at.desc())
+        .all()
+    )
+    items = []
+    for c in certs:
+        ext = c.extraction_data if isinstance(c.extraction_data, dict) else {}
+        warnings = list(ext.get("warnings") or [])
+        val = ext.get("validation") or {}
+        q = c.quality_score if isinstance(c.quality_score, dict) else {}
+        reasons = []
+        if c.status == "review_required":
+            reasons.append("Flagged by classifier/pipeline for human confirmation")
+        if (c.ai_confidence or 0.0) < 0.70:
+            reasons.append(f"Low AI classification confidence ({(c.ai_confidence or 0.0):.0%})")
+        if val.get("overall_status") in ("failed", "needs_review"):
+            reasons.append(f"Field validation status: {val.get('overall_status')}")
+        if q.get("needs_retake"):
+            reasons.append(f"Low image quality score ({q.get('overall_quality')}/100)")
+        reasons.extend(warnings[:3])
+
+        if reasons and not c.is_reviewed:
+            items.append({
+                "certificate_id": c.id,
+                "title": c.title,
+                "original_filename": c.original_filename,
+                "category": c.category,
+                "document_type": c.document_type,
+                "confidence": round(float(c.ai_confidence or 0.0), 4),
+                "status": c.status,
+                "reasons": list(dict.fromkeys(reasons)),
+                "warnings": warnings,
+                "validation": val,
+                "quality_score": q,
+                "fields": ext.get("fields", {}),
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+            })
+    return {"total": len(items), "items": items}
+
+
+@router.post("/review-queue/{certificate_id}/resolve")
+async def resolve_review_queue_item(
+    certificate_id: str,
+    payload: ReviewResolvePayload,
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Apply active-learning review resolution (accept | edit | unreadable | reject | reprocess)."""
+    from sqlalchemy.orm.attributes import flag_modified
+    cert = db.query(Certificate).filter(
+        Certificate.id == certificate_id,
+        Certificate.user_id == user.id,
+    ).first()
+    if not cert:
+        raise HTTPException(404, "Certificate not found")
+
+    act = (payload.action or "").strip().lower()
+    if act not in {"accept", "edit", "unreadable", "reject", "reprocess"}:
+        raise HTTPException(400, "Invalid action; use accept, edit, unreadable, reject, or reprocess")
+
+    if act == "reprocess":
+        cert.is_reviewed = False
+        cert.status = "uploaded"
+        db.commit()
+        _process_certificate(cert, db)
+        db.refresh(cert)
+        log_audit_event(db, user.id, "review_queue.reprocess", "certificate", cert.id, {"notes": payload.notes or ""})
+        db.commit()
+        return {"resolved": True, "action": act, "status": cert.status, "certificate_id": cert.id}
+
+    if act == "unreadable":
+        cert.status = "failed"
+        cert.is_reviewed = True
+        cert.is_verified = False
+    elif act == "reject":
+        cert.status = "rejected"
+        cert.is_reviewed = True
+        cert.is_verified = False
+    else:
+        if payload.category and payload.category != cert.ai_category:
+            db.add(ModelFeedback(
+                certificate_id=cert.id,
+                original_prediction=cert.ai_category or cert.category or "Unclassified",
+                original_confidence=cert.ai_confidence,
+                corrected_label=payload.category,
+                model_version=cert.model_version,
+            ))
+            db.add(UserCorrection(
+                certificate_id=cert.id,
+                user_id=user.id,
+                field_name="category",
+                original_value=cert.category or "",
+                corrected_value=payload.category,
+            ))
+            cert.category = payload.category
+            cert.is_correction = True
+        if payload.title:
+            cert.title = payload.title
+        if payload.fields and isinstance(payload.fields, dict):
+            ext = dict(cert.extraction_data or {})
+            cur_fields = dict(ext.get("fields") or {})
+            for k, v in payload.fields.items():
+                old_v = cur_fields.get(k)
+                if str(old_v or "") != str(v or ""):
+                    db.add(UserCorrection(
+                        certificate_id=cert.id,
+                        user_id=user.id,
+                        field_name=f"fields.{k}",
+                        original_value=str(old_v or ""),
+                        corrected_value=str(v or ""),
+                    ))
+                    cur_fields[k] = v
+            ext["fields"] = cur_fields
+            ext["validation"] = validate_document_fields(cert.document_type or "", cur_fields, cert.raw_ocr_text or "")
+            cert.extraction_data = ext
+            flag_modified(cert, "extraction_data")
+        cert.status = "completed"
+        cert.is_reviewed = True
+        cert.is_verified = True
+
+    ach = db.query(Achievement).filter(Achievement.certificate_id == cert.id).first()
+    if ach:
+        ach.verified = cert.is_verified
+        ach.category = cert.category or ach.category
+        ach.title = cert.title or ach.title
+
+    log_audit_event(
+        db,
+        user.id,
+        f"review_queue.{act}",
+        "certificate",
+        cert.id,
+        {"category": cert.category, "notes": payload.notes or ""},
+    )
+    db.commit()
+    db.refresh(cert)
+    return {"resolved": True, "action": act, "status": cert.status, "is_verified": cert.is_verified, "certificate_id": cert.id}
 
 
 @router.get("", response_model=list[CertificateResponse])
@@ -1123,6 +1506,39 @@ async def get_certificate_file(
         content_disposition_type="inline",
         filename=filename,
     )
+
+
+@router.get("/{certificate_id}/quality-preview")
+async def get_certificate_quality_preview(
+    certificate_id: str,
+    mode: str = Query("corrected", pattern="^(original|corrected)$"),
+    token: Optional[str] = Query(None),
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Render non-destructive PNG preview of original vs deskewed/enhanced page."""
+    from app.api.auth import verify_token
+
+    raw_token = token
+    if not raw_token and authorization and authorization.startswith("Bearer "):
+        raw_token = authorization[7:]
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+    payload = verify_token(raw_token)
+    user_id = payload.get("sub")
+    cert = db.query(Certificate).filter(
+        Certificate.id == certificate_id,
+        Certificate.user_id == user_id,
+    ).first()
+    if not cert:
+        raise HTTPException(404, "Certificate not found")
+
+    resolved = _resolve_existing_file_path(cert.file_path)
+    png_bytes, mime = render_quality_preview_bytes(resolved, cert.file_type or "", mode=mode)
+    if png_bytes is None:
+        raise HTTPException(404, "Preview image not available for this file type")
+    return Response(content=png_bytes, media_type=mime, headers={"Cache-Control": "private, max-age=120"})
 
 
 @router.get("/{certificate_id}/signed-url")
@@ -1604,10 +2020,28 @@ async def download_document_report(
         )
 
     pdf_bytes = generate_document_report_pdf(cert)
+    report_row = stamp_and_persist_report(
+        db=db,
+        user_id=user.id,
+        pdf_bytes=pdf_bytes,
+        report_type="document",
+        certificate_id=cert.id,
+        summary_json={
+            "title": cert.title,
+            "document_type": cert.document_type,
+            "category": cert.category,
+        },
+    )
+    log_audit_event(db, user.id, "report.generated", "generated_report", report_row.id, {"certificate_id": cert.id, "sha256": report_row.report_sha256})
+    db.commit()
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'{disposition}; filename="certinexus-report-{safe_slug}.pdf"'},
+        headers={
+            "Content-Disposition": f'{disposition}; filename="certinexus-report-{safe_slug}.pdf"',
+            "X-CertiNexus-Report-Id": report_row.id,
+            "X-CertiNexus-Report-SHA256": report_row.report_sha256,
+        },
     )
 
 

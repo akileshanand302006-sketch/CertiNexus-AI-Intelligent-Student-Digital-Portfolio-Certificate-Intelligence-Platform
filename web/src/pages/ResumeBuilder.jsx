@@ -9,9 +9,10 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import {
-  ArrowLeft, Undo2, Redo2, Download, FileText, LayoutTemplate, Sparkles,
-  Palette, History, CheckCircle2, Loader2, AlertTriangle, Maximize2, X,
-  ZoomIn, ZoomOut, ChevronLeft, ChevronRight, BookmarkCheck, Mail, Eye
+  Undo2, Redo2, Download, FileText, LayoutTemplate, Sparkles,
+  History, CheckCircle2, Loader2, AlertTriangle, Maximize2, X,
+  ZoomIn, ZoomOut, ChevronLeft, ChevronRight, BookmarkCheck, Mail, Eye,
+  LayoutGrid, Wrench, MoreVertical
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../lib/api.js'
@@ -66,6 +67,8 @@ export default function ResumeBuilder() {
   const [savingPortfolio, setSavingPortfolio] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
   const previewWrapRef = useRef(null)
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const [undoTplName, setUndoTplName] = useState(null)
 
   // Local recovery banner
   const [recoverableDraft, setRecoverableDraft] = useState(null)
@@ -351,6 +354,7 @@ export default function ResumeBuilder() {
         template_id: tpl.id,
         design: nextDesign,
       }))
+      setUndoTplName(tpl.name)
       setView('editor')
       toast.success(`Switched to "${tpl.name}" — all content preserved`)
     } else {
@@ -538,22 +542,26 @@ export default function ResumeBuilder() {
             </div>
           )}
 
-          {/* Top Studio Workspace Toolbar */}
+          {/* Top Sticky FlowCV Workspace Toolbar */}
           <div
             style={{
+              position: 'sticky',
+              top: '74px',
+              zIndex: 40,
               background: 'var(--surface-glass)',
               backdropFilter: 'blur(20px)',
               border: '1px solid var(--border)',
-              borderRadius: '18px',
-              padding: '12px 16px',
+              borderRadius: '16px',
+              padding: '8px 14px',
               display: 'flex',
               flexWrap: 'wrap',
               justifyContent: 'space-between',
               alignItems: 'center',
-              gap: '12px',
+              gap: '10px',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {/* Primary Workspace Mode Switcher: Overview | Content | Customize | AI Tools */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={async () => {
@@ -562,97 +570,168 @@ export default function ResumeBuilder() {
                 }}
                 style={toolbarBtnStyle}
               >
-                <ArrowLeft size={15} /> Studio
+                <LayoutGrid size={14} /> Overview
               </button>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <input
-                  value={activeResume.title || ''}
-                  onChange={(e) => applyResumeChange((p) => ({ ...p, title: e.target.value }), { recordHistory: false })}
-                  style={{
-                    background: 'transparent', border: 'none', borderBottom: '1px dashed rgba(94, 190, 151, 0.35)',
-                    color: 'var(--text-1)', fontSize: '1rem', fontWeight: 700, outline: 'none', minWidth: '210px',
-                  }}
-                />
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.73rem', color: 'var(--text-3)' }}>
-                  <span>{activeResume.target_role || 'General'}</span>
-                  <span>•</span>
-                  <span style={{ color: 'var(--primary-hi)', fontWeight: 600 }}>{activeResume.status}</span>
-                  <span>•</span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: saveState === 'error' ? 'var(--danger)' : saveState === 'saving' ? 'var(--warn)' : 'var(--success)', fontWeight: 600 }}>
-                    {saveState === 'saving' && <><Loader2 size={11} className="animate-spin" /> Saving...</>}
-                    {saveState === 'saved' && <><CheckCircle2 size={11} /> Saved</>}
-                    {saveState === 'unsaved' && 'Unsaved changes...'}
-                    {saveState === 'error' && (
-                      <button type="button" onClick={() => flushSaveToBackend(activeResume)} style={{ background: 'none', border: 'none', color: 'var(--danger)', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>
-                        Save error (Retry)
-                      </button>
-                    )}
-                  </span>
-                </div>
-              </div>
+              {[
+                { id: 'content', label: 'Content', icon: FileText },
+                { id: 'design', label: 'Customize', icon: Wrench },
+                { id: 'ai', label: 'AI Tools', icon: Sparkles },
+                { id: 'versions', label: 'Versions', icon: History },
+              ].map((t) => {
+                const Icon = t.icon
+                const active = editorTab === t.id
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setEditorTab(t.id)}
+                    style={{
+                      ...toolbarBtnStyle,
+                      background: active ? 'rgba(94, 190, 151, 0.18)' : 'transparent',
+                      borderColor: active ? 'var(--primary)' : 'transparent',
+                      color: active ? 'var(--primary-hi)' : 'var(--text-2)',
+                      fontWeight: active ? 700 : 600,
+                    }}
+                  >
+                    <Icon size={14} /> {t.label}
+                  </button>
+                )
+              })}
             </div>
 
-            {/* Right Studio Controls */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={past.length === 0}
-                title="Undo"
-                style={{ ...toolbarBtnStyle, opacity: past.length === 0 ? 0.45 : 1 }}
+            {/* Right Studio Controls: Resume Dropdown + Save Badge + Download + More */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', position: 'relative' }}>
+              <select
+                value={activeResume.id}
+                onChange={async (e) => {
+                  const nextId = e.target.value
+                  if (nextId === activeResume.id) return
+                  if (saveState === 'unsaved') await flushSaveToBackend(activeResume)
+                  handleOpenEditor(nextId)
+                }}
+                title="Switch active resume"
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  color: 'var(--text-1)',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  maxWidth: '210px',
+                }}
               >
-                <Undo2 size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={handleRedo}
-                disabled={future.length === 0}
-                title="Redo"
-                style={{ ...toolbarBtnStyle, opacity: future.length === 0 ? 0.45 : 1 }}
-              >
-                <Redo2 size={14} />
-              </button>
+                {resumes.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.title || 'Untitled Resume'}
+                  </option>
+                ))}
+              </select>
 
-              <button type="button" onClick={() => setView('templates')} style={toolbarBtnStyle}>
-                <LayoutTemplate size={14} /> Templates
-              </button>
-              <button type="button" onClick={() => setView('cover_letters')} style={toolbarBtnStyle}>
-                <Mail size={14} /> Cover Letter
-              </button>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.73rem', color: saveState === 'error' ? 'var(--danger)' : saveState === 'saving' ? 'var(--warn)' : 'var(--success)', fontWeight: 700 }}>
+                {saveState === 'saving' && <><Loader2 size={11} className="animate-spin" /> Saving...</>}
+                {saveState === 'saved' && <><CheckCircle2 size={11} /> Saved</>}
+                {saveState === 'unsaved' && 'Unsaved...'}
+                {saveState === 'error' && (
+                  <button type="button" onClick={() => flushSaveToBackend(activeResume)} style={{ background: 'none', border: 'none', color: 'var(--danger)', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>
+                    Retry Save
+                  </button>
+                )}
+              </span>
+
               <button
                 type="button"
-                onClick={handleSaveToPortfolio}
-                disabled={savingPortfolio}
-                style={toolbarBtnStyle}
-              >
-                {savingPortfolio ? <Loader2 size={14} className="animate-spin" /> : <BookmarkCheck size={14} />}
-                Add to Portfolio
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExportResume(activeResume, 'docx')}
-                disabled={exportBusy}
-                style={toolbarBtnStyle}
-              >
-                DOCX
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExportResume(activeResume, 'pdf')}
+                onClick={() => handleExportResume(activeResume, activeResume.settings?.default_export || 'pdf')}
                 disabled={exportBusy}
                 style={{
                   display: 'inline-flex', alignItems: 'center', gap: '6px',
                   padding: '8px 15px', borderRadius: '10px', border: '1px solid var(--primary-hi)',
                   background: 'linear-gradient(135deg, #2E7D5B, #174D38)',
-                  color: '#fff', fontSize: '0.84rem', fontWeight: 700, cursor: 'pointer',
+                  color: '#fff', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
                 }}
               >
                 {exportBusy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                Download PDF
+                Download
               </button>
+
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                style={miniIconBtn}
+                title="More exports & tools"
+              >
+                <MoreVertical size={15} />
+              </button>
+
+              {moreMenuOpen && (
+                <div
+                  onMouseLeave={() => setMoreMenuOpen(false)}
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: '44px',
+                    zIndex: 60,
+                    minWidth: '210px',
+                    background: 'var(--surface-glass)',
+                    backdropFilter: 'blur(24px)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '12px',
+                    padding: '6px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '3px',
+                    boxShadow: '0 18px 40px -12px rgba(0,0,0,0.45)',
+                  }}
+                >
+                  <input
+                    value={activeResume.title || ''}
+                    onChange={(e) => applyResumeChange((p) => ({ ...p, title: e.target.value }), { recordHistory: false })}
+                    placeholder="Rename resume..."
+                    style={{ margin: '2px 4px 4px', padding: '6px 8px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', fontSize: '0.78rem', fontWeight: 700 }}
+                  />
+                  {[
+                    { label: 'Export PDF (A4/Letter)', action: () => handleExportResume(activeResume, 'pdf') },
+                    { label: 'Export DOCX (Word)', action: () => handleExportResume(activeResume, 'docx') },
+                    { label: 'Export Plain Text (.txt)', action: () => handleExportResume(activeResume, 'txt') },
+                    { label: 'Export JSON Backup', action: () => handleExportResume(activeResume, 'json') },
+                    { label: 'Browse 25 Templates', action: () => setView('templates'), icon: LayoutTemplate },
+                    { label: 'Cover Letter Studio', action: () => setView('cover_letters'), icon: Mail },
+                    { label: 'Add to Portfolio', action: handleSaveToPortfolio, icon: BookmarkCheck },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => { setMoreMenuOpen(false); item.action() }}
+                      style={{ textAlign: 'left', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: 'var(--text-1)', fontSize: '0.79rem', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                  <div style={{ display: 'flex', gap: '4px', paddingTop: '4px', borderTop: '1px solid var(--border)' }}>
+                    <button type="button" onClick={handleUndo} disabled={past.length === 0} style={{ flex: 1, padding: '6px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-2)', opacity: past.length ? 1 : 0.4, cursor: 'pointer', fontSize: '0.75rem' }}>
+                      <Undo2 size={12} /> Undo
+                    </button>
+                    <button type="button" onClick={handleRedo} disabled={future.length === 0} style={{ flex: 1, padding: '6px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-2)', opacity: future.length ? 1 : 0.4, cursor: 'pointer', fontSize: '0.75rem' }}>
+                      <Redo2 size={12} /> Redo
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
+
+          {undoTplName && past.length > 0 && (
+            <div style={{ padding: '7px 14px', borderRadius: '11px', border: '1px solid var(--border-strong)', background: 'rgba(94,190,151,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
+              <span style={{ color: 'var(--text-1)' }}>Applied template <strong>{undoTplName}</strong> (content untouched).</span>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button type="button" onClick={() => { handleUndo(); setUndoTplName(null) }} style={{ padding: '4px 10px', borderRadius: '7px', border: '1px solid var(--primary)', background: 'transparent', color: 'var(--primary-hi)', fontWeight: 700, cursor: 'pointer', fontSize: '0.75rem' }}>
+                  Undo Switch
+                </button>
+                <button type="button" onClick={() => setUndoTplName(null)} style={{ background: 'none', border: 'none', color: 'var(--text-3)', cursor: 'pointer', fontSize: '0.75rem' }}>Dismiss</button>
+              </div>
+            </div>
+          )}
 
           {/* Mobile Viewport Switcher (< 1080px) */}
           <div className="rs-mobile-switcher">
@@ -688,62 +767,14 @@ export default function ResumeBuilder() {
           <div className="rs-split-workspace">
             {/* LEFT & CENTER WORKBENCH */}
             <div className={`rs-left-pane ${mobilePane === 'preview' ? 'rs-hidden-mobile' : ''}`}>
-              {/* Studio Left Navigation Tabs */}
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '6px',
-                  padding: '6px',
-                  background: 'var(--surface-glass)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '14px',
-                  flexWrap: 'wrap',
-                }}
-              >
-                {[
-                  { id: 'content', label: 'Content', icon: FileText },
-                  { id: 'design', label: 'Design', icon: Palette },
-                  { id: 'ai', label: 'AI & ATS Check', icon: Sparkles },
-                  { id: 'versions', label: 'Versions & Settings', icon: History },
-                ].map((tab) => {
-                  const Icon = tab.icon
-                  const isActive = editorTab === tab.id
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setEditorTab(tab.id)}
-                      style={{
-                        flex: 1,
-                        minWidth: '110px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        border: isActive ? '1px solid var(--primary)' : '1px solid transparent',
-                        background: isActive ? 'var(--primary)' : 'transparent',
-                        color: isActive ? '#FFFFFF' : 'var(--text-2)',
-                        fontSize: '0.82rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <Icon size={14} /> {tab.label}
-                    </button>
-                  )
-                })}
-              </div>
-
-              {/* Active Workbench Panel */}
+              {/* Active Workbench Panel (switched via Top FlowCV Workspace Tabs) */}
               <div
                 style={{
                   background: 'var(--surface-glass)',
                   backdropFilter: 'blur(20px)',
                   border: '1px solid var(--border)',
                   borderRadius: '18px',
-                  padding: '16px',
+                  padding: '14px',
                 }}
               >
                 {editorTab === 'content' && (
@@ -761,6 +792,15 @@ export default function ResumeBuilder() {
                     templates={templates}
                     onUpdateDesign={(design) => applyResumeChange((p) => ({ ...p, design }))}
                     onUpdatePageSize={(page_size) => applyResumeChange((p) => ({ ...p, page_size }))}
+                    onUpdateMeta={(patch) => applyResumeChange((p) => ({ ...p, ...patch }))}
+                    onUpdatePersonal={(personal) => applyResumeChange((p) => ({ ...p, personal }))}
+                    onUpdateSections={(sections) => applyResumeChange((p) => ({ ...p, sections }))}
+                    onSelectTemplate={handleSelectTemplate}
+                    onOpenTemplates={() => setView('templates')}
+                    onUndo={handleUndo}
+                    onRedo={handleRedo}
+                    canUndo={past.length > 0}
+                    canRedo={future.length > 0}
                     onResetDesign={() => {
                       const tpl = templates.find((t) => t.id === activeResume.template_id) || templates[0]
                       if (tpl?.template_definition) {
@@ -894,7 +934,7 @@ export default function ResumeBuilder() {
                 >
                   {validationWarnings.map((w, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <AlertTriangle size={12} /> {w.text}
+                      <AlertTriangle size={12} /> {w.msg || w.text}
                     </div>
                   ))}
                 </div>

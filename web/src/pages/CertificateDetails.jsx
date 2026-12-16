@@ -63,6 +63,7 @@ export default function CertificateDetails() {
   const [addingFieldName, setAddingFieldName] = useState('')
   const [addingFieldVal, setAddingFieldVal] = useState('')
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
+  const [previewMode, setPreviewMode] = useState('original')
 
   const { data: cert, isLoading } = useQuery({
     queryKey: ['certificate', id],
@@ -978,7 +979,28 @@ export default function CertificateDetails() {
                 <FileText size={18} style={{ color: 'var(--brand-ice)' }} />
                 <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Original Document & Grounding Overlay</h3>
               </div>
-              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ display: 'inline-flex', gap: 2, padding: 2, borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
+                  {['original', 'corrected'].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setPreviewMode(m)}
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: 6,
+                        border: 0,
+                        fontSize: '0.7rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        background: previewMode === m ? 'var(--primary)' : 'transparent',
+                        color: previewMode === m ? '#fff' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {m === 'original' ? 'Original' : 'Preprocessed'}
+                    </button>
+                  ))}
+                </div>
                 {isImage && (
                   <>
                     <SpecularButton variant={showOverlays ? 'cyan' : 'ghost'} size="xs" style={{ fontSize: '0.72rem', padding: '3px 9px' }} onClick={() => setShowOverlays((v) => !v)}>
@@ -995,6 +1017,18 @@ export default function CertificateDetails() {
               </div>
             </div>
 
+            {cert.quality_score?.assessed && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '8px 12px', marginBottom: '10px', borderRadius: '10px', background: 'var(--surface-soft)', border: '1px solid var(--border)', fontSize: '0.74rem' }}>
+                <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Quality Score: {cert.quality_score.overall_quality}/100
+                  {cert.quality_score.needs_retake ? ' · Retake Recommended' : ' · OCR Clear'}
+                </span>
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  {(cert.quality_score.recommendations || []).join(' · ')}
+                </span>
+              </div>
+            )}
+
             {activeBbox && (
               <div style={{ fontSize: '0.74rem', color: 'var(--brand-cyan)', marginBottom: '8px', fontFamily: 'var(--font-mono)' }}>
                 Active Evidence Grounding — Page {activePage} • Norm BBox: [{activeBbox.map((n) => Number(n).toFixed(3)).join(', ')}]
@@ -1002,7 +1036,13 @@ export default function CertificateDetails() {
             )}
 
             <div style={{ borderRadius: '18px', overflow: 'auto', border: '1px solid var(--border)', background: 'var(--surface-soft)', textAlign: 'center', minHeight: '380px', maxHeight: '520px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
-              {isImage ? (
+              {previewMode === 'corrected' ? (
+                <img
+                  src={api.getCertificateQualityPreviewUrl(cert.id, 'corrected')}
+                  alt={`${cert.title || 'Document'} preprocessed preview`}
+                  style={{ maxWidth: '100%', maxHeight: '460px', objectFit: 'contain', display: 'block', transform: `scale(${zoomScale})`, transformOrigin: 'top center' }}
+                />
+              ) : isImage ? (
                 <div style={{ position: 'relative', display: 'inline-block', transform: `scale(${zoomScale})`, transformOrigin: 'top center', transition: 'transform 0.2s ease' }}>
                   <img
                     src={fileUrl}
@@ -1250,6 +1290,33 @@ export default function CertificateDetails() {
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Deterministic Format & Rule Validation */}
+            {extData?.validation?.checks?.length > 0 && (
+              <div style={{ marginBottom: '18px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Format &amp; Rule Validation
+                  </div>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: extData.validation.overall_status === 'passed' ? '#10b981' : '#d97706' }}>
+                    {extData.validation.overall_status?.toUpperCase()}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {extData.validation.checks.map((chk, idx) => (
+                    <div key={idx} className="glass-card-spatial" style={{ padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: '0.76rem' }}>
+                      <strong style={{ textTransform: 'capitalize' }}>{chk.field.replace(/_/g, ' ')}</strong>
+                      <span style={{ color: chk.status === 'valid' ? '#10b981' : (chk.status === 'invalid' ? '#ef4444' : '#d97706') }}>
+                        {chk.detail}
+                      </span>
+                    </div>
+                  ))}
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
+                    {extData.validation.authenticity_disclaimer}
+                  </div>
+                </div>
               </div>
             )}
 

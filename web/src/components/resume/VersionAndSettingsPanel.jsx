@@ -26,6 +26,9 @@ export default function VersionAndSettingsPanel({
   const [snapLabel, setSnapLabel] = useState('')
   const [snapBusy, setSnapBusy] = useState(false)
   const [restoreConfirmId, setRestoreConfirmId] = useState(null)
+  const [renamingId, setRenamingId] = useState(null)
+  const [renameText, setRenameText] = useState('')
+  const [compareResult, setCompareResult] = useState(null)
 
   const [tailorTitle, setTailorTitle] = useState(`${resume?.title || 'Resume'} (Tailored)`)
   const [tailorRole, setTailorRole] = useState(resume?.target_role || 'Software Developer')
@@ -185,44 +188,108 @@ export default function VersionAndSettingsPanel({
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap',
                     }}
                   >
-                    <div>
-                      <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-1)' }}>
-                        v{v.version_number} — {v.label || 'Snapshot'}
+                      <div>
+                        {renamingId === v.id ? (
+                          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                            <input
+                              value={renameText}
+                              onChange={(e) => setRenameText(e.target.value)}
+                              style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', fontSize: '12px' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!renameText.trim()) return
+                                try {
+                                  await api.renameResumeVersion(resume.id, v.id, renameText.trim())
+                                  setRenamingId(null)
+                                  v.label = renameText.trim()
+                                } catch {
+                                  // handled upstream
+                                }
+                              }}
+                              style={{ ...btnPrimary, padding: '4px 9px', fontSize: '11px' }}
+                            >
+                              Save
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-1)' }}>
+                            v{v.version_number} — {v.label || 'Snapshot'}
+                          </div>
+                        )}
+                        <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '2px' }}>
+                          {v.created_at ? new Date(v.created_at).toLocaleString() : 'Just now'}
+                          {v.changed_sections?.length ? ` • Modified: ${v.changed_sections.join(', ')}` : ''}
+                        </div>
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '2px' }}>
-                        {v.created_at ? new Date(v.created_at).toLocaleString() : 'Just now'}
-                        {v.changed_sections?.length ? ` • Modified: ${v.changed_sections.join(', ')}` : ''}
-                      </div>
-                    </div>
-                    {restoreConfirmId === v.id ? (
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRestoreConfirmId(null)
-                            onRestoreVersion?.(v.id)
-                          }}
-                          style={{ ...btnPrimary, padding: '5px 10px', fontSize: '11.5px' }}
-                        >
-                          Confirm Restore
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setRestoreConfirmId(null)}
-                          style={{ ...btnSecondary, padding: '5px 9px', fontSize: '11.5px' }}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setRestoreConfirmId(v.id)}
-                        style={{ ...btnSecondary, padding: '6px 10px', fontSize: '12px' }}
-                      >
-                        <RotateCcw size={12} /> Restore
-                      </button>
-                    )}
+                      {restoreConfirmId === v.id ? (
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRestoreConfirmId(null)
+                              onRestoreVersion?.(v.id)
+                            }}
+                            style={{ ...btnPrimary, padding: '5px 10px', fontSize: '11.5px' }}
+                          >
+                            Confirm Restore
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRestoreConfirmId(null)}
+                            style={{ ...btnSecondary, padding: '5px 9px', fontSize: '11.5px' }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const diff = await api.compareResumeVersions(resume.id, v.id)
+                                setCompareResult(diff)
+                              } catch {
+                                setCompareResult(null)
+                              }
+                            }}
+                            style={{ ...btnSecondary, padding: '5px 9px', fontSize: '11.5px' }}
+                          >
+                            Compare
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setRenamingId(v.id); setRenameText(v.label || '') }}
+                            style={{ ...btnSecondary, padding: '5px 9px', fontSize: '11.5px' }}
+                          >
+                            Rename
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRestoreConfirmId(v.id)}
+                            style={{ ...btnSecondary, padding: '5px 10px', fontSize: '11.5px' }}
+                          >
+                            <RotateCcw size={12} /> Restore
+                          </button>
+                        </div>
+                      )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {compareResult && (
+              <div style={{ marginTop: '10px', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--primary)', background: 'rgba(94,190,151,0.08)', fontSize: '12px' }}>
+                <div style={{ fontWeight: 700, color: 'var(--primary-hi)', marginBottom: '4px' }}>
+                  Comparison: {compareResult.v1?.label} vs {compareResult.v2?.label}
+                </div>
+                <div style={{ color: 'var(--text-2)' }}>
+                  Title changed: {compareResult.title_changed ? 'Yes' : 'No'} · Template changed: {compareResult.template_changed ? 'Yes' : 'No'} · Summary changed: {compareResult.summary_changed ? 'Yes' : 'No'}
+                </div>
+                {(compareResult.section_diffs || []).map((d, di) => (
+                  <div key={di} style={{ color: 'var(--text-1)', marginTop: '3px' }}>
+                    • {d.section_type}: {d.v1_entries} → {d.v2_entries} entries ({d.delta >= 0 ? `+${d.delta}` : d.delta})
                   </div>
                 ))}
               </div>

@@ -196,9 +196,28 @@ def build_skill_graph(user_id: str, user_name: str, certificates: List[Any]) -> 
         }
         evidence_score = sum(rubric_breakdown.values())
 
+        # Canonical Part-11 Competency Evidence Tier:
+        # 1. Mentioned -> resume/text mention only
+        # 2. Learned -> coursework or course certificate
+        # 3. Demonstrated -> project or internship/experience evidence
+        # 4. Assessed -> academic marksheet assessment / graded coursework
+        # 5. Endorsed -> independently verified or corroborated across >= 2 independent sources
+        source_kinds = int(info["has_coursework"]) + int(info["has_certification"]) + int(info["has_project"]) + int(info["has_experience"])
+        if info["independently_verified"] or source_kinds >= 2:
+            competency_level = "Endorsed"
+        elif info["has_coursework"] and any("grade" in str(ev).lower() or ev.get("relationship_type") == "coursework" for ev in info["evidence"]):
+            competency_level = "Assessed"
+        elif info["has_project"] or info["has_experience"]:
+            competency_level = "Demonstrated"
+        elif info["has_certification"]:
+            competency_level = "Learned"
+        else:
+            competency_level = "Mentioned"
+
         skill_summaries.append({
             **info,
             "evidence_tier": tier,
+            "competency_level": competency_level,
             "evidence_count": len(info["evidence"]),
             "evidence_score": evidence_score,
             "rubric_breakdown": rubric_breakdown,
@@ -206,12 +225,28 @@ def build_skill_graph(user_id: str, user_name: str, certificates: List[Any]) -> 
 
     skill_summaries.sort(key=lambda x: (x["evidence_score"], x["evidence_count"]), reverse=True)
 
+    competency_tiers = {
+        "Mentioned": 0,
+        "Learned": 0,
+        "Demonstrated": 0,
+        "Assessed": 0,
+        "Endorsed": 0,
+    }
+    for s in skill_summaries:
+        lvl = s.get("competency_level", "Mentioned")
+        competency_tiers[lvl] = competency_tiers.get(lvl, 0) + 1
+
     return {
         "user_id": user_id,
         "total_skills": len(skill_summaries),
         "skills": skill_summaries,
         "nodes": nodes,
         "edges": edges,
+        "summary": {
+            "competency_tiers": competency_tiers,
+            "total_nodes": len(nodes),
+            "total_edges": len(edges),
+        },
         "methodology_note": (
             "Evidence scores reflect the diversity and verification status of supporting records "
             "(coursework, certifications, projects, work experience, and independent verification) "
