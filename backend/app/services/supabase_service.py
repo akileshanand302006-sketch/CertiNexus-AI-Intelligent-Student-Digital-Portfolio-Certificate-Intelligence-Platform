@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, cast
 
 from app.core.config import settings
 
@@ -100,6 +100,21 @@ def check_storage_health() -> Dict[str, Any]:
         return {"connected": False, "error": str(exc)}
 
 
+def _create_public_auth_client():
+    """Return an isolated Supabase client using the publishable key for user password/OTP verification."""
+    url = settings.SUPABASE_URL or os.environ.get("SUPABASE_URL", "")
+    key = (
+        settings.SUPABASE_PUBLISHABLE_KEY
+        or os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
+        or os.environ.get("SUPABASE_ANON_KEY", "")
+    )
+    if not url or not key:
+        return None
+    from supabase import create_client
+
+    return create_client(url, key)
+
+
 def provision_supabase_auth_user(
     user_id: str,
     email: str,
@@ -124,14 +139,119 @@ def provision_supabase_auth_user(
         }
         if password:
             payload["password"] = password
-        resp = client.auth.admin.create_user(payload)
+        resp = client.auth.admin.create_user(cast(Any, payload))
         if getattr(resp, "user", None):
             return str(resp.user.id)
     except Exception:
         try:
-            for u in client.auth.admin.list_users():
-                if (getattr(u, "email", "") or "").lower() == clean_email:
-                    return str(u.id)
+            page = 1
+            while True:
+                users = client.auth.admin.list_users(page=page, per_page=100)
+                if not users:
+                    break
+                for u in users:
+                    if (getattr(u, "email", "") or "").lower() == clean_email:
+                        uid = str(u.id)
+                        if password:
+                            try:
+                                client.auth.admin.update_user_by_id(
+                                    uid,
+                                    {
+                                        "password": password,
+                                        "email_confirm": True,
+                                        "user_metadata": {"username": username, "full_name": full_name},
+                                    },
+                                )
+                            except Exception:
+                                pass
+                        return uid
+                if len(users) < 100:
+                    break
+                page += 1
         except Exception:
             pass
     return None
+
+
+def verify_supabase_auth_password(email: str, password: str) -> Optional[Dict[str, Any]]:
+    """
+    Verify user credentials against Supabase Auth (auth.users) without mutating singleton clients.
+    Returns dict with auth_user_id, email, and user_metadata when valid, else None.
+    """
+    pub_client = _create_public_auth_client()
+    if not pub_client or not email or not password:
+        return None
+    try:
+        resp = pub_client.auth.sign_in_with_password({"email": email.strip().lower(), "password": password})
+        auth_user = getattr(resp, "user", None)
+        if not auth_user:
+            return None
+        return {
+            "auth_user_id": str(auth_user.id),
+            "email": (getattr(auth_user, "email", "") or email).strip().lower(),
+            "user_metadata": getattr(auth_user, "user_metadata", None) or {},
+        }
+    except Exception:
+        return None
+
+
+def send_supabase_password_reset(email: str, redirect_to: Optional[str] = None) -> tuple[bool, Optional[str]]:
+    """Send a password recovery email/OTP through Supabase Auth."""
+    pub_client = _create_public_auth_client()
+    if not pub_client or not email:
+        return False, "Supabase Auth client not configured"
+    try:
+        opts = cast(Any, {"redirect_to": redirect_to}) if redirect_to else None
+        pub_client.auth.reset_password_for_email(email.strip().lower(), opts)
+        return True, None
+    except Exception as exc:
+        return False, str(exc)
+
+
+def verify_supabase_recovery_and_get_user(
+    email: Optional[str] = None,
+    otp_code: Optional[str] = None,
+    access_token: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Verify a Supabase recovery token or email OTP before allowing password updates."""
+    pub_client = _create_public_auth_client()
+    if not pub_client:
+        return None
+    try:
+        if access_token:
+            resp = pub_client.auth.get_user(access_token.strip())
+            auth_user = getattr(resp, "user", None)
+            if auth_user:
+                return {
+                    "auth_user_id": str(auth_user.id),
+                    "email": (getattr(auth_user, "email", "") or "").strip().lower(),
+                }
+        if email and otp_code:
+            for otp_type in ("recovery", "email"):
+                try:
+                    resp = pub_client.auth.verify_otp(
+                        {"email": email.strip().lower(), "token": otp_code.strip(), "type": otp_type}
+                    )
+                    auth_user = getattr(resp, "user", None)
+                    if auth_user:
+                        return {
+                            "auth_user_id": str(auth_user.id),
+                            "email": (getattr(auth_user, "email", "") or email).strip().lower(),
+                        }
+                except Exception:
+                    continue
+    except Exception:
+        return None
+    return None
+
+
+def update_supabase_auth_password(auth_user_id: str, new_password: str) -> bool:
+    """Update a user's password in Supabase Auth (auth.users) via Admin API."""
+    client = get_supabase_client()
+    if not client or not auth_user_id or not new_password:
+        return False
+    try:
+        client.auth.admin.update_user_by_id(auth_user_id, {"password": new_password})
+        return True
+    except Exception:
+        return False

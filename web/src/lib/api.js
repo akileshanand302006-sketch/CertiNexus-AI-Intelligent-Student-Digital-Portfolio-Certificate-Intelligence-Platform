@@ -78,6 +78,23 @@ class ApiClient {
     return result
   }
 
+  forgotPassword(email, redirectTo = `${window.location.origin}/login`) {
+    return this.request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email, redirect_to: redirectTo }),
+    })
+  }
+
+  async resetPassword(payload) {
+    const result = await this.request('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    this.setToken(result.access_token)
+    this.setRefreshToken(result.refresh_token)
+    return result
+  }
+
   logout() { this.clearTokens() }
 
   // Users
@@ -194,7 +211,7 @@ class ApiClient {
   updatePortfolio(data) {
     return this.request('/portfolio', { method: 'PATCH', body: JSON.stringify(data) })
   }
-  getPublicPortfolio(username) { return this.request(`/portfolio/public/${username}`) }
+  getPublicPortfolio(username) { return this.request(`/portfolio/public/${encodeURIComponent(username || '')}`) }
   getPortfolioSkillGraph() { return this.request('/portfolio/skill-graph') }
   getAcademicTrajectory() { return this.request('/portfolio/academic-trajectory') }
   getPortfolioReportUrl() { return `${this.baseUrl}/portfolio/report?disposition=attachment` }

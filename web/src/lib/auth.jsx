@@ -37,6 +37,13 @@ export function AuthProvider({ children }) {
     return user
   }
 
+  const resetPassword = async (payload) => {
+    await api.resetPassword(payload)
+    const user = await api.getMe()
+    setUser(user)
+    return user
+  }
+
   const logout = () => {
     api.logout()
     setUser(null)
@@ -44,7 +51,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, setUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, resetPassword, logout, setUser }}>
       {children}
     </AuthContext.Provider>
   )

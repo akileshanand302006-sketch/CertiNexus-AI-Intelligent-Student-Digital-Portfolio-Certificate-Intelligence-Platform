@@ -5,6 +5,9 @@ import * as Tooltip from '@radix-ui/react-tooltip';
 import {
   Award,
   Bot,
+  Calendar,
+  CheckCircle2,
+  Compass,
   Copy,
   Download,
   ExternalLink,
@@ -30,6 +33,7 @@ import {
 } from '../lib/categoryMeta.js';
 import PageContainer from '../components/ui-kit/PageContainer.jsx';
 import SectionCard from '../components/ui-kit/SectionCard.jsx';
+import StatCard from '../components/ui-kit/StatCard.jsx';
 import SegmentedTabs from '../components/ui-kit/SegmentedTabs.jsx';
 import FilterBar from '../components/ui-kit/FilterBar.jsx';
 import {
@@ -99,8 +103,9 @@ export default function Portfolio() {
   );
 
   useEffect(() => {
-    if (portfolio && typeof portfolio.is_public === 'boolean') {
-      setIsPublic(portfolio.is_public);
+    const pub = portfolio?.user?.portfolio_public ?? portfolio?.portfolio_public ?? portfolio?.is_public;
+    if (typeof pub === 'boolean') {
+      setIsPublic(pub);
     }
   }, [portfolio]);
 
@@ -165,9 +170,9 @@ export default function Portfolio() {
   const handleTogglePublic = async (checked) => {
     setTogglingVisibility(true);
     try {
-      await api.updatePortfolio({ is_public: checked });
+      await api.updatePortfolio({ portfolio_public: checked, is_public: checked });
       setIsPublic(checked);
-      toast.success(checked ? 'Portfolio is now public' : 'Portfolio set to private');
+      toast.success(checked ? 'Portfolio is now live at your public link!' : 'Portfolio set to private');
       refetchAll();
     } catch {
       toast.error('Failed to update portfolio visibility');
@@ -176,9 +181,10 @@ export default function Portfolio() {
     }
   };
 
+  const publicUrl = `${window.location.origin}/portfolio/${user?.username || 'student'}`;
+
   const handleCopyPublicUrl = () => {
-    const url = `${window.location.origin}/portfolio/${user?.username || 'student'}`;
-    navigator.clipboard.writeText(url);
+    navigator.clipboard.writeText(publicUrl);
     toast.success('Public portfolio link copied');
   };
 
@@ -327,14 +333,29 @@ export default function Portfolio() {
           </div>
 
           <div style={{ minWidth: 0 }}>
-            <div className="ei-eyebrow" style={{ marginBottom: '4px' }}>
-              <span>Verified Digital Portfolio</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '5px' }}>
+              <span className="ei-eyebrow" style={{ margin: 0 }}>
+                <span>Verified Digital Portfolio</span>
+              </span>
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  padding: '2px 9px',
+                  borderRadius: '999px',
+                  background: isPublic ? 'rgba(94, 190, 151, 0.16)' : 'rgba(213, 183, 121, 0.16)',
+                  color: isPublic ? '#5EBE97' : '#D5B779',
+                  border: `1px solid ${isPublic ? 'rgba(94, 190, 151, 0.35)' : 'rgba(213, 183, 121, 0.35)'}`,
+                }}
+              >
+                {isPublic ? 'PUBLIC SHOWCASE LIVE' : 'PRIVATE WORKSPACE'}
+              </span>
             </div>
             <h1
               style={{
                 fontFamily: "'Sora', sans-serif",
-                fontSize: 'clamp(1.35rem, 2.2vw, 1.85rem)',
-                fontWeight: 700,
+                fontSize: 'clamp(1.4rem, 2.3vw, 1.95rem)',
+                fontWeight: 800,
                 margin: 0,
                 color: 'var(--text-1)',
                 overflow: 'visible',
@@ -342,131 +363,175 @@ export default function Portfolio() {
             >
               <GradientText>{fullName}</GradientText>
             </h1>
-            <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--text-2)' }}>
-              {portfolio?.headline || 'Student Scholar'} · @{user?.username || 'scholar'}
+            <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--text-2)' }}>
+              {user?.department || portfolio?.headline || 'Student Scholar'}
+              {user?.institution ? ` · ${user.institution}` : ''}
+              {' · '}@{user?.username || 'scholar'}
             </p>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', marginTop: '8px', fontSize: '0.78rem', color: 'var(--text-2)' }}>
-              <span>
-                <strong className="tabular-nums" style={{ color: 'var(--text-1)' }}>{documentCount}</strong> Credentials
-              </span>
-              <span>
-                <strong className="tabular-nums" style={{ color: 'var(--text-1)' }}>{uniqueSkills}</strong> Unique Skills ({totalDetections} detections)
-              </span>
-              <span>
-                <strong className="tabular-nums" style={{ color: 'var(--primary-hi)' }}>{Math.round(completeness)}%</strong> Completeness
-              </span>
-              {academicSubjectsCount > 0 && (
-                <span>
-                  <strong className="tabular-nums" style={{ color: 'var(--text-1)' }}>{academicSubjectsCount}</strong> Academic Subjects
-                </span>
-              )}
-            </div>
+            {user?.bio && (
+              <p style={{ margin: '6px 0 0', fontSize: '0.8rem', color: 'var(--text-3)', maxWidth: '58ch' }}>
+                {user.bio}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '0 12px',
-              height: '38px',
-              borderRadius: '10px',
-              border: '1px solid var(--border)',
-              background: 'var(--surface-1)',
-              fontSize: '0.8rem',
-              color: 'var(--text-1)',
-            }}
-          >
-            {isPublic ? <Globe size={14} style={{ color: 'var(--primary-hi)' }} /> : <Lock size={14} style={{ color: 'var(--text-3)' }} />}
-            <span>{isPublic ? 'Public' : 'Private'}</span>
-            <Switch.Root
-              className="uk-switch"
-              checked={isPublic}
-              disabled={togglingVisibility}
-              onCheckedChange={handleTogglePublic}
-              aria-label="Toggle public portfolio visibility"
+        {/* Actions + Shareable URL Strip */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '9px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '0 12px',
+                height: '38px',
+                borderRadius: '11px',
+                border: `1px solid ${isPublic ? 'rgba(94, 190, 151, 0.45)' : 'var(--border)'}`,
+                background: isPublic ? 'rgba(94, 190, 151, 0.12)' : 'var(--surface-1)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: 'var(--text-1)',
+              }}
             >
-              <Switch.Thumb className="uk-switch__thumb" />
-            </Switch.Root>
+              {isPublic ? <Globe size={14} style={{ color: '#5EBE97' }} /> : <Lock size={14} style={{ color: '#D5B779' }} />}
+              <span>{isPublic ? 'Public' : 'Private'}</span>
+              <Switch.Root
+                className="uk-switch"
+                checked={isPublic}
+                disabled={togglingVisibility}
+                onCheckedChange={handleTogglePublic}
+                aria-label="Toggle public portfolio visibility"
+              >
+                <Switch.Thumb className="uk-switch__thumb" />
+              </Switch.Root>
+            </div>
+
+            <Tooltip.Provider delayDuration={180}>
+              <Tooltip.Root>
+                <Tooltip.Trigger asChild>
+                  <button
+                    type="button"
+                    onClick={handleCopyPublicUrl}
+                    aria-label="Copy public portfolio URL"
+                    className="ei-btn-ghost"
+                    style={{ width: '38px', height: '38px', padding: 0, justifyContent: 'center' }}
+                  >
+                    <Copy size={15} />
+                  </button>
+                </Tooltip.Trigger>
+                <Tooltip.Portal>
+                  <Tooltip.Content className="uk-tooltip-content" sideOffset={6}>
+                    Copy Public Portfolio URL
+                  </Tooltip.Content>
+                </Tooltip.Portal>
+              </Tooltip.Root>
+
+              <Tooltip.Root>
+                <Tooltip.Trigger asChild>
+                  <Link
+                    to={`/portfolio/${user?.username || 'student'}`}
+                    aria-label="Open public portfolio page"
+                    className="ei-btn-soft"
+                    style={{ height: '38px', padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}
+                  >
+                    <ExternalLink size={14} />
+                    <span>Open Showcase</span>
+                  </Link>
+                </Tooltip.Trigger>
+                <Tooltip.Portal>
+                  <Tooltip.Content className="uk-tooltip-content" sideOffset={6}>
+                    {isPublic ? 'Open live public portfolio' : 'Preview (currently Private — enable Public to share)'}
+                  </Tooltip.Content>
+                </Tooltip.Portal>
+              </Tooltip.Root>
+            </Tooltip.Provider>
+
+            <SpecularButton
+              variant="ghost"
+              size="sm"
+              radius={11}
+              onClick={async () => {
+                const id = toast.loading('Downloading portfolio PDF report...');
+                try {
+                  await api.downloadAuthenticatedFile(
+                    api.getPortfolioReportUrl(),
+                    `${user?.username || 'student'}_portfolio_report.pdf`,
+                  );
+                  toast.success('Portfolio PDF downloaded!', { id });
+                } catch {
+                  toast.error('Failed to download PDF report', { id });
+                }
+              }}
+            >
+              <Download size={14} />
+              <span>PDF Report</span>
+            </SpecularButton>
+
+            <SpecularButton
+              variant="primary"
+              size="sm"
+              radius={11}
+              autoAnimate
+              onClick={() => navigate('/upload')}
+            >
+              <Upload size={14} />
+              <span>Upload</span>
+            </SpecularButton>
           </div>
 
-          <Tooltip.Provider delayDuration={180}>
-            <Tooltip.Root>
-              <Tooltip.Trigger asChild>
-                <button
-                  type="button"
-                  onClick={handleCopyPublicUrl}
-                  aria-label="Copy public portfolio URL"
-                  className="ei-btn-ghost"
-                  style={{ width: '38px', padding: 0, justifyContent: 'center' }}
-                >
-                  <Copy size={15} />
-                </button>
-              </Tooltip.Trigger>
-              <Tooltip.Portal>
-                <Tooltip.Content className="uk-tooltip-content" sideOffset={6}>
-                  Copy Public Portfolio URL
-                </Tooltip.Content>
-              </Tooltip.Portal>
-            </Tooltip.Root>
-
-            <Tooltip.Root>
-              <Tooltip.Trigger asChild>
-                <Link
-                  to={`/portfolio/${user?.username || 'student'}`}
-                  aria-label="Preview public portfolio page"
-                  className="ei-btn-ghost"
-                  style={{ width: '38px', padding: 0, justifyContent: 'center' }}
-                >
-                  <ExternalLink size={15} />
-                </Link>
-              </Tooltip.Trigger>
-              <Tooltip.Portal>
-                <Tooltip.Content className="uk-tooltip-content" sideOffset={6}>
-                  Open Public Portfolio Preview
-                </Tooltip.Content>
-              </Tooltip.Portal>
-            </Tooltip.Root>
-          </Tooltip.Provider>
-
-          <SpecularButton
-            variant="ghost"
-            size="sm"
-            radius={11}
-            onClick={async () => {
-              const id = toast.loading('Downloading portfolio PDF report...');
-              try {
-                await api.downloadAuthenticatedFile(
-                  api.getPortfolioReportUrl(),
-                  `${user?.username || 'student'}_portfolio_report.pdf`,
-                );
-                toast.success('Portfolio PDF downloaded!', { id });
-              } catch {
-                toast.error('Failed to download PDF report', { id });
-              }
-            }}
-          >
-            <Download size={14} />
-            <span>PDF Report</span>
-          </SpecularButton>
-
-          <SpecularButton
-            variant="primary"
-            size="sm"
-            radius={11}
-            autoAnimate
-            onClick={() => navigate('/upload')}
-          >
-            <Upload size={14} />
-            <span>Upload</span>
-          </SpecularButton>
+          <div style={{ fontSize: '0.73rem', color: 'var(--text-3)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>Share URL:</span>
+            <code style={{ padding: '2px 8px', borderRadius: '6px', background: 'var(--surface-2)', border: '1px solid var(--border)', color: isPublic ? 'var(--primary-hi)' : 'var(--text-2)' }}>
+              {publicUrl}
+            </code>
+          </div>
         </div>
       </section>
       </GlassSurface>
       </BorderGlow>
+
+      {/* Balanced 4-KPI Portfolio Telemetry Strip */}
+      <section className="ei-kpi-grid-4">
+        <StatCard
+          label="Accredited Credentials"
+          value={documentCount}
+          helper={`${categoryCounts.size} achievement domain(s)`}
+          icon={Award}
+          iconColor="var(--primary-hi)"
+          iconBg="var(--mint-pale)"
+          spotlight
+        />
+        <StatCard
+          label="Verified Skills"
+          value={verifiedSkillsCount}
+          helper={`of ${uniqueSkills} unique skills (${totalDetections} mentions)`}
+          icon={Sparkles}
+          iconColor="#D5B779"
+          iconBg="var(--champagne-soft)"
+          spotlight
+        />
+        <StatCard
+          label="Academic Subjects"
+          value={academicSubjectsCount}
+          helper={academicSubjectsCount > 0 ? 'Extracted from marksheets' : 'Upload marksheet to populate'}
+          icon={Compass}
+          iconColor="#5CA4E0"
+          iconBg="var(--info-soft)"
+          spotlight
+        />
+        <StatCard
+          label="Portfolio Completeness"
+          value={Math.round(completeness)}
+          unit="%"
+          progress={completeness}
+          helper={completeness >= 85 ? 'Recruiter & placement ready' : 'Add credentials or bio to boost'}
+          icon={CheckCircle2}
+          iconColor="var(--success)"
+          iconBg="var(--mint-pale)"
+          spotlight
+        />
+      </section>
 
       {/* Portfolio Intelligence Sub-Navigation Tabs */}
       <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
@@ -498,13 +563,13 @@ export default function Portfolio() {
       {/* Main 12-Col Bento */}
       {portfolioTab === 'records' && (
       <section className="ei-bento-grid">
-        {/* Left: Accredited Certificates */}
+        {/* Left Column: Accredited Certificates + Timeline & Roadmap (eliminates empty vertical void) */}
+        <div className="ei-col-8" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <SectionCard
-          className="ei-col-8"
           title={`Accredited Certificates (${documentCount})`}
           subtitle="Click any record to inspect its original preview, extracted fields, or interactive Holo Seal"
           icon={Award}
-          style={{ alignSelf: 'start' }}
+          style={{ alignSelf: 'stretch' }}
           actions={(
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <button
@@ -796,6 +861,86 @@ export default function Portfolio() {
             )}
           </div>
         </SectionCard>
+
+        {/* Secondary Left-Column Card: Achievement Timeline & Portfolio Completion Roadmap */}
+        <SectionCard
+          title="Credential Timeline & Next Milestones"
+          subtitle="Chronological log of uploaded records & high-impact improvements"
+          icon={Calendar}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ fontSize: '0.73rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--primary-hi)' }}>
+                Recent Timeline
+              </div>
+              {certificates.slice(0, 4).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSelectedCert(c)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '9px 11px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface-2)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {cleanDocumentTitle(c)}
+                    </div>
+                    <div style={{ fontSize: '0.71rem', color: 'var(--text-3)' }}>
+                      {c.organization || c.category || 'Document'}
+                    </div>
+                  </div>
+                  <span style={{ fontSize: '0.69rem', fontFamily: 'var(--font-code)', color: 'var(--gold)', flexShrink: 0 }}>
+                    {c.issue_date && c.issue_date !== 'Not specified' ? c.issue_date : 'Recorded'}
+                  </span>
+                </button>
+              ))}
+              {certificates.length === 0 && (
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-3)' }}>Upload your first certificate or marksheet to start your timeline.</div>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ fontSize: '0.73rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#D5B779' }}>
+                Strength Checklist
+              </div>
+              {[
+                { label: 'Academic Marksheets Indexed', done: certificates.some((c) => (c.document_type || '').toLowerCase() === 'marksheet') },
+                { label: '3+ Verified Technical Skills', done: uniqueSkills >= 3 },
+                { label: '5+ Accredited Credentials Uploaded', done: documentCount >= 5 },
+                { label: 'Public Showcase Active for Recruiters', done: isPublic },
+              ].map((step) => (
+                <div
+                  key={step.label}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '8px 11px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface-2)',
+                    fontSize: '0.78rem',
+                    color: step.done ? 'var(--text-1)' : 'var(--text-2)',
+                  }}
+                >
+                  <CheckCircle2 size={14} style={{ color: step.done ? '#5EBE97' : 'var(--text-3)', flexShrink: 0 }} />
+                  <span>{step.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </SectionCard>
+        </div>
 
         {/* Right Sidebar: Grouped Skills + Ask AI */}
         <div className="ei-col-4" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>

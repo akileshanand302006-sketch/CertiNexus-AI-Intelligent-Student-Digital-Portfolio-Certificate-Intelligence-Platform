@@ -54,19 +54,28 @@ async def update_portfolio(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """Update portfolio settings."""
+    """Update portfolio visibility and theme settings."""
     allowed = {"portfolio_public", "portfolio_theme"}
+    if "is_public" in settings and "portfolio_public" not in settings:
+        settings = {**settings, "portfolio_public": bool(settings["is_public"])}
     for key, value in settings.items():
         if key in allowed:
             setattr(user, key, value)
     db.commit()
-    return {"status": "updated"}
+    db.refresh(user)
+    return {
+        "status": "updated",
+        "portfolio_public": bool(user.portfolio_public),
+        "is_public": bool(user.portfolio_public),
+        "portfolio_theme": user.portfolio_theme,
+    }
 
 
 @router.get("/public/{username}", response_model=PortfolioResponse)
 async def get_public_portfolio(username: str, db: Session = Depends(get_db)):
-    """Get a user's public portfolio by username."""
-    user = db.query(User).filter(User.username == username).first()
+    """Get a user's public portfolio by username (case-insensitive, excludes Gov/PII identity docs)."""
+    clean_uname = (username or "").strip().lower()
+    user = db.query(User).filter(func.lower(User.username) == clean_uname).first()
     if not user:
         raise HTTPException(404, "Portfolio not found")
     if not user.portfolio_public:
@@ -80,6 +89,9 @@ def _build_portfolio(user: User, db: Session, public_only: bool = False) -> Port
     if public_only:
         query = query.filter(Certificate.is_public == True)
     certs = list(query.order_by(Certificate.created_at.desc()).all())
+    if public_only:
+        private_id_types = {"aadhaar", "pan", "voter_id", "voter", "driving_licence", "vehicle_rc", "vehicle_registration_certificate", "passbook", "patta", "income_certificate"}
+        certs = [c for c in certs if (c.document_type or "").lower() not in private_id_types]
 
     skills = list(db.query(StudentSkill).filter(
         StudentSkill.user_id == user.id

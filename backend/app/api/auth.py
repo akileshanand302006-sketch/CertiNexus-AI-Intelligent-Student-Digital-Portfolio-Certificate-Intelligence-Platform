@@ -6,6 +6,7 @@ Handles registration, login, token refresh, and JWT management.
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Any, Optional, cast
 
 import bcrypt
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,8 +18,21 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.database.connection import get_db
 from app.models.user import User
-from app.schemas.schemas import TokenRefresh, TokenResponse, UserLogin, UserRegister
-from app.services.supabase_service import provision_supabase_auth_user
+from app.schemas.schemas import (
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
+    TokenRefresh,
+    TokenResponse,
+    UserLogin,
+    UserRegister,
+)
+from app.services.supabase_service import (
+    provision_supabase_auth_user,
+    send_supabase_password_reset,
+    update_supabase_auth_password,
+    verify_supabase_auth_password,
+    verify_supabase_recovery_and_get_user,
+)
 
 router = APIRouter()
 security = HTTPBearer()
@@ -32,10 +46,13 @@ def hash_password(password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a plain password against a bcrypt hash."""
-    if not hashed_password:
+    if not hashed_password or not plain_password:
         return False
     pwd_bytes = plain_password.encode("utf-8")[:72]
-    return bcrypt.checkpw(pwd_bytes, hashed_password.encode("utf-8"))
+    try:
+        return bcrypt.checkpw(pwd_bytes, hashed_password.encode("utf-8"))
+    except (ValueError, TypeError):
+        return False
 
 
 JWT_SECRET = settings.JWT_SECRET
@@ -123,24 +140,130 @@ async def register(data: UserRegister, db: Session = Depends(get_db)):
     )
 
 
+def _find_user_by_identifier(db: Session, identifier: str):
+    ident_lower = (identifier or "").strip().lower()
+    if not ident_lower:
+        return None
+    user = db.query(User).filter(
+        (func.lower(User.email) == ident_lower) | (func.lower(User.username) == ident_lower)
+    ).first()
+    if user:
+        return user
+    # Fallback: unique case-insensitive match on full_name (helps users typing their navbar display name)
+    name_matches = db.query(User).filter(func.lower(User.full_name) == ident_lower).limit(2).all()
+    if len(name_matches) == 1:
+        return name_matches[0]
+    return None
+
+
 @router.post("/login", response_model=TokenResponse)
 async def login(data: UserLogin, db: Session = Depends(get_db)):
-    """Login with email or username and password via Supabase PostgreSQL."""
+    """Login with email/username and password across Supabase PostgreSQL + Supabase Auth."""
     identifier = (data.username_or_email or data.email or data.username or "").strip()
     if not identifier:
         raise HTTPException(status_code=400, detail="Please provide your email or username")
 
-    ident_lower = identifier.lower()
-    user = db.query(User).filter(
-        (func.lower(User.email) == ident_lower) | (func.lower(User.username) == ident_lower)
-    ).first()
+    user = _find_user_by_identifier(db, identifier)
+    if user and verify_password(data.password, str(user.hashed_password or "")):
+        if not bool(user.is_active):
+            raise HTTPException(status_code=403, detail="Account is disabled")
+        token_data = {"sub": user.id, "email": user.email, "role": user.role}
+        return TokenResponse(
+            access_token=create_access_token(token_data),
+            refresh_token=create_refresh_token(token_data),
+        )
+
+    # Fallback: verify against Supabase Auth (handles passwords updated in Supabase Auth or Auth-only users)
+    target_email = str(user.email) if user else (identifier.lower() if "@" in identifier else "")
+    sb_auth = verify_supabase_auth_password(target_email, data.password) if target_email else None
+    if sb_auth:
+        if user:
+            u_mut = cast(Any, user)
+            u_mut.hashed_password = hash_password(data.password)
+            if not user.auth_user_id:
+                u_mut.auth_user_id = sb_auth["auth_user_id"]
+            db.commit()
+            db.refresh(user)
+        else:
+            meta = sb_auth.get("user_metadata") or {}
+            base_uname = (meta.get("username") or sb_auth["email"].split("@")[0] or f"user_{uuid.uuid4().hex[:6]}").strip()
+            candidate_uname = base_uname
+            if db.query(User).filter(func.lower(User.username) == candidate_uname.lower()).first():
+                candidate_uname = f"{base_uname}_{uuid.uuid4().hex[:4]}"
+            user = User(
+                id=sb_auth["auth_user_id"],
+                auth_user_id=sb_auth["auth_user_id"],
+                email=sb_auth["email"],
+                username=candidate_uname,
+                hashed_password=hash_password(data.password),
+                full_name=meta.get("full_name") or "",
+            )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+
+        if not bool(user.is_active):
+            raise HTTPException(status_code=403, detail="Account is disabled")
+        token_data = {"sub": user.id, "email": user.email, "role": user.role}
+        return TokenResponse(
+            access_token=create_access_token(token_data),
+            refresh_token=create_refresh_token(token_data),
+        )
 
     if not user:
-        raise HTTPException(status_code=401, detail="User not found")
-    if not verify_password(data.password, user.hashed_password):
-        raise HTTPException(status_code=401, detail="Incorrect password")
-    if not user.is_active:
-        raise HTTPException(status_code=403, detail="Account is disabled")
+        raise HTTPException(status_code=401, detail="User not found. Check your email or username.")
+    raise HTTPException(status_code=401, detail="Incorrect password. Use Forgot password? to recover access.")
+
+
+@router.post("/forgot-password")
+async def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Initiate a Supabase Auth password recovery email/OTP for an existing user."""
+    user = _find_user_by_identifier(db, data.email)
+    target_email = str(user.email) if user else (data.email.strip().lower() if "@" in data.email else "")
+    if target_email:
+        ok, err = send_supabase_password_reset(target_email, data.redirect_to)
+        if not ok and err and "rate limit" in err.lower():
+            raise HTTPException(status_code=429, detail="Too many reset requests. Please wait a minute and try again.")
+    return {
+        "status": "ok",
+        "message": "If an account matches that email or username, a recovery link and verification code have been sent to the registered email.",
+    }
+
+
+@router.post("/reset-password", response_model=TokenResponse)
+async def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Complete password reset after verifying Supabase recovery token or email OTP."""
+    resolved_email: Optional[str] = None
+    if data.email:
+        user_hint = _find_user_by_identifier(db, data.email)
+        resolved_email = str(user_hint.email) if user_hint else (data.email.strip().lower() if "@" in data.email else None)
+
+    verified = verify_supabase_recovery_and_get_user(
+        email=resolved_email,
+        otp_code=data.otp_code,
+        access_token=data.access_token,
+    )
+    if not verified:
+        raise HTTPException(status_code=401, detail="Invalid or expired recovery code or token")
+
+    user = (
+        db.query(User)
+        .filter(
+            (User.auth_user_id == verified["auth_user_id"])
+            | (func.lower(User.email) == verified["email"])
+        )
+        .first()
+    )
+    if not user:
+        raise HTTPException(status_code=404, detail="Registered user record not found")
+
+    u_mut = cast(Any, user)
+    u_mut.hashed_password = hash_password(data.new_password)
+    if not user.auth_user_id:
+        u_mut.auth_user_id = verified["auth_user_id"]
+    update_supabase_auth_password(verified["auth_user_id"], data.new_password)
+    db.commit()
+    db.refresh(user)
 
     token_data = {"sub": user.id, "email": user.email, "role": user.role}
     return TokenResponse(

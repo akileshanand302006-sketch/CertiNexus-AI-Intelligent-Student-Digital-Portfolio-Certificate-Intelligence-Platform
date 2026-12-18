@@ -9,16 +9,20 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  CheckCircle2,
   Compass,
   Eye,
   EyeOff,
+  KeyRound,
   LogIn,
+  Mail,
   Moon,
   Sparkles,
   Sun,
   UserPlus,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import api from '../../lib/api.js'
 import { useAuth } from '../../lib/auth.jsx'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import GlassSurface from '../common/GlassSurface.jsx'
@@ -31,11 +35,22 @@ export default function AuthPortal({ initialMode = 'signin' }) {
   const [leaving, setLeaving] = useState(false)
 
   // Sign In form state
+  const [authView, setAuthView] = useState('signin') // 'signin' | 'forgot' | 'reset'
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
   const [showLoginPw, setShowLoginPw] = useState(false)
   const [loginLoading, setLoginLoading] = useState(false)
   const [loginError, setLoginError] = useState('')
+
+  // Recovery / Password Reset state
+  const [resetEmail, setResetEmail] = useState('')
+  const [resetOtp, setResetOtp] = useState('')
+  const [resetAccessToken, setResetAccessToken] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [showNewPw, setShowNewPw] = useState(false)
+  const [recoveryLoading, setRecoveryLoading] = useState(false)
+  const [recoveryError, setRecoveryError] = useState('')
+  const [recoveryInfo, setRecoveryInfo] = useState('')
 
   // Sign Up form state
   const [regForm, setRegForm] = useState({
@@ -57,8 +72,26 @@ export default function AuthPortal({ initialMode = 'signin' }) {
   const cUpRef = useRef(null)
 
   const navigate = useNavigate()
-  const { login, register } = useAuth()
+  const { login, register, resetPassword } = useAuth()
   const { isDark, toggleTheme } = useTheme()
+
+  // Handle Supabase recovery callback links (#access_token=...&type=recovery)
+  useEffect(() => {
+    const hash = window.location.hash || ''
+    if (hash.includes('access_token=')) {
+      const params = new URLSearchParams(hash.replace(/^#/, ''))
+      const token = params.get('access_token')
+      const type = params.get('type')
+      if (token && (!type || type === 'recovery')) {
+        setResetAccessToken(token)
+        setMode('signin')
+        setCurtain('signin')
+        setAuthView('reset')
+        setRecoveryInfo('Recovery link verified. Choose a new password to unlock your account.')
+        window.history.replaceState(null, '', window.location.pathname)
+      }
+    }
+  }, [])
 
   // Sync inert state safely onto hidden panes & prompts
   useEffect(() => {
@@ -84,6 +117,8 @@ export default function AuthPortal({ initialMode = 'signin' }) {
     if (lockRef.current || next === mode) return
     setLoginError('')
     setRegError('')
+    setRecoveryError('')
+    if (next === 'signin') setAuthView('signin')
 
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (reduced) {
@@ -128,9 +163,14 @@ export default function AuthPortal({ initialMode = 'signin' }) {
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault()
-    if (!regForm.username.trim()) {
-      setRegError('Please choose a username.')
-      toast.error('Please choose a username.')
+    if (regForm.username.trim().length < 3) {
+      setRegError('Username must be at least 3 characters.')
+      toast.error('Username must be at least 3 characters.')
+      return
+    }
+    if (regForm.password.length < 6) {
+      setRegError('Password must be at least 6 characters.')
+      toast.error('Password must be at least 6 characters.')
       return
     }
     setRegLoading(true)
@@ -145,6 +185,57 @@ export default function AuthPortal({ initialMode = 'signin' }) {
       toast.error(msg)
     } finally {
       setRegLoading(false)
+    }
+  }
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault()
+    if (!resetEmail.trim()) return
+    setRecoveryLoading(true)
+    setRecoveryError('')
+    setRecoveryInfo('')
+    try {
+      const res = await api.forgotPassword(resetEmail.trim(), `${window.location.origin}/login`)
+      setRecoveryInfo(
+        res.message || 'Recovery instructions and verification code sent. Check your inbox (or spam folder).'
+      )
+      setAuthView('reset')
+    } catch (err) {
+      const msg = err.message || 'Could not send recovery email'
+      setRecoveryError(msg)
+      toast.error(msg)
+    } finally {
+      setRecoveryLoading(false)
+    }
+  }
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault()
+    if (newPassword.length < 6) {
+      setRecoveryError('New password must be at least 6 characters.')
+      return
+    }
+    if (!resetAccessToken && !resetOtp.trim()) {
+      setRecoveryError('Enter the 6-digit code from your email or open the recovery link sent to your inbox.')
+      return
+    }
+    setRecoveryLoading(true)
+    setRecoveryError('')
+    try {
+      await resetPassword({
+        email: resetEmail.trim() || undefined,
+        otp_code: resetOtp.trim() || undefined,
+        access_token: resetAccessToken || undefined,
+        new_password: newPassword,
+      })
+      toast.success('Password updated — signed in!')
+      navigate('/dashboard')
+    } catch (err) {
+      const msg = err.message || 'Could not verify recovery code'
+      setRecoveryError(msg)
+      toast.error(msg)
+    } finally {
+      setRecoveryLoading(false)
     }
   }
 
@@ -198,72 +289,268 @@ export default function AuthPortal({ initialMode = 'signin' }) {
           data-mode={mode}
           data-curtain={curtain}
         >
-          {/* LEFT PANE: Sign In Form */}
+          {/* LEFT PANE: Sign In / Password Recovery Form */}
           <div
             ref={inPaneRef}
             className={`cn-pane cn-pane--in ${leaving && mode === 'signin' ? 'cn-is-leaving' : ''}`}
           >
             <TopControls />
 
-            <h1 className="cn-title">Welcome back</h1>
-            <p className="cn-sub">Sign in to access your AI credential vault & digital portfolio.</p>
+            {authView === 'signin' && (
+              <>
+                <h1 className="cn-title">Welcome back</h1>
+                <p className="cn-sub">Sign in with your registered email or username to access your portfolio.</p>
 
-            {loginError && (
-              <div className="cn-error" role="alert">
-                <AlertCircle size={15} style={{ flexShrink: 0 }} />
-                <span>{loginError}</span>
-              </div>
+                {loginError && (
+                  <div className="cn-error" role="alert" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                      <span>{loginError}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="cn-link"
+                      style={{ fontSize: '0.78rem', padding: 0 }}
+                      onClick={() => {
+                        setResetEmail(loginEmail)
+                        setRecoveryError('')
+                        setRecoveryInfo('')
+                        setAuthView('forgot')
+                      }}
+                    >
+                      Forgot your password? Recover via email →
+                    </button>
+                  </div>
+                )}
+
+                <form className="cn-form" onSubmit={handleLoginSubmit}>
+                  <div>
+                    <label className="cn-label" htmlFor="cn-login-email">Email or Username</label>
+                    <input
+                      id="cn-login-email"
+                      type="text"
+                      required
+                      className="cn-input"
+                      placeholder="you@university.edu or username"
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px' }}>
+                      <label className="cn-label" htmlFor="cn-login-pw" style={{ marginBottom: 0 }}>Password</label>
+                      <button
+                        type="button"
+                        className="cn-link"
+                        style={{ fontSize: '0.76rem' }}
+                        onClick={() => {
+                          setResetEmail(loginEmail)
+                          setRecoveryError('')
+                          setRecoveryInfo('')
+                          setAuthView('forgot')
+                        }}
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                    <div className="cn-pw-wrap">
+                      <input
+                        id="cn-login-pw"
+                        type={showLoginPw ? 'text' : 'password'}
+                        required
+                        className="cn-input"
+                        placeholder="••••••••••••"
+                        style={{ paddingRight: '40px' }}
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="cn-pw-toggle"
+                        onClick={() => setShowLoginPw((v) => !v)}
+                        aria-label={showLoginPw ? 'Hide password' : 'Show password'}
+                      >
+                        {showLoginPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button type="submit" className="cn-btn" disabled={loginLoading}>
+                    {loginLoading ? (
+                      <span style={{ width: 17, height: 17, borderRadius: '50%', border: '2px solid currentColor', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
+                    ) : (
+                      <>
+                        <LogIn size={16} />
+                        <span>Sign In</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+              </>
             )}
 
-            <form className="cn-form" onSubmit={handleLoginSubmit}>
-              <div>
-                <label className="cn-label" htmlFor="cn-login-email">Email or Username</label>
-                <input
-                  id="cn-login-email"
-                  type="text"
-                  required
-                  className="cn-input"
-                  placeholder="you@university.edu"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                />
-              </div>
+            {authView === 'forgot' && (
+              <>
+                <h1 className="cn-title">Reset Password</h1>
+                <p className="cn-sub">Enter your registered email or username to receive a Supabase recovery link &amp; code.</p>
 
-              <div>
-                <label className="cn-label" htmlFor="cn-login-pw">Password</label>
-                <div className="cn-pw-wrap">
-                  <input
-                    id="cn-login-pw"
-                    type={showLoginPw ? 'text' : 'password'}
-                    required
-                    className="cn-input"
-                    placeholder="••••••••••••"
-                    style={{ paddingRight: '40px' }}
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="cn-pw-toggle"
-                    onClick={() => setShowLoginPw((v) => !v)}
-                    aria-label={showLoginPw ? 'Hide password' : 'Show password'}
-                  >
-                    {showLoginPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                {recoveryError && (
+                  <div className="cn-error" role="alert">
+                    <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                    <span>{recoveryError}</span>
+                  </div>
+                )}
+
+                <form className="cn-form" onSubmit={handleForgotSubmit}>
+                  <div>
+                    <label className="cn-label" htmlFor="cn-reset-email">Registered Email or Username</label>
+                    <input
+                      id="cn-reset-email"
+                      type="text"
+                      required
+                      className="cn-input"
+                      placeholder="you@university.edu"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                    />
+                  </div>
+
+                  <button type="submit" className="cn-btn" disabled={recoveryLoading}>
+                    {recoveryLoading ? (
+                      <span style={{ width: 17, height: 17, borderRadius: '50%', border: '2px solid currentColor', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
+                    ) : (
+                      <>
+                        <Mail size={16} />
+                        <span>Send Recovery Code</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px' }}>
+                  <button type="button" className="cn-link" onClick={() => setAuthView('signin')}>
+                    ← Back to Sign In
+                  </button>
+                  <button type="button" className="cn-link" onClick={() => setAuthView('reset')}>
+                    Already have a code?
                   </button>
                 </div>
-              </div>
+              </>
+            )}
 
-              <button type="submit" className="cn-btn" disabled={loginLoading}>
-                {loginLoading ? (
-                  <span style={{ width: 17, height: 17, borderRadius: '50%', border: '2px solid currentColor', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
-                ) : (
-                  <>
-                    <LogIn size={16} />
-                    <span>Sign In</span>
-                  </>
+            {authView === 'reset' && (
+              <>
+                <h1 className="cn-title">Set New Password</h1>
+                <p className="cn-sub">Verify your email recovery code (or email link) and choose a new password.</p>
+
+                {recoveryInfo && (
+                  <div
+                    role="status"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '10px 12px',
+                      marginBottom: '10px',
+                      borderRadius: '10px',
+                      fontSize: '0.82rem',
+                      background: 'rgba(94, 190, 151, 0.14)',
+                      border: '1px solid rgba(94, 190, 151, 0.32)',
+                      color: isDark ? '#D6F7E8' : '#174D38',
+                    }}
+                  >
+                    <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+                    <span>{recoveryInfo}</span>
+                  </div>
                 )}
-              </button>
-            </form>
+
+                {recoveryError && (
+                  <div className="cn-error" role="alert">
+                    <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                    <span>{recoveryError}</span>
+                  </div>
+                )}
+
+                <form className="cn-form" onSubmit={handleResetSubmit}>
+                  {!resetAccessToken && (
+                    <>
+                      <div>
+                        <label className="cn-label" htmlFor="cn-reset-email-confirm">Email or Username</label>
+                        <input
+                          id="cn-reset-email-confirm"
+                          type="text"
+                          required
+                          className="cn-input"
+                          placeholder="you@university.edu"
+                          value={resetEmail}
+                          onChange={(e) => setResetEmail(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="cn-label" htmlFor="cn-reset-otp">6-Digit Recovery Code</label>
+                        <input
+                          id="cn-reset-otp"
+                          type="text"
+                          required
+                          className="cn-input"
+                          placeholder="Enter code from email"
+                          value={resetOtp}
+                          onChange={(e) => setResetOtp(e.target.value)}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <div>
+                    <label className="cn-label" htmlFor="cn-new-pw">New Password</label>
+                    <div className="cn-pw-wrap">
+                      <input
+                        id="cn-new-pw"
+                        type={showNewPw ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        className="cn-input"
+                        placeholder="At least 6 characters"
+                        style={{ paddingRight: '40px' }}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="cn-pw-toggle"
+                        onClick={() => setShowNewPw((v) => !v)}
+                        aria-label={showNewPw ? 'Hide password' : 'Show password'}
+                      >
+                        {showNewPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button type="submit" className="cn-btn" disabled={recoveryLoading}>
+                    {recoveryLoading ? (
+                      <span style={{ width: 17, height: 17, borderRadius: '50%', border: '2px solid currentColor', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
+                    ) : (
+                      <>
+                        <KeyRound size={16} />
+                        <span>Update Password &amp; Sign In</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px' }}>
+                  <button type="button" className="cn-link" onClick={() => setAuthView('signin')}>
+                    ← Back to Sign In
+                  </button>
+                  {!resetAccessToken && (
+                    <button type="button" className="cn-link" onClick={() => setAuthView('forgot')}>
+                      Resend code
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
 
             <div className="cn-foot">
               <button type="button" className="cn-link" onClick={() => navigate('/')}>
@@ -291,9 +578,38 @@ export default function AuthPortal({ initialMode = 'signin' }) {
             <p className="cn-sub">Initialize your AI-verified student portfolio in seconds.</p>
 
             {regError && (
-              <div className="cn-error" role="alert">
-                <AlertCircle size={15} style={{ flexShrink: 0 }} />
-                <span>{regError}</span>
+              <div className="cn-error" role="alert" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                  <span>{regError}</span>
+                </div>
+                {(regError.toLowerCase().includes('already') || regError.toLowerCase().includes('taken')) && (
+                  <div style={{ display: 'flex', gap: '12px' }}>
+                    <button
+                      type="button"
+                      className="cn-link"
+                      style={{ fontSize: '0.78rem', padding: 0 }}
+                      onClick={() => {
+                        setLoginEmail(regForm.email || regForm.username)
+                        switchMode('signin')
+                      }}
+                    >
+                      Sign In instead →
+                    </button>
+                    <button
+                      type="button"
+                      className="cn-link"
+                      style={{ fontSize: '0.78rem', padding: 0 }}
+                      onClick={() => {
+                        setResetEmail(regForm.email || regForm.username)
+                        switchMode('signin')
+                        setAuthView('forgot')
+                      }}
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

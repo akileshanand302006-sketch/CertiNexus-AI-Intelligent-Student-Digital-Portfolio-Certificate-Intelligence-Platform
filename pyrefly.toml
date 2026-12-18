@@ -1,0 +1,5 @@
+search-path = [".", "backend"]
+python-interpreter-path = "C:\\Users\\HP\\AppData\\Local\\Programs\\Python\\Python314\\python.exe"
+python-version = "3.14"
+project-includes = ["backend"]
+project-excludes = ["**/__pycache__", "**/.venv", "**/node_modules", "**/dataset", "**/datasets"]

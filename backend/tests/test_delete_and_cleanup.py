@@ -157,3 +157,81 @@ def test_cascade_delete_skill_delete_and_cleanup_empty(client: TestClient):
             db.query(Certificate).filter(Certificate.user_id == uid).delete(synchronize_session=False)
             db.query(User).filter(User.id == uid).delete(synchronize_session=False)
             db.commit()
+
+
+def test_public_portfolio_toggle_case_insensitive_and_strips_gov_ids(client: TestClient):
+    uid = str(uuid.uuid4())
+    uname = f"pubuser_{uuid.uuid4().hex[:8]}"
+    email = f"pub_{uuid.uuid4().hex[:8]}@example.com"
+
+    try:
+        with SessionLocal() as db:
+            db.add(
+                User(
+                    id=uid,
+                    email=email,
+                    username=uname,
+                    hashed_password="!",
+                    full_name="Public Portfolio Tester",
+                    role="student",
+                    portfolio_public=False,
+                )
+            )
+            db.add_all([
+                Certificate(
+                    id=str(uuid.uuid4()),
+                    user_id=uid,
+                    title="AWS Cloud Practitioner",
+                    original_filename="aws.pdf",
+                    category="Certification",
+                    document_type="certificate",
+                    extracted_skills=["AWS", "Cloud Computing"],
+                    status="completed",
+                    is_public=True,
+                ),
+                Certificate(
+                    id=str(uuid.uuid4()),
+                    user_id=uid,
+                    title="Aadhaar Identity Card",
+                    original_filename="aadhaar.jpg",
+                    category="Identity",
+                    document_type="aadhaar",
+                    extracted_skills=[],
+                    status="completed",
+                    is_public=True,
+                ),
+            ])
+            db.commit()
+
+        token = create_access_token({"sub": uid, "email": email, "role": "student"})
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Private by default -> public endpoint returns 403
+        res_private = client.get(f"/api/portfolio/public/{uname}")
+        assert res_private.status_code == 403, res_private.text
+
+        # Toggle using legacy alias is_public -> persists to portfolio_public
+        res_patch = client.patch("/api/portfolio", json={"is_public": True}, headers=headers)
+        assert res_patch.status_code == 200, res_patch.text
+        patch_json = res_patch.json()
+        assert patch_json["portfolio_public"] is True
+        assert patch_json["is_public"] is True
+
+        # Authenticated GET /portfolio reflects portfolio_public=True
+        res_me = client.get("/api/portfolio", headers=headers)
+        assert res_me.status_code == 200, res_me.text
+        assert res_me.json()["user"]["portfolio_public"] is True
+
+        # Case-insensitive public lookup succeeds and strips Aadhaar gov ID doc
+        res_pub = client.get(f"/api/portfolio/public/{uname.upper()}")
+        assert res_pub.status_code == 200, res_pub.text
+        pub_json = res_pub.json()
+        titles = [c["title"] for c in pub_json["certificates"]]
+        assert "AWS Cloud Practitioner" in titles
+        assert "Aadhaar Identity Card" not in titles
+    finally:
+        with SessionLocal() as db:
+            db.query(StudentSkill).filter(StudentSkill.user_id == uid).delete(synchronize_session=False)
+            db.query(Certificate).filter(Certificate.user_id == uid).delete(synchronize_session=False)
+            db.query(User).filter(User.id == uid).delete(synchronize_session=False)
+            db.commit()

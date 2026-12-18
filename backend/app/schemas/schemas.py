@@ -33,6 +33,16 @@ class TokenResponse(BaseModel):
 class TokenRefresh(BaseModel):
     refresh_token: str
 
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=2, max_length=255)
+    redirect_to: Optional[str] = None
+
+class ResetPasswordRequest(BaseModel):
+    email: Optional[str] = None
+    otp_code: Optional[str] = None
+    access_token: Optional[str] = None
+    new_password: str = Field(..., min_length=6, max_length=128)
+
 
 # ============================================================
 # User Schemas
