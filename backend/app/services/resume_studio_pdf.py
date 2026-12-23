@@ -12,6 +12,7 @@ import base64
 import html
 import io
 import json
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from reportlab.lib import colors
@@ -23,6 +24,7 @@ from reportlab.platypus import (
     HRFlowable,
     Image as RLImage,
     KeepTogether,
+    PageBreak,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -67,6 +69,22 @@ def _decode_photo_flowable(photo_url: str, size_pt: float) -> Optional[RLImage]:
 
 def _esc(val: Any) -> str:
     return html.escape(str(val or ""), quote=False)
+
+
+def _rich_esc(val: Any, link_hex: str = "#174D38") -> str:
+    """Convert inline markdown (**bold**, *italic*, [label](url)) safely into ReportLab Paragraph XML."""
+    raw = _esc(val)
+    # Links [label](url)
+    def _rep_link(m: re.Match) -> str:
+        lbl = m.group(1)
+        url = m.group(2).strip()
+        href = url if url.startswith(("http://", "https://", "mailto:")) else f"https://{url}"
+        return f'<a href="{html.escape(href, quote=True)}" color="{html.escape(link_hex, quote=True)}"><u>{lbl}</u></a>'
+
+    raw = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", _rep_link, raw)
+    raw = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", raw)
+    raw = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<i>\1</i>", raw)
+    return raw.replace("\n", "<br/>")
 
 
 def _link(url: str, label: str, link_hex: str) -> str:
@@ -208,7 +226,7 @@ def _build_section_flowables(
 
     entry_blocks: List[Any] = []
     if st_type == "summary":
-        entry_blocks.append(Paragraph(_esc(summary_text.strip()), st_body))
+        entry_blocks.append(Paragraph(_rich_esc(summary_text.strip(), link_hex), st_body))
     elif st_type == "skills":
         display_mode = design.get("skills_display", "grouped")
         if display_mode == "comma":
@@ -319,10 +337,10 @@ def _build_section_flowables(
                 tech_str = ", ".join(str(x) for x in c["technologies"]) if isinstance(c["technologies"], list) else str(c["technologies"])
                 ef.append(Paragraph(f"<i>Stack:</i> {_esc(tech_str)}", st_muted))
             if c.get("description") and not c.get("bullets"):
-                ef.append(Paragraph(_esc(c["description"]), st_body))
+                ef.append(Paragraph(_rich_esc(c["description"], link_hex), st_body))
             for b in c.get("bullets") or []:
                 if str(b).strip():
-                    ef.append(Paragraph(f"{b_char} {_esc(b)}", st_body))
+                    ef.append(Paragraph(f"{b_char} {_rich_esc(b, link_hex)}", st_body))
             if c.get("coursework"):
                 ef.append(Paragraph(f"<i>Coursework:</i> {_esc(c['coursework'])}", st_body))
             if c.get("credential_id"):
@@ -427,23 +445,39 @@ def render_resume_studio_pdf(resume_payload: Dict[str, Any]) -> bytes:
         alignment=TA_CENTER if is_centered else TA_LEFT,
     )
 
+    cfg_settings = resume_payload.get("settings") or {}
+    show_full_urls = bool(cfg_settings.get("show_full_urls", False))
     contact_parts: List[str] = []
     if personal.get("show_contact", True):
-        if personal.get("email"):
+        if personal.get("email") and not personal.get("hide_email"):
             contact_parts.append(_link(f"mailto:{personal['email']}", personal["email"], "#FFFFFF" if is_banner else link_hex))
-        if personal.get("phone"):
+        if personal.get("phone") and not personal.get("hide_phone"):
             contact_parts.append(_esc(personal["phone"]))
-    if personal.get("show_address", True):
-        loc = ", ".join(x for x in [personal.get("city"), personal.get("state"), personal.get("country")] if x)
+    if personal.get("show_address", True) and not personal.get("hide_location"):
+        loc = ", ".join(x for x in [personal.get("address"), personal.get("city"), personal.get("state"), personal.get("country")] if x)
         if loc:
             contact_parts.append(_esc(loc))
-    for k in ("linkedin", "github", "website", "portfolio_url"):
+    default_link_order = ["linkedin", "github", "website", "portfolio_url"]
+    link_order = [k for k in (cfg_settings.get("link_order") or default_link_order) if k in default_link_order]
+    for k in default_link_order:
+        if k not in link_order:
+            link_order.append(k)
+    hide_map = {
+        "linkedin": personal.get("hide_linkedin"),
+        "github": personal.get("hide_github"),
+        "website": personal.get("hide_website"),
+        "portfolio_url": personal.get("hide_portfolio"),
+    }
+    for k in link_order:
+        if hide_map.get(k):
+            continue
         val = (personal.get(k) or "").strip()
         if val:
+            disp = val if show_full_urls else val.replace("https://", "").replace("http://", "")
             if val.startswith("/"):
-                contact_parts.append(_esc(val))
+                contact_parts.append(_esc(disp))
             else:
-                contact_parts.append(_link(val, val.replace("https://", "").replace("http://", ""), "#FFFFFF" if is_banner else link_hex))
+                contact_parts.append(_link(val, disp, "#FFFFFF" if is_banner else link_hex))
     for ex in personal.get("extra_links") or []:
         if ex.get("url"):
             contact_parts.append(_link(ex["url"], ex.get("label") or ex["url"], "#FFFFFF" if is_banner else link_hex))
@@ -554,7 +588,9 @@ def render_resume_studio_pdf(resume_payload: Dict[str, Any]) -> bytes:
         ]))
         story.append(two_tbl)
     else:
-        for sec in sections:
+        for sec_idx, sec in enumerate(sections):
+            if sec_idx > 0 and (sec.get("settings") or {}).get("page_break_before"):
+                story.append(PageBreak())
             story.extend(_build_section_flowables(sec, summary_text, design, False, avail_w))
 
     cfg_settings = resume_payload.get("settings") or {}

@@ -370,6 +370,7 @@ class UpdateResumeRequest(BaseModel):
     language: Optional[str] = None
     region: Optional[str] = None
     page_size: Optional[str] = None
+    status: Optional[str] = None
     is_master: Optional[bool] = None
     personal: Optional[Dict[str, Any]] = None
     summary_text: Optional[str] = None

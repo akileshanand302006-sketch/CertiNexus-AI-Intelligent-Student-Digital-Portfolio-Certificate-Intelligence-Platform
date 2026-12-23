@@ -255,3 +255,81 @@ def update_supabase_auth_password(auth_user_id: str, new_password: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def delete_supabase_auth_user(auth_user_id: str) -> bool:
+    """Remove user from Supabase Auth upon explicit account deletion."""
+    client = get_supabase_client()
+    if not client or not auth_user_id:
+        return False
+    try:
+        client.auth.admin.delete_user(auth_user_id)
+        return True
+    except Exception:
+        return False
+
+
+@lru_cache(maxsize=1)
+def _get_jwks_client():
+    jwks_url = (settings.SUPABASE_JWKS_URL or "").strip()
+    if not jwks_url and settings.SUPABASE_URL:
+        jwks_url = f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    if not jwks_url:
+        return None
+    import jwt as pyjwt
+
+    return pyjwt.PyJWKClient(jwks_url, cache_keys=True)
+
+
+def verify_supabase_jwt_token(access_token: str) -> Optional[Dict[str, Any]]:
+    """
+    Verify a Supabase Auth JWT (OAuth/PKCE or Supabase session) using JWKS + Auth get_user fallback.
+    Never trusts unverified token claims.
+    """
+    raw = (access_token or "").strip()
+    if not raw or "." not in raw:
+        return None
+
+    try:
+        jwks = _get_jwks_client()
+        if jwks is not None:
+            import jwt as pyjwt
+
+            signing_key = jwks.get_signing_key_from_jwt(raw)
+            expected_iss = f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1" if settings.SUPABASE_URL else None
+            decoded = pyjwt.decode(
+                raw,
+                signing_key.key,
+                algorithms=["ES256", "RS256", "HS256"],
+                audience="authenticated",
+                issuer=expected_iss,
+                options={"verify_aud": True, "verify_exp": True, "verify_iss": bool(expected_iss)},
+            )
+            sub = str(decoded.get("sub") or "")
+            email = str(decoded.get("email") or "").strip().lower()
+            if sub:
+                return {
+                    "auth_user_id": sub,
+                    "email": email,
+                    "user_metadata": decoded.get("user_metadata") or {},
+                    "email_verified": bool((decoded.get("user_metadata") or {}).get("email_verified", True)),
+                }
+    except Exception:
+        pass
+
+    pub = _create_public_auth_client()
+    if not pub:
+        return None
+    try:
+        resp = pub.auth.get_user(raw)
+        auth_user = getattr(resp, "user", None)
+        if auth_user:
+            return {
+                "auth_user_id": str(auth_user.id),
+                "email": (getattr(auth_user, "email", "") or "").strip().lower(),
+                "user_metadata": getattr(auth_user, "user_metadata", None) or {},
+                "email_verified": bool(getattr(auth_user, "email_confirmed_at", None)),
+            }
+    except Exception:
+        return None
+    return None

@@ -167,6 +167,26 @@ def hydrate_resume_record(record: Any) -> Dict[str, Any]:
         sections=sections_list,
         last_exported_at=getattr(record, "last_exported_at", None),
     )
+    if getattr(record, "status", None) == "Archived":
+        status = "Archived"
+
+    # Compute honest completion percentage strictly from populated sections & personal info
+    populated_slots = sum(
+        1
+        for s in sections_list
+        if s.get("is_visible", True)
+        and (
+            (s.get("section_type") == "summary" and bool(summary_text.strip()))
+            or any(e.get("is_visible", True) for e in (s.get("entries") or []))
+        )
+    )
+    checklist_hits = (
+        (1 if (personal.get("full_name") or "").strip() else 0)
+        + (1 if ((personal.get("email") or "").strip() or (personal.get("phone") or "").strip()) else 0)
+        + (1 if summary_text.strip() else 0)
+        + min(4, populated_slots)
+    )
+    completion_pct = min(100, round((checklist_hits / 7) * 100))
 
     return {
         "id": record.id,
@@ -175,6 +195,7 @@ def hydrate_resume_record(record: Any) -> Dict[str, Any]:
         "target_role": getattr(record, "target_role", "Software Developer"),
         "template_id": tpl_id,
         "status": status,
+        "completion_pct": completion_pct,
         "language": getattr(record, "language", "en"),
         "region": getattr(record, "region", "IN"),
         "page_size": getattr(record, "page_size", "A4"),
@@ -245,9 +266,19 @@ def persist_resume_tree(db: Any, record: Any, payload: Dict[str, Any]) -> Dict[s
     if "page_size" in payload and payload["page_size"]:
         record.page_size = payload["page_size"]
     if "is_master" in payload and payload["is_master"] is not None:
-        record.is_master = bool(payload["is_master"])
+        make_master = bool(payload["is_master"])
+        record.is_master = make_master
+        if make_master:
+            from app.models.certificate import ResumeRecord
+
+            db.query(ResumeRecord).filter(
+                ResumeRecord.user_id == record.user_id,
+                ResumeRecord.id != record.id,
+            ).update({"is_master": False}, synchronize_session=False)
     if "settings" in payload and isinstance(payload["settings"], dict):
         record.settings = payload["settings"]
+
+    explicit_status = payload.get("status")
 
     if sections_payload is not None:
         # Clear and rebuild sections/entries cleanly in transaction
@@ -299,6 +330,13 @@ def persist_resume_tree(db: Any, record: Any, payload: Dict[str, Any]) -> Dict[s
         sections=hyd,
         last_exported_at=getattr(record, "last_exported_at", None),
     )
+    if explicit_status == "Archived":
+        status = "Archived"
+    elif explicit_status == "Draft" and record.status == "Archived":
+        # Unarchiving restores computed status
+        pass
+    elif record.status == "Archived" and explicit_status is None:
+        status = "Archived"
     record.status = status
     record.page_count = page_count
     record.structured_data = {
@@ -790,6 +828,24 @@ def assist_resume_text(
     elif mode == "achievement":
         if not any(ch.isdigit() for ch in suggested):
             notes.append("Suggestion: if you have a real verified metric (e.g., team size, latency, dataset size), append it manually—AI did not invent numbers.")
+    elif mode == "variants":
+        words = suggested.split()
+        role_hint = target_role.strip() or "Software Engineering"
+        concise_v = " ".join(words[:28]).rstrip(",;:") + ("." if words else "")
+        impact_v = suggested
+        if role_hint.lower() not in impact_v.lower() and len(words) < 42:
+            notes.append(f"Generated factual tone variations aligned for {role_hint} without adding unverified claims.")
+        return {
+            "original": clean,
+            "suggested": suggested,
+            "variants": [
+                {"label": "Active Engineering", "text": impact_v},
+                {"label": "Concise Executive", "text": concise_v},
+            ],
+            "notes": notes or ["Prepared concise and active summary variants using only your existing facts."],
+            "mode": mode,
+            "requires_approval": True,
+        }
     elif mode == "translate":
         lang_prefixes = {
             "es": "[ES Draft — verify technical terms] ",
@@ -949,10 +1005,65 @@ def audit_resume_ats(resume_payload: Dict[str, Any]) -> Dict[str, Any]:
         "detail": "Single-column text-first mode enabled." if layout_mode == "one_column" else "Two-column / icon layout looks crisp for humans; switch to 'Minimal ATS' for strict legacy parsers.",
     })
 
+    # Date consistency & inverted/incomplete date range check
+    bad_dates: List[str] = []
+    year_pat = re.compile(r"\b(19|20)\d{2}\b")
+    for sec in visible_secs:
+        for ent in sec.get("entries") or []:
+            c = ent.get("content") or {}
+            sd = str(c.get("start_date") or "").strip()
+            ed = str(c.get("end_date") or "").strip()
+            if sd and ed and not c.get("currently_working"):
+                m1 = year_pat.search(sd)
+                m2 = year_pat.search(ed)
+                if m1 and m2 and int(m1.group(0)) > int(m2.group(0)):
+                    bad_dates.append(c.get("job_title") or c.get("degree") or c.get("name") or sec.get("heading") or "Entry")
+    checks.append({
+        "id": "dates",
+        "label": "Date Consistency",
+        "pass": len(bad_dates) == 0,
+        "detail": "All entry date ranges follow chronological logic." if not bad_dates else f"Check start/end years in: {', '.join(bad_dates[:3])}.",
+    })
+
+    # Link formatting check
+    bad_links: List[str] = []
+    for k in ("linkedin", "github", "website", "portfolio_url"):
+        val = str(personal.get(k) or "").strip()
+        if val and (" " in val or ("." not in val and not val.startswith("/"))):
+            bad_links.append(k)
+    checks.append({
+        "id": "link_format",
+        "label": "URL & Link Hygiene",
+        "pass": len(bad_links) == 0,
+        "detail": "All profile links are cleanly formatted." if not bad_links else f"Verify URL format for: {', '.join(bad_links)}.",
+    })
+
+    # Honest readability metrics (word count, bullet count, average words per bullet)
+    all_bullets: List[str] = []
+    for sec in populated_secs:
+        for ent in sec.get("entries") or []:
+            if not ent.get("is_visible", True):
+                continue
+            for b in (ent.get("content") or {}).get("bullets") or []:
+                if str(b).strip():
+                    all_bullets.append(str(b).strip())
+    total_words = len(json_flatten({"summary": summary, "sections": populated_secs}).split())
+    avg_bullet_words = round(sum(len(b.split()) for b in all_bullets) / len(all_bullets), 1) if all_bullets else 0.0
+
     passed = sum(1 for c in checks if c["pass"])
+    score_pct = round((passed / len(checks)) * 100) if checks else 0
     return {
         "checks_passed": passed,
         "checks_total": len(checks),
+        "score_pct": score_pct,
+        "calculation_explanation": f"Calculated directly as passed structural checks ({passed}/{len(checks)}) across Contact, Links, Summary, Section Completeness, Typography, Linear Layout, Dates, and URL Hygiene.",
+        "readability": {
+            "total_words": total_words,
+            "summary_words": len(summary.split()) if summary else 0,
+            "bullet_count": len(all_bullets),
+            "avg_words_per_bullet": avg_bullet_words,
+            "populated_sections": len(populated_secs),
+        },
         "checks": checks,
         "disclaimer": "Structural quality guidance only — no builder can guarantee outcomes across every third-party ATS.",
     }

@@ -300,10 +300,22 @@ def test_25_templates_and_full_resume_studio_workflows(client: TestClient, db_se
         legal_pdf = client.post(f"/api/resume/resumes/{rid}/export?format=pdf&page_size=Legal", headers=headers)
         assert legal_pdf.status_code == 200 and legal_pdf.content.startswith(b"%PDF-")
 
-        # 7. AI & ATS endpoints
+        # 7. Overview Default/Archive, completion_pct, AI & ATS endpoints
+        assert updated.get("completion_pct", 0) > 0
+        m_resp = client.put(f"/api/resume/resumes/{rid}", headers=headers, json={"is_master": True})
+        assert m_resp.status_code == 200 and m_resp.json()["is_master"] is True
+        m2_resp = client.put(f"/api/resume/resumes/{rid2}", headers=headers, json={"is_master": True})
+        assert m2_resp.status_code == 200 and m2_resp.json()["is_master"] is True
+        assert client.get(f"/api/resume/resumes/{rid}", headers=headers).json()["is_master"] is False
+
+        arch_resp = client.put(f"/api/resume/resumes/{rid2}", headers=headers, json={"status": "Archived"})
+        assert arch_resp.status_code == 200 and arch_resp.json()["status"] == "Archived"
+
         ats_resp = client.post("/api/resume/ai/ats-audit", headers=headers, json=r1_check)
         assert ats_resp.status_code == 200
-        assert ats_resp.json()["checks_total"] >= 3
+        ats_json = ats_resp.json()
+        assert ats_json["checks_total"] >= 8
+        assert "readability" in ats_json and "score_pct" in ats_json and "calculation_explanation" in ats_json
 
         jd_resp = client.post("/api/resume/ai/jd-match", headers=headers, json={"resume": r1_check, "job_description": "Python FastAPI React Kubernetes"})
         assert jd_resp.status_code == 200
@@ -313,14 +325,27 @@ def test_25_templates_and_full_resume_studio_workflows(client: TestClient, db_se
         assert assist_resp.status_code == 200
         assert "suggested" in assist_resp.json()
 
-        # 8. Smoke-verify PDF rendering across ALL 25 distinct templates directly
+        var_resp = client.post("/api/resume/ai/assist", headers=headers, json={"text": r1_check["summary_text"], "mode": "variants", "target_role": "Software Engineer"})
+        assert var_resp.status_code == 200
+        assert len(var_resp.json().get("variants") or []) >= 2
+
+        # 8. Smoke-verify PDF rendering, A4 dimensions, and clickable link annotations across ALL 25 distinct templates
         from app.services.resume_studio_pdf import render_resume_studio_pdf
         for tpl in TEMPLATES_CATALOG:
             test_payload = dict(r1_check)
             test_payload["template_id"] = tpl["id"]
+            test_payload["page_size"] = "A4"
+            test_payload["summary_text"] = "Built **FastAPI** APIs and [CertiNexus](https://example.edu) tools."
             test_payload["design"] = tpl["template_definition"]
             out_bytes = render_resume_studio_pdf(test_payload)
             assert out_bytes.startswith(b"%PDF-"), f"Template {tpl['id']} failed PDF render"
+            if tpl["id"] in ("classic_clear", "emerald_sidebar"):
+                chk_doc = fitz.open(stream=out_bytes, filetype="pdf")
+                pg0 = chk_doc[0]
+                assert 590 <= pg0.rect.width <= 600 and 835 <= pg0.rect.height <= 850
+                uris = [lk.get("uri", "") for lk in pg0.get_links() if lk.get("uri")]
+                chk_doc.close()
+                assert any("github.com/ananya-dev" in u or "example.edu" in u for u in uris)
 
     finally:
         with SessionLocal() as db:

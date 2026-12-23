@@ -13,7 +13,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -1432,18 +1432,23 @@ async def get_processing_status(
 
 @router.get("/{certificate_id}/file")
 async def get_certificate_file(
+    request: Request,
     certificate_id: str,
     token: Optional[str] = Query(None),
     authorization: Optional[str] = Header(None),
     db: Session = Depends(get_db),
 ):
-    """Serve the raw certificate file (image or PDF) for browser preview with inline disposition."""
+    """Serve the raw certificate file (image or PDF) for browser preview via HttpOnly cookie or Bearer."""
     import mimetypes
-    from app.api.auth import verify_token
-    
-    raw_token = token
-    if not raw_token and authorization and authorization.startswith("Bearer "):
+    from app.api.auth import ACCESS_COOKIE_NAME, verify_token
+
+    raw_token = None
+    if authorization and authorization.startswith("Bearer "):
         raw_token = authorization[7:]
+    elif request.cookies.get(ACCESS_COOKIE_NAME):
+        raw_token = request.cookies.get(ACCESS_COOKIE_NAME)
+    elif token:
+        raw_token = token
 
     if not raw_token:
         raise HTTPException(status_code=401, detail="Authentication required")
@@ -1510,6 +1515,7 @@ async def get_certificate_file(
 
 @router.get("/{certificate_id}/quality-preview")
 async def get_certificate_quality_preview(
+    request: Request,
     certificate_id: str,
     mode: str = Query("corrected", pattern="^(original|corrected)$"),
     token: Optional[str] = Query(None),
@@ -1517,11 +1523,15 @@ async def get_certificate_quality_preview(
     db: Session = Depends(get_db),
 ):
     """Render non-destructive PNG preview of original vs deskewed/enhanced page."""
-    from app.api.auth import verify_token
+    from app.api.auth import ACCESS_COOKIE_NAME, verify_token
 
-    raw_token = token
-    if not raw_token and authorization and authorization.startswith("Bearer "):
+    raw_token = None
+    if authorization and authorization.startswith("Bearer "):
         raw_token = authorization[7:]
+    elif request.cookies.get(ACCESS_COOKIE_NAME):
+        raw_token = request.cookies.get(ACCESS_COOKIE_NAME)
+    elif token:
+        raw_token = token
     if not raw_token:
         raise HTTPException(status_code=401, detail="Authentication required")
 
@@ -1589,17 +1599,22 @@ async def confirm_certificate(
 
 @router.get("/{certificate_id}/events")
 async def stream_processing_events(
+    request: Request,
     certificate_id: str,
     token: Optional[str] = Query(None),
     authorization: Optional[str] = Header(None),
     db: Session = Depends(get_db),
 ):
     """Server-Sent Events stream for live document processing stages with per-user authorization."""
-    from app.api.auth import verify_token
+    from app.api.auth import ACCESS_COOKIE_NAME, verify_token
 
-    raw_token = token
-    if not raw_token and authorization and authorization.startswith("Bearer "):
+    raw_token = None
+    if authorization and authorization.startswith("Bearer "):
         raw_token = authorization[7:]
+    elif request.cookies.get(ACCESS_COOKIE_NAME):
+        raw_token = request.cookies.get(ACCESS_COOKIE_NAME)
+    elif token:
+        raw_token = token
     if not raw_token:
         raise HTTPException(status_code=401, detail="Authentication required")
 

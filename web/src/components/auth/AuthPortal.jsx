@@ -25,6 +25,11 @@ import toast from 'react-hot-toast'
 import api from '../../lib/api.js'
 import { useAuth } from '../../lib/auth.jsx'
 import { useTheme } from '../../context/ThemeContext.jsx'
+import {
+  getSupabaseBrowserClient,
+  isSupabaseClientConfigured,
+  startGoogleOAuthLogin,
+} from '../../lib/supabase.js'
 import GlassSurface from '../common/GlassSurface.jsx'
 import InstitutionSelect from '../common/InstitutionSelect.jsx'
 import './AuthPortal.css'
@@ -72,11 +77,38 @@ export default function AuthPortal({ initialMode = 'signin' }) {
   const cUpRef = useRef(null)
 
   const navigate = useNavigate()
-  const { login, register, resetPassword } = useAuth()
+  const { login, register, resetPassword, oauthExchange } = useAuth()
   const { isDark, toggleTheme } = useTheme()
+  const [oauthLoading, setOauthLoading] = useState(false)
 
-  // Handle Supabase recovery callback links (#access_token=...&type=recovery)
+  // Handle Supabase recovery callback links (#access_token=...&type=recovery) & Google OAuth (?oauth=supabase)
   useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search || '')
+    if (searchParams.get('oauth') === 'supabase' && isSupabaseClientConfigured()) {
+      setOauthLoading(true)
+      const sb = getSupabaseBrowserClient()
+      sb?.auth
+        .getSession()
+        .then(async ({ data, error }) => {
+          if (error) throw error
+          const token = data?.session?.access_token
+          if (!token) throw new Error('Google sign-in did not return an active session token.')
+          await oauthExchange(token)
+          toast.success('Signed in securely with Google!')
+          navigate('/dashboard')
+        })
+        .catch((err) => {
+          const msg = err?.message || 'Google sign-in could not be verified.'
+          setLoginError(msg)
+          toast.error(msg)
+        })
+        .finally(() => {
+          setOauthLoading(false)
+          window.history.replaceState(null, '', window.location.pathname)
+        })
+      return
+    }
+
     const hash = window.location.hash || ''
     if (hash.includes('access_token=')) {
       const params = new URLSearchParams(hash.replace(/^#/, ''))
@@ -387,6 +419,34 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                     )}
                   </button>
                 </form>
+
+                <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="cn-btn"
+                    style={{
+                      background: 'transparent',
+                      color: isDark ? '#D6F7E8' : '#174D38',
+                      border: '1px solid rgba(94, 190, 151, 0.35)',
+                    }}
+                    disabled={oauthLoading}
+                    onClick={async () => {
+                      if (!isSupabaseClientConfigured()) {
+                        toast.error('Google OAuth requires VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in web/.env')
+                        return
+                      }
+                      setOauthLoading(true)
+                      try {
+                        await startGoogleOAuthLogin()
+                      } catch (err) {
+                        setOauthLoading(false)
+                        toast.error(err?.message || 'Google OAuth redirect failed')
+                      }
+                    }}
+                  >
+                    <span>{oauthLoading ? 'Connecting Google OAuth…' : 'Continue with Google (OAuth 2.0)'}</span>
+                  </button>
+                </div>
               </>
             )}
 

@@ -5,17 +5,19 @@ CertiNexus AI — Users API (Profile, Privacy Data Export, Audit Trail & Account
 import os
 from datetime import datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_current_user_dep
+from app.api.auth import clear_auth_cookies, get_current_user_dep
 from app.core.config import settings
 from app.database.connection import get_db
-from app.models.certificate import Achievement, AuditEvent, Certificate, ShareLink, StudentSkill
+from app.models.ai_assistant import AIAttachment
+from app.models.certificate import Achievement, AuditEvent, Certificate, GeneratedReport, ShareLink, StudentSkill
+from app.models.resume import ResumeExport
 from app.models.user import User
 from app.schemas.schemas import UserProfile, UserUpdate
 from app.services.provenance_intelligence_service import log_audit_event
-from app.services.supabase_service import delete_object, is_supabase_storage_enabled
+from app.services.supabase_service import delete_object, delete_supabase_auth_user, is_supabase_storage_enabled
 
 router = APIRouter()
 
@@ -123,10 +125,11 @@ async def export_user_data(
 
 @router.delete("/me")
 async def delete_user_account(
+    response: Response,
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """Permanently delete the authenticated student's account, local files, Supabase storage blobs & cascading DB rows."""
+    """Permanently delete the authenticated student's account, storage blobs, embeddings, and Auth link."""
     certs = db.query(Certificate).filter(Certificate.user_id == user.id).all()
     for cert in certs:
         if cert.file_path and os.path.exists(cert.file_path):
@@ -137,6 +140,21 @@ async def delete_user_account(
         if getattr(cert, "storage_path", "") and is_supabase_storage_enabled():
             delete_object(cert.storage_bucket or settings.SUPABASE_DOCS_BUCKET, cert.storage_path)
 
+    if is_supabase_storage_enabled():
+        for att in db.query(AIAttachment).filter(AIAttachment.user_id == user.id).all():
+            if att.storage_path:
+                delete_object(att.storage_bucket or settings.SUPABASE_DOCS_BUCKET, att.storage_path)
+        for exp in db.query(ResumeExport).filter(ResumeExport.user_id == user.id).all():
+            if getattr(exp, "file_path", ""):
+                delete_object(getattr(exp, "storage_bucket", None) or settings.SUPABASE_RESUMES_BUCKET, exp.file_path)
+        for rep in db.query(GeneratedReport).filter(GeneratedReport.user_id == user.id).all():
+            if getattr(rep, "storage_path", ""):
+                delete_object(getattr(rep, "storage_bucket", None) or settings.SUPABASE_REPORTS_BUCKET, rep.storage_path)
+
+    auth_uid = getattr(user, "auth_user_id", None)
     db.delete(user)
     db.commit()
+    if auth_uid:
+        delete_supabase_auth_user(str(auth_uid))
+    clear_auth_cookies(response)
     return {"status": "account_deleted"}

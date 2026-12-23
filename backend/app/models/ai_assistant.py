@@ -91,8 +91,12 @@ class AIConversation(Base):
     provider = Column(String(64), nullable=False, default="certinexus")
     model = Column(String(128), nullable=False, default="certinexus-rag-v2")
     status = Column(String(32), nullable=False, default="active")
+    mode = Column(String(48), nullable=False, default="general")
     is_pinned = Column(Boolean, nullable=False, default=False)
     is_archived = Column(Boolean, nullable=False, default=False)
+    is_shared = Column(Boolean, nullable=False, default=False)
+    share_token = Column(String(96), nullable=True, unique=True)
+    labels = Column(JSONType, nullable=False, default=list)
     settings = Column(JSONType, nullable=False, default=dict)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
@@ -245,6 +249,7 @@ class AIUserSettings(Base):
     user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     default_provider = Column(String(64), nullable=False, default="certinexus")
     default_model = Column(String(128), nullable=False, default="certinexus-rag-v2")
+    default_mode = Column(String(48), nullable=False, default="general")
     response_style = Column(String(32), nullable=False, default="balanced")
     temperature = Column(Float, nullable=False, default=0.35)
     max_tokens = Column(Integer, nullable=False, default=1500)
@@ -280,4 +285,112 @@ class AIObservabilityLog(Base):
     retry_count = Column(Integer, nullable=False, default=0)
     status = Column(String(32), nullable=False, default="completed")
     error_code = Column(String(128), nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class AIToolApproval(Base):
+    __tablename__ = "ai_tool_approvals"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id = Column(
+        Uuid(as_uuid=False),
+        ForeignKey("ai_conversations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    message_id = Column(Uuid(as_uuid=False), ForeignKey("ai_messages.id", ondelete="SET NULL"), nullable=True)
+    approval_token = Column(String(96), nullable=False, unique=True)
+    action_type = Column(String(64), nullable=False)
+    tool_name = Column(String(100), nullable=False)
+    target_resource_type = Column(String(64), nullable=False, default="workspace")
+    target_resource_id = Column(String(128), nullable=False, default="")
+    action_description = Column(Text, nullable=False, default="")
+    consequences = Column(Text, nullable=False, default="")
+    proposed_payload = Column(JSONType, nullable=False, default=dict)
+    status = Column(String(32), nullable=False, default="pending")
+    execution_result = Column(JSONType, nullable=False, default=dict)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class AIAgentRun(Base):
+    __tablename__ = "ai_agent_runs"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id = Column(
+        Uuid(as_uuid=False),
+        ForeignKey("ai_conversations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    message_id = Column(Uuid(as_uuid=False), ForeignKey("ai_messages.id", ondelete="SET NULL"), nullable=True)
+    workflow_name = Column(String(64), nullable=False, default="general")
+    assistant_mode = Column(String(48), nullable=False, default="general")
+    status = Column(String(32), nullable=False, default="running")
+    step_count = Column(Integer, nullable=False, default=0)
+    max_steps = Column(Integer, nullable=False, default=6)
+    total_latency_ms = Column(Float, nullable=False, default=0.0)
+    error_message = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    events = relationship(
+        "AIAgentEvent",
+        back_populates="run",
+        cascade="all, delete-orphan",
+        order_by="AIAgentEvent.step_index",
+    )
+
+
+class AIAgentEvent(Base):
+    __tablename__ = "ai_agent_events"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    run_id = Column(
+        Uuid(as_uuid=False),
+        ForeignKey("ai_agent_runs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    step_index = Column(Integer, nullable=False, default=0)
+    node_name = Column(String(64), nullable=False)
+    summary = Column(Text, nullable=False, default="")
+    status = Column(String(32), nullable=False, default="completed")
+    metadata_json = Column("metadata", JSONType, nullable=False, default=dict)
+    duration_ms = Column(Float, nullable=False, default=0.0)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    run = relationship("AIAgentRun", back_populates="events")
+
+
+class AISavedPrompt(Base):
+    __tablename__ = "ai_saved_prompts"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(Text, nullable=False)
+    prompt_text = Column(Text, nullable=False)
+    mode = Column(String(48), nullable=False, default="general")
+    category = Column(String(64), nullable=False, default="general")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class AISavedResponse(Base):
+    __tablename__ = "ai_saved_responses"
+
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id = Column(
+        Uuid(as_uuid=False),
+        ForeignKey("ai_conversations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    source_message_id = Column(Uuid(as_uuid=False), ForeignKey("ai_messages.id", ondelete="SET NULL"), nullable=True)
+    title = Column(Text, nullable=False)
+    content = Column(Text, nullable=False)
+    citations = Column(JSONType, nullable=False, default=list)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)

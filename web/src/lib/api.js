@@ -7,44 +7,98 @@ const API_BASE = import.meta.env.VITE_API_URL || '/api'
 class ApiClient {
   constructor() {
     this.baseUrl = API_BASE
+    this._memoryToken = null
+    this._refreshPromise = null
   }
 
   getToken() {
-    return localStorage.getItem('certinexus_token')
+    return this._memoryToken
   }
 
   setToken(token) {
-    localStorage.setItem('certinexus_token', token)
+    this._memoryToken = token || null
   }
 
-  setRefreshToken(token) {
-    localStorage.setItem('certinexus_refresh_token', token)
+  setRefreshToken() {
+    // Refresh tokens remain exclusively in HttpOnly cookies set by the server
+  }
+
+  getCsrfToken() {
+    if (typeof document === 'undefined') return ''
+    const match = document.cookie
+      .split('; ')
+      .find((row) => row.startsWith('certinexus_csrf='))
+    return match ? decodeURIComponent(match.split('=').slice(1).join('=')) : ''
   }
 
   clearTokens() {
-    localStorage.removeItem('certinexus_token')
-    localStorage.removeItem('certinexus_refresh_token')
+    this._memoryToken = null
+    try {
+      localStorage.removeItem('certinexus_token')
+      localStorage.removeItem('certinexus_refresh_token')
+    } catch {
+      // ignore storage errors
+    }
   }
 
-  async request(path, options = {}) {
+  async refreshSession() {
+    if (this._refreshPromise) return this._refreshPromise
+    this._refreshPromise = (async () => {
+      try {
+        const csrf = this.getCsrfToken()
+        const resp = await fetch(`${this.baseUrl}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: csrf ? { 'X-CSRF-Token': csrf } : {},
+        })
+        if (!resp.ok) return false
+        const data = await resp.json().catch(() => null)
+        if (data?.access_token) this.setToken(data.access_token)
+        return true
+      } catch {
+        return false
+      } finally {
+        this._refreshPromise = null
+      }
+    })()
+    return this._refreshPromise
+  }
+
+  async request(path, options = {}, _retried = false) {
     const url = `${this.baseUrl}${path}`
     const headers = { ...options.headers }
+    const method = (options.method || 'GET').toUpperCase()
 
     const token = this.getToken()
     if (token) {
       headers['Authorization'] = `Bearer ${token}`
     }
 
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      const csrf = this.getCsrfToken()
+      if (csrf) headers['X-CSRF-Token'] = csrf
+    }
+
     if (!(options.body instanceof FormData)) {
       headers['Content-Type'] = 'application/json'
     }
 
-    const response = await fetch(url, { ...options, headers })
+    const response = await fetch(url, {
+      ...options,
+      credentials: 'include',
+      headers,
+    })
 
     if (response.status === 401 && !path.startsWith('/auth/')) {
+      if (!_retried && (await this.refreshSession())) {
+        return this.request(path, options, true)
+      }
       this.clearTokens()
       const publicPaths = ['/', '/login', '/register']
-      const isPublic = publicPaths.includes(window.location.pathname) || window.location.pathname.startsWith('/portfolio/')
+      const isPublic =
+        publicPaths.includes(window.location.pathname) ||
+        window.location.pathname.startsWith('/portfolio/') ||
+        window.location.pathname.startsWith('/verify/')
       if (!isPublic) {
         window.location.href = '/login'
       }
@@ -65,7 +119,6 @@ class ApiClient {
       method: 'POST', body: JSON.stringify(data)
     })
     this.setToken(result.access_token)
-    this.setRefreshToken(result.refresh_token)
     return result
   }
 
@@ -74,7 +127,15 @@ class ApiClient {
       method: 'POST', body: JSON.stringify(data)
     })
     this.setToken(result.access_token)
-    this.setRefreshToken(result.refresh_token)
+    return result
+  }
+
+  async oauthExchange(supabaseAccessToken) {
+    const result = await this.request('/auth/oauth/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ supabase_access_token: supabaseAccessToken }),
+    })
+    this.setToken(result.access_token)
     return result
   }
 
@@ -91,11 +152,31 @@ class ApiClient {
       body: JSON.stringify(payload),
     })
     this.setToken(result.access_token)
-    this.setRefreshToken(result.refresh_token)
     return result
   }
 
-  logout() { this.clearTokens() }
+  async logout() {
+    try {
+      await this.request('/auth/logout', { method: 'POST' })
+    } catch {
+      // ignore network failure during cookie clear
+    } finally {
+      this.clearTokens()
+    }
+  }
+
+  async logoutAllSessions() {
+    try {
+      await this.request('/auth/logout-all', { method: 'POST' })
+    } finally {
+      this.clearTokens()
+    }
+  }
+
+  listAuthSessions() { return this.request('/auth/sessions') }
+  revokeAuthSession(sessionId) {
+    return this.request(`/auth/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })
+  }
 
   // Users
   getMe() { return this.request('/users/me') }
@@ -110,8 +191,7 @@ class ApiClient {
     return this.request(`/certificates/upload?async_mode=${asyncMode ? 'true' : 'false'}`, { method: 'POST', body: formData })
   }
   getCertificateEventsUrl(id) {
-    const token = this.getToken()
-    return `${this.baseUrl}/certificates/${id}/events${token ? `?token=${encodeURIComponent(token)}` : ''}`
+    return `${this.baseUrl}/certificates/${id}/events`
   }
   getCertificates() { return this.request('/certificates') }
   getCertificate(id) { return this.request(`/certificates/${id}`) }
@@ -151,13 +231,10 @@ class ApiClient {
     return this.request(`/certificates/${id}/correct`, { method: 'POST', body: JSON.stringify(data) })
   }
   getCertificateFileUrl(id) {
-    const token = this.getToken()
-    return `${this.baseUrl}/certificates/${id}/file${token ? `?token=${encodeURIComponent(token)}` : ''}`
+    return `${this.baseUrl}/certificates/${id}/file`
   }
   getCertificateQualityPreviewUrl(id, mode = 'corrected') {
-    const token = this.getToken()
     const params = new URLSearchParams({ mode })
-    if (token) params.set('token', token)
     return `${this.baseUrl}/certificates/${id}/quality-preview?${params.toString()}`
   }
   async uploadBulkCertificates(files, asyncMode = true) {
@@ -183,11 +260,19 @@ class ApiClient {
     })
   }
 
-  async downloadAuthenticatedFile(url, filename, options = {}) {
+  async downloadAuthenticatedFile(url, filename, options = {}, _retried = false) {
     const headers = { ...options.headers }
+    const method = (options.method || 'GET').toUpperCase()
     const token = this.getToken()
     if (token) headers['Authorization'] = `Bearer ${token}`
-    const resp = await fetch(url, { ...options, headers })
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      const csrf = this.getCsrfToken()
+      if (csrf) headers['X-CSRF-Token'] = csrf
+    }
+    const resp = await fetch(url, { ...options, credentials: 'include', headers })
+    if (resp.status === 401 && !_retried && (await this.refreshSession())) {
+      return this.downloadAuthenticatedFile(url, filename, options, true)
+    }
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({ detail: 'Download failed' }))
       throw new Error(err.detail || 'Download failed')
@@ -251,10 +336,58 @@ class ApiClient {
   listReports() { return this.request('/portfolio/reports') }
   verifyReport(reportId) { return this.request(`/portfolio/reports/verify/${encodeURIComponent(reportId)}`) }
 
-  // User Privacy / DPDP / Audit
+  // User Privacy / DPDP / Audit / RBAC / Security Center
   exportMyData() { return this.request('/users/me/export') }
+  exportMyAccountData() { return this.exportMyData() }
   getAuditLog() { return this.request('/users/me/audit-log') }
   deleteMyAccount() { return this.request('/users/me', { method: 'DELETE' }) }
+
+  getRbacProfile() { return this.request('/security/rbac/me') }
+  listAdminUsers(q = '') {
+    const qs = q ? `?q=${encodeURIComponent(q)}` : ''
+    return this.request(`/security/admin/users${qs}`)
+  }
+  updateAdminUserRole(targetUserId, role) {
+    return this.request(`/security/admin/users/${encodeURIComponent(targetUserId)}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    })
+  }
+  listFacultyGrants() { return this.request('/security/grants/faculty') }
+  createFacultyGrant(payload) {
+    return this.request('/security/grants/faculty', { method: 'POST', body: JSON.stringify(payload) })
+  }
+  revokeFacultyGrant(grantId) {
+    return this.request(`/security/grants/faculty/${encodeURIComponent(grantId)}`, { method: 'DELETE' })
+  }
+  listNotifications(unreadOnly = false) {
+    return this.request(`/security/notifications${unreadOnly ? '?unread_only=true' : ''}`)
+  }
+  markNotificationRead(notifId) {
+    return this.request(`/security/notifications/${encodeURIComponent(notifId)}/read`, { method: 'POST' })
+  }
+  markAllNotificationsRead() {
+    return this.request('/security/notifications/read-all', { method: 'POST' })
+  }
+  listCollabSessions() { return this.request('/security/collab/sessions') }
+  createCollabSession(payload) {
+    return this.request('/security/collab/sessions', { method: 'POST', body: JSON.stringify(payload) })
+  }
+  getCollabSession(sessionId) {
+    return this.request(`/security/collab/sessions/${encodeURIComponent(sessionId)}`)
+  }
+  syncCollabSession(sessionId, payload) {
+    return this.request(`/security/collab/sessions/${encodeURIComponent(sessionId)}/sync`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+  inviteCollabParticipant(sessionId, payload) {
+    return this.request(`/security/collab/sessions/${encodeURIComponent(sessionId)}/invite`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
 
   // Search
   searchCertificates(query, category) {
@@ -457,17 +590,23 @@ class ApiClient {
   evaluateAiRag() { return this.request('/chat/evaluate-rag', { method: 'POST' }) }
   getAiSdkStreamUrl(convId) { return `${this.baseUrl}/chat/conversations/${convId}/ui-stream` }
 
-  async streamAiMessage(convId, payload, { signal, onEvent } = {}) {
+  async streamAiMessage(convId, payload, { signal, onEvent } = {}, _retried = false) {
     const headers = { 'Content-Type': 'application/json' }
     const token = this.getToken()
     if (token) headers['Authorization'] = `Bearer ${token}`
+    const csrf = this.getCsrfToken()
+    if (csrf) headers['X-CSRF-Token'] = csrf
     const resp = await fetch(`${this.baseUrl}/chat/conversations/${convId}/stream`, {
       method: 'POST',
+      credentials: 'include',
       headers,
       body: JSON.stringify(payload),
       signal,
     })
     if (resp.status === 401) {
+      if (!_retried && (await this.refreshSession())) {
+        return this.streamAiMessage(convId, payload, { signal, onEvent }, true)
+      }
       this.clearTokens()
       window.location.href = '/login'
       throw new Error('Authentication expired')

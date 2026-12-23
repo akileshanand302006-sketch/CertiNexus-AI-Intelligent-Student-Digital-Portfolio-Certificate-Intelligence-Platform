@@ -40,4 +40,4 @@ jobs:
       - env:
           ENVIRONMENT: test
           JWT_SECRET: ci-test-jwt-secret-key
-        run: pytest backend/tests/test_certinexus_v3_workflows.py backend/tests/test_delete_and_cleanup.py backend/tests/test_supabase_migration.py -v
+        run: pytest backend/tests/test_certinexus_v3_workflows.py backend/tests/test_delete_and_cleanup.py backend/tests/test_supabase_migration.py backend/tests/test_security_architecture.py -v

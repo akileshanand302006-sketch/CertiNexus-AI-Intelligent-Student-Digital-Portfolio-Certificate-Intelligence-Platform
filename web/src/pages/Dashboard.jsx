@@ -14,6 +14,7 @@ import {
   FolderKanban,
   Layers,
   ScanLine,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -249,6 +250,16 @@ export default function Dashboard() {
             >
               <Award size={15} style={{ color: 'var(--primary-hi)' }} />
               <span>Digital Portfolio</span>
+            </SpecularButton>
+
+            <SpecularButton
+              variant="ghost"
+              size="sm"
+              radius={12}
+              onClick={() => navigate('/security')}
+            >
+              <ShieldCheck size={15} style={{ color: 'var(--primary-hi)' }} />
+              <span>Security &amp; Sessions</span>
             </SpecularButton>
 
             <SpecularButton

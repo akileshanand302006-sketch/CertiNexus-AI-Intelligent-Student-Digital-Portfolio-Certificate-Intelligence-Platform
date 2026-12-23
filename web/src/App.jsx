@@ -1,9 +1,10 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
 import { Toaster as SonnerToaster } from 'sonner'
 import { AuthProvider, useAuth } from './lib/auth.jsx'
+import { queryClient } from './lib/queryClient.js'
 import { ThemeProvider, useTheme } from './context/ThemeContext.jsx'
 import Landing from './pages/Landing.jsx'
 import Login from './pages/Login.jsx'
@@ -24,22 +25,12 @@ const ReportVerify = lazy(() => import('./pages/ReportVerify.jsx'))
 const MLResearch = lazy(() => import('./pages/MLResearch.jsx'))
 const ResumeBuilder = lazy(() => import('./pages/ResumeBuilder.jsx'))
 const AIAssistant = lazy(() => import('./pages/AIAssistant.jsx'))
+const SecurityCenter = lazy(() => import('./pages/SecurityCenter.jsx'))
 
 function ThemeSyncedSonner() {
   const { resolvedTheme } = useTheme()
   return <SonnerToaster position="bottom-left" theme={resolvedTheme || 'light'} richColors />
 }
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      staleTime: 5 * 60 * 1000,
-      gcTime: 10 * 60 * 1000,
-      refetchOnWindowFocus: false,
-    },
-  },
-})
 
 function GlobalGlowCursor() {
   const { isDark } = useTheme()
@@ -75,6 +66,31 @@ function ProtectedRoute({ children }) {
   return children
 }
 
+function RoleGuard({ allowedRoles = [], children }) {
+  const { user, hasRole } = useAuth()
+  if (!user) return <Navigate to="/login" replace />
+  if (allowedRoles.length > 0 && !hasRole(...allowedRoles)) {
+    return (
+      <div className="ei-card-solid" style={{ maxWidth: 520, margin: '80px auto', padding: '28px', textAlign: 'center' }}>
+        <h2 style={{ margin: '0 0 8px' }}>Access Restricted</h2>
+        <p style={{ margin: 0, color: 'var(--text-2)', fontSize: '0.88rem' }}>
+          Your account role ({user.role || 'student'}) does not have permission to view this administrative workspace.
+        </p>
+      </div>
+    )
+  }
+  return children
+}
+
+function AuthenticatedAppLayout() {
+  const { user } = useAuth()
+  return (
+    <ProtectedRoute>
+      <AppLayout key={user?.id || 'anon'} />
+    </ProtectedRoute>
+  )
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -95,7 +111,7 @@ export default function App() {
                 <Route path="/verify/:reportId" element={<ReportVerify />} />
 
                 {/* Protected routes */}
-                <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+                <Route element={<AuthenticatedAppLayout />}>
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/upload" element={<CertificateUpload />} />
                   <Route path="/portfolio" element={<Portfolio />} />
@@ -106,6 +122,15 @@ export default function App() {
                   <Route path="/resume" element={<ResumeBuilder />} />
                   <Route path="/assistant" element={<AIAssistant />} />
                   <Route path="/research" element={<MLResearch />} />
+                  <Route path="/security" element={<SecurityCenter />} />
+                  <Route
+                    path="/admin/security"
+                    element={
+                      <RoleGuard allowedRoles={['institution_admin', 'platform_admin', 'admin']}>
+                        <SecurityCenter />
+                      </RoleGuard>
+                    }
+                  />
                 </Route>
               </Routes>
             </Suspense>

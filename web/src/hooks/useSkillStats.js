@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import api from '../lib/api.js'
+import { useAuth } from '../lib/auth.jsx'
 import { categorizeSkillName, SKILL_CATEGORIES, getCategoryMeta } from '../lib/categoryMeta.js'
 
 function parseExtractedSkills(cert) {
@@ -42,9 +43,13 @@ const ACTIVE_PROCESSING_STATUSES = new Set([
 ])
 
 export function useSkillStats() {
+  const { user } = useAuth()
+  const uid = user?.id || 'anon'
+
   const portfolioQuery = useQuery({
-    queryKey: ['portfolio'],
+    queryKey: ['portfolio', uid],
     queryFn: () => api.getPortfolio(),
+    enabled: !!user?.id,
     placeholderData: (prev) => prev,
     refetchInterval: (query) => {
       const certs = query.state.data?.certificates || []
@@ -58,15 +63,17 @@ export function useSkillStats() {
   )
 
   const analyticsQuery = useQuery({
-    queryKey: ['analytics'],
+    queryKey: ['analytics', uid],
     queryFn: () => api.getAnalytics(),
+    enabled: !!user?.id,
     placeholderData: (prev) => prev,
     refetchInterval: hasActiveCerts ? 2500 : false,
   })
 
   const skillGraphQuery = useQuery({
-    queryKey: ['portfolio-skill-graph'],
+    queryKey: ['portfolio-skill-graph', uid],
     queryFn: () => api.getPortfolioSkillGraph(),
+    enabled: !!user?.id,
     placeholderData: (prev) => prev,
     refetchInterval: hasActiveCerts ? 3500 : false,
   })

@@ -12,7 +12,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_current_user_dep
+from app.api.auth import get_current_user_dep, require_permission
 from app.database.connection import get_db
 from app.models.user import User
 from app.schemas.schemas import (
@@ -31,14 +31,12 @@ EDA_DIR = os.path.join(EVAL_DIR, "eda")
 EXPERIMENTS_FILE = os.path.join(PROJECT_ROOT, "experiments.csv")
 
 
-def _require_admin(user: User):
-    if user.role != "admin":
-        # For now, allow all users to view ML research data for demo purposes
-        pass
+def _require_analytics_view(user: User = Depends(require_permission("analytics:view"))) -> User:
+    return user
 
 
 @router.get("/dataset-statistics", response_model=DatasetStatsResponse)
-async def get_dataset_statistics(user: User = Depends(get_current_user_dep)):
+async def get_dataset_statistics(user: User = Depends(_require_analytics_view)):
     """Get dataset EDA statistics."""
     eda_path = os.path.join(EDA_DIR, "eda_results.json")
     if not os.path.exists(eda_path):

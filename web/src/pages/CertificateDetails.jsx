@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../lib/api.js'
+import { useAuth } from '../lib/auth.jsx'
 import SpotlightCard from '../components/common/SpotlightCard.jsx'
 import SpecularButton from '../components/common/SpecularButton.jsx'
 import AnimatedContent from '../components/common/AnimatedContent.jsx'
@@ -48,6 +49,8 @@ const CATEGORY_OPTIONS = [
 
 export default function CertificateDetails() {
   const { id } = useParams()
+  const { user } = useAuth()
+  const uid = user?.id || 'anon'
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
@@ -66,14 +69,15 @@ export default function CertificateDetails() {
   const [previewMode, setPreviewMode] = useState('original')
 
   const { data: cert, isLoading } = useQuery({
-    queryKey: ['certificate', id],
+    queryKey: ['certificate', id, uid],
     queryFn: () => api.getCertificate(id),
+    enabled: !!id && !!user?.id,
   })
 
   const { data: correctionsData } = useQuery({
-    queryKey: ['certificate-corrections', id],
+    queryKey: ['certificate-corrections', id, uid],
     queryFn: () => api.getCertificateCorrections(id),
-    enabled: !!id,
+    enabled: !!id && !!user?.id,
   })
 
   const fieldReviewMutation = useMutation({

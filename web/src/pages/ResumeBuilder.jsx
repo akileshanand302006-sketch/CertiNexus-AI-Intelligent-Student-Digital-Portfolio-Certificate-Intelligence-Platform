@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../lib/api.js'
+import { useAuth } from '../lib/auth.jsx'
 import { validateResumeLayout } from '../components/resume/resumeConstants.js'
 import ResumeDashboard from '../components/resume/ResumeDashboard.jsx'
 import {
@@ -31,13 +32,15 @@ import VersionAndSettingsPanel from '../components/resume/VersionAndSettingsPane
 import CoverLetterStudio from '../components/resume/CoverLetterStudio.jsx'
 import ResumeDocumentPreview from '../components/resume/ResumeDocumentPreview.jsx'
 
-const DRAFT_PREFIX = 'certinexus_resume_draft_'
+const BASE_DRAFT_PREFIX = 'certinexus_resume_draft_'
 
 function cloneState(obj) {
   return JSON.parse(JSON.stringify(obj))
 }
 
 export default function ResumeBuilder() {
+  const { user } = useAuth()
+  const DRAFT_PREFIX = `${BASE_DRAFT_PREFIX}${user?.id || 'anon'}_`
   const [view, setView] = useState('dashboard') // 'dashboard' | 'editor' | 'templates' | 'cover_letters'
   const [resumes, setResumes] = useState([])
   const [templates, setTemplates] = useState([])

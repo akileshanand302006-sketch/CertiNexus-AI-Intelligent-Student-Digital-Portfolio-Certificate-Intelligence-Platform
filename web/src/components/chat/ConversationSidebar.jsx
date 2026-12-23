@@ -12,8 +12,9 @@ import {
   Plus, Search, Pin, Archive, Trash2, Edit3, Copy, Download,
   Folder, MoreHorizontal, Check, X, RotateCcw, ChevronLeft,
   Home, FileText, CheckSquare, FileBarChart2, Bookmark, Settings,
-  Share2, Sparkles, Command
+  Share2, Sparkles, Command, Shield
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 
 const CHAT_FOLDERS = [
@@ -463,6 +464,26 @@ export default function ConversationSidebar({
           >
             <Settings size={12} /> Settings
           </button>
+          <Link
+            to="/security"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px',
+              padding: '6px 9px',
+              borderRadius: '9px',
+              border: '1px solid var(--border)',
+              background: 'var(--surface-2)',
+              color: 'var(--text-2)',
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              textDecoration: 'none',
+            }}
+            title="Security & Privacy Center"
+          >
+            <Shield size={12} />
+          </Link>
         </div>
       </div>
     </aside>

@@ -9,19 +9,22 @@ import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { Award, Search, Plus, Sparkles, Calendar, Building, ChevronRight } from 'lucide-react'
 import api from '../lib/api.js'
+import { useAuth } from '../lib/auth.jsx'
 import SpotlightCard from '../components/common/SpotlightCard.jsx'
 import SpecularButton from '../components/common/SpecularButton.jsx'
 import AnimatedContent from '../components/common/AnimatedContent.jsx'
 import FadeContent from '../components/common/FadeContent.jsx'
 
 export default function Certificates() {
+  const { user } = useAuth()
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
   const navigate = useNavigate()
 
   const { data: certificates = [], isLoading } = useQuery({
-    queryKey: ['certificates'],
+    queryKey: ['certificates', user?.id || 'anon'],
     queryFn: () => api.getCertificates(),
+    enabled: !!user?.id,
   })
 
   const filtered = certificates.filter((cert) => {

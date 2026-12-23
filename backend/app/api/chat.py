@@ -15,13 +15,14 @@ from __future__ import annotations
 import io
 import os
 import re
+import secrets
 import tempfile
 import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -30,22 +31,28 @@ from app.api.auth import get_current_user_dep
 from app.core.config import settings
 from app.database.connection import get_db
 from app.models.ai_assistant import (
+    AIAgentRun,
     AIAttachment,
     AIConversation,
     AIConversationSummary,
     AIMessage,
     AIObservabilityLog,
+    AISavedPrompt,
+    AISavedResponse,
+    AIToolApproval,
     AIToolExecution,
     AIUserMemory,
 )
-from app.models.certificate import Certificate, ChatMessage, Conversation, ResumeRecord
+from app.models.certificate import Certificate, ChatMessage, Conversation, GeneratedReport, ResumeRecord
 from app.models.user import User
 from app.services.academic_reconciliation_service import build_academic_trajectory
 from app.services.ai_orchestrator_service import (
+    ASSISTANT_MODES,
     get_or_create_user_settings,
     orchestrate_chat_stream,
 )
-from app.services.hybrid_rag_service import build_document_aware_chunks, sync_user_document_chunks
+from app.services.ai_tools_service import resolve_and_execute_approval
+from app.services.hybrid_rag_service import build_document_aware_chunks, hybrid_retrieve, sync_user_document_chunks
 from app.services.llm_gateway import get_model_catalog
 from app.services.rag_service import answer_portfolio_query
 from app.services.skill_graph_service import build_skill_graph
@@ -64,6 +71,30 @@ MAX_ATTACHMENT_BYTES = 12 * 1024 * 1024
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _as_str(val: Any, default: str = "") -> str:
+    if val is None:
+        return default
+    return str(val)
+
+
+def _to_float(val: Any, default: float = 0.0) -> float:
+    if val is None:
+        return default
+    try:
+        return float(cast(Any, val))
+    except (TypeError, ValueError):
+        return default
+
+
+def _to_int(val: Any, default: int = 0) -> int:
+    if val is None:
+        return default
+    try:
+        return int(cast(Any, val))
+    except (TypeError, ValueError):
+        return default
 
 
 def _check_rate_limit(user_id: str) -> None:
@@ -92,11 +123,15 @@ def _serialize_conversation(c: AIConversation, last_preview: str = "", message_c
         "id": c.id,
         "title": c.title,
         "folder_id": c.folder_id,
+        "mode": getattr(c, "mode", None) or "general",
         "provider": c.provider,
         "model": c.model,
         "status": c.status,
         "is_pinned": bool(c.is_pinned),
         "is_archived": bool(c.is_archived),
+        "is_shared": bool(getattr(c, "is_shared", False)),
+        "share_token": getattr(c, "share_token", None),
+        "labels": getattr(c, "labels", None) or [],
         "last_preview": last_preview[:140],
         "message_count": message_count,
         "created_at": c.created_at.isoformat() if c.created_at else None,
@@ -116,8 +151,8 @@ def _serialize_message(m: AIMessage) -> Dict[str, Any]:
         "provider": m.provider,
         "model": m.model,
         "token_usage": m.token_usage or {},
-        "latency_ms": float(m.latency_ms or 0.0),
-        "first_token_ms": float(m.first_token_ms or 0.0),
+        "latency_ms": _to_float(m.latency_ms, 0.0),
+        "first_token_ms": _to_float(m.first_token_ms, 0.0),
         "feedback": m.feedback,
         "created_at": m.created_at.isoformat() if m.created_at else None,
         "completed_at": m.completed_at.isoformat() if m.completed_at else None,
@@ -151,12 +186,14 @@ async def chat_message(
     if not data.message or not data.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
-    certs = db.query(Certificate).filter(Certificate.user_id == user.id).order_by(Certificate.created_at.desc()).all()
-    skill_graph = build_skill_graph(user.id, user.full_name or user.username, certs)
+    uid = _as_str(user.id)
+    uname = _as_str(user.full_name or user.username)
+    certs = db.query(Certificate).filter(Certificate.user_id == uid).order_by(Certificate.created_at.desc()).all()
+    skill_graph = build_skill_graph(uid, uname, certs)
     academic = build_academic_trajectory(certs)
     rag_res = answer_portfolio_query(
         query=data.message,
-        user_id=user.id,
+        user_id=uid,
         certificates=certs,
         skill_graph=skill_graph,
         academic_trajectory=academic,
@@ -250,6 +287,7 @@ async def list_available_models(user: User = Depends(get_current_user_dep)):
 class UpdateAISettingsRequest(BaseModel):
     default_provider: Optional[str] = None
     default_model: Optional[str] = None
+    default_mode: Optional[str] = None
     response_style: Optional[str] = None
     temperature: Optional[float] = None
     max_tokens: Optional[int] = None
@@ -266,6 +304,7 @@ def _serialize_settings(s: Any) -> Dict[str, Any]:
     return {
         "default_provider": s.default_provider,
         "default_model": s.default_model,
+        "default_mode": getattr(s, "default_mode", None) or "general",
         "response_style": s.response_style,
         "temperature": float(s.temperature),
         "max_tokens": int(s.max_tokens),
@@ -281,7 +320,7 @@ def _serialize_settings(s: Any) -> Dict[str, Any]:
 
 @router.get("/settings")
 async def get_ai_settings(user: User = Depends(get_current_user_dep), db: Session = Depends(get_db)):
-    return _serialize_settings(get_or_create_user_settings(db, user.id))
+    return _serialize_settings(get_or_create_user_settings(db, _as_str(user.id)))
 
 
 @router.put("/settings")
@@ -290,7 +329,7 @@ async def update_ai_settings(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    st = get_or_create_user_settings(db, user.id)
+    st = get_or_create_user_settings(db, _as_str(user.id))
     data = req.model_dump(exclude_unset=True)
     for k, v in data.items():
         if k == "temperature":
@@ -312,6 +351,7 @@ async def update_ai_settings(
 class CreateConversationRequest(BaseModel):
     title: Optional[str] = "New Conversation"
     folder_id: Optional[str] = "general"
+    mode: Optional[str] = "general"
     provider: Optional[str] = None
     model: Optional[str] = None
 
@@ -319,8 +359,10 @@ class CreateConversationRequest(BaseModel):
 class PatchConversationRequest(BaseModel):
     title: Optional[str] = None
     folder_id: Optional[str] = None
+    mode: Optional[str] = None
     is_pinned: Optional[bool] = None
     is_archived: Optional[bool] = None
+    labels: Optional[List[str]] = None
     provider: Optional[str] = None
     model: Optional[str] = None
 
@@ -364,11 +406,12 @@ async def create_conversation(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    st = get_or_create_user_settings(db, user.id)
+    st = get_or_create_user_settings(db, _as_str(user.id))
     conv = AIConversation(
         user_id=user.id,
         title=(req.title or "New Conversation").strip()[:120] or "New Conversation",
         folder_id=(req.folder_id or "general").strip().lower(),
+        mode=(req.mode or getattr(st, "default_mode", None) or "general").strip().lower(),
         provider=req.provider or st.default_provider,
         model=req.model or st.default_model,
     )
@@ -384,7 +427,7 @@ async def get_conversation_detail(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    c = _get_owned_conversation(db, conv_id, user.id)
+    c = _get_owned_conversation(db, conv_id, _as_str(user.id))
     summary_row = db.query(AIConversationSummary).filter(AIConversationSummary.conversation_id == c.id).first()
     memories = (
         db.query(AIUserMemory)
@@ -418,6 +461,26 @@ async def get_conversation_detail(
             for t in (c.tool_executions or [])[:25]
         ],
         "summary": summary_row.summary if summary_row else "",
+        "approvals": [
+            {
+                "approval_id": ap.id,
+                "approval_token": ap.approval_token,
+                "tool_name": ap.tool_name,
+                "action_description": ap.action_description,
+                "target_resource_type": ap.target_resource_type,
+                "target_resource_id": ap.target_resource_id,
+                "consequences": ap.consequences,
+                "proposed_payload": ap.proposed_payload,
+                "status": ap.status,
+                "execution_result": ap.execution_result,
+                "expires_at": ap.expires_at.isoformat() if ap.expires_at else None,
+            }
+            for ap in db.query(AIToolApproval)
+            .filter(AIToolApproval.conversation_id == c.id, AIToolApproval.user_id == user.id)
+            .order_by(AIToolApproval.created_at.desc())
+            .limit(10)
+            .all()
+        ],
         "memories": [
             {"id": m.id, "memory_content": m.memory_content, "memory_type": m.memory_type, "source": m.source}
             for m in memories
@@ -432,10 +495,10 @@ async def patch_conversation(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    c = _get_owned_conversation(db, conv_id, user.id)
+    c = _get_owned_conversation(db, conv_id, _as_str(user.id))
     for k, v in req.model_dump(exclude_unset=True).items():
         setattr(c, k, v)
-    c.updated_at = _utcnow()
+    cast(Any, c).updated_at = _utcnow()
     db.commit()
     db.refresh(c)
     return _serialize_conversation(c, message_count=len(c.messages or []))
@@ -447,7 +510,7 @@ async def delete_conversation(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    c = _get_owned_conversation(db, conv_id, user.id)
+    c = _get_owned_conversation(db, conv_id, _as_str(user.id))
     for att in list(c.attachments or []):
         if att.storage_path and is_supabase_storage_enabled():
             delete_object(att.storage_bucket or settings.SUPABASE_DOCS_BUCKET, att.storage_path)
@@ -462,7 +525,7 @@ async def duplicate_conversation(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    src = _get_owned_conversation(db, conv_id, user.id)
+    src = _get_owned_conversation(db, conv_id, _as_str(user.id))
     copy_c = AIConversation(
         user_id=user.id,
         title=f"{src.title} (Copy)",
@@ -498,11 +561,12 @@ async def export_conversation(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    c = _get_owned_conversation(db, conv_id, user.id)
-    safe_name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (c.title or "chat")).strip("_") or "chat"
+    c = _get_owned_conversation(db, conv_id, _as_str(user.id))
+    conv_title = _as_str(c.title, "chat") or "chat"
+    safe_name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in conv_title).strip("_") or "chat"
 
     if format == "txt":
-        lines = [f"CertiNexus AI Conversation: {c.title}", f"Folder: {c.folder_id} | Model: {c.provider}:{c.model}", "=" * 60, ""]
+        lines = [f"CertiNexus AI Conversation: {conv_title}", f"Folder: {c.folder_id} | Model: {c.provider}:{c.model}", "=" * 60, ""]
         for m in c.messages or []:
             lines.append(f"[{m.role.upper()}] ({m.created_at.strftime('%Y-%m-%d %H:%M') if m.created_at else ''})")
             lines.append(m.content or "")
@@ -517,21 +581,22 @@ async def export_conversation(
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
         from reportlab.lib.units import mm
-        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+        from reportlab.platypus import Flowable, Paragraph, SimpleDocTemplate, Spacer
         from xml.sax.saxutils import escape
 
         buf = io.BytesIO()
         doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=18 * mm)
         styles = getSampleStyleSheet()
-        story = [
-            Paragraph(escape(c.title or "CertiNexus AI Conversation"), styles["Title"]),
+        pdf_title = _as_str(c.title, "CertiNexus AI Conversation") or "CertiNexus AI Conversation"
+        story: List[Flowable] = [
+            Paragraph(escape(pdf_title), styles["Title"]),
             Paragraph(escape(f"Folder: {c.folder_id} • Model: {c.provider}:{c.model}"), styles["Normal"]),
             Spacer(1, 10),
         ]
         role_st = ParagraphStyle("Role", parent=styles["Heading3"], spaceBefore=8, spaceAfter=3)
         for m in c.messages or []:
-            story.append(Paragraph(escape(f"{m.role.upper()}"), role_st))
-            body_html = escape(m.content or "").replace("\n", "<br/>")
+            story.append(Paragraph(escape(f"{_as_str(m.role).upper()}"), role_st))
+            body_html = escape(_as_str(m.content)).replace("\n", "<br/>")
             story.append(Paragraph(body_html, styles["Normal"]))
         doc.build(story)
         return Response(
@@ -540,7 +605,7 @@ async def export_conversation(
             headers={"Content-Disposition": f'attachment; filename="{safe_name}.pdf"'},
         )
 
-    md_lines = [f"# {c.title}", f"*Folder:* `{c.folder_id}` • *Model:* `{c.provider}:{c.model}`", ""]
+    md_lines = [f"# {conv_title}", f"*Folder:* `{c.folder_id}` • *Model:* `{c.provider}:{c.model}`", ""]
     for m in c.messages or []:
         md_lines.append(f"### {'Student' if m.role == 'user' else 'CertiNexus AI'}")
         md_lines.append(m.content or "")
@@ -563,7 +628,7 @@ async def upload_chat_attachment(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    c = _get_owned_conversation(db, conv_id, user.id)
+    c = _get_owned_conversation(db, conv_id, _as_str(user.id))
     filename = file.filename or "attachment"
     ext = os.path.splitext(filename)[1].lower()
     if ext not in ALLOWED_ATTACHMENT_EXTS:
@@ -652,50 +717,68 @@ async def upload_chat_attachment(
 # =============================================================================
 
 class StreamChatRequest(BaseModel):
-    message: str
+    message: Optional[str] = None
+    messages: Optional[List[Dict[str, Any]]] = None
     provider: Optional[str] = None
     model: Optional[str] = None
+    mode: Optional[str] = None
     attachment_ids: Optional[List[str]] = []
     regenerate_message_id: Optional[str] = None
     edit_message_id: Optional[str] = None
     explicit_approval: bool = False
 
 
-@router.post("/conversations/{conv_id}/stream")
-async def stream_conversation_reply(
+def _extract_prompt_from_stream_req(req: StreamChatRequest) -> str:
+    if req.message and req.message.strip():
+        return req.message.strip()
+    if req.messages:
+        for msg in reversed(req.messages):
+            if msg.get("role") == "user":
+                if isinstance(msg.get("content"), str) and msg["content"].strip():
+                    return msg["content"].strip()
+                parts = msg.get("parts") or []
+                txts = [p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text"]
+                joined = " ".join(t for t in txts if t).strip()
+                if joined:
+                    return joined
+    return ""
+
+
+async def _prepare_and_stream(
     conv_id: str,
     req: StreamChatRequest,
-    user: User = Depends(get_current_user_dep),
-    db: Session = Depends(get_db),
+    user: User,
+    db: Session,
+    protocol: str,
 ):
-    _check_rate_limit(user.id)
-    conv = _get_owned_conversation(db, conv_id, user.id)
-    prompt = (req.message or "").strip()
+    uid = _as_str(user.id)
+    _check_rate_limit(uid)
+    conv = _get_owned_conversation(db, conv_id, uid)
+    prompt = _extract_prompt_from_stream_req(req)
     if not prompt:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
-    # Handle Edit & Resubmit cleanly without losing auditability
     if req.edit_message_id:
-        old_u = db.query(AIMessage).filter(AIMessage.id == req.edit_message_id, AIMessage.conversation_id == conv.id, AIMessage.user_id == user.id).first()
+        old_u = db.query(AIMessage).filter(AIMessage.id == req.edit_message_id, AIMessage.conversation_id == conv.id, AIMessage.user_id == uid).first()
         if old_u and old_u.role == "user":
-            old_u.content = prompt
+            cast(Any, old_u).content = prompt
             db.commit()
             user_msg = old_u
         else:
-            user_msg = AIMessage(conversation_id=conv.id, user_id=user.id, role="user", content=prompt, status="completed")
+            user_msg = AIMessage(conversation_id=conv.id, user_id=uid, role="user", content=prompt, status="completed")
             db.add(user_msg)
             db.commit()
             db.refresh(user_msg)
     elif req.regenerate_message_id:
-        # Preserve previous assistant variant inside old message_parts before appending regenerated turn
-        prev_asst = db.query(AIMessage).filter(AIMessage.id == req.regenerate_message_id, AIMessage.conversation_id == conv.id, AIMessage.user_id == user.id).first()
+        prev_asst = db.query(AIMessage).filter(AIMessage.id == req.regenerate_message_id, AIMessage.conversation_id == conv.id, AIMessage.user_id == uid).first()
         user_msg = None
         if prev_asst and prev_asst.parent_message_id:
             user_msg = db.query(AIMessage).filter(AIMessage.id == prev_asst.parent_message_id, AIMessage.conversation_id == conv.id).first()
         if prev_asst:
-            parts = list(prev_asst.message_parts or [])
+            raw_parts = cast(Any, prev_asst.message_parts)
+            parts: List[Any] = list(raw_parts) if isinstance(raw_parts, list) else []
             parts.append({"type": "archived_variant_note", "archived_at": _utcnow().isoformat()})
-            prev_asst.message_parts = parts
+            cast(Any, prev_asst).message_parts = parts
             db.commit()
         if not user_msg:
             user_msg = AIMessage(conversation_id=conv.id, user_id=user.id, role="user", content=prompt, status="completed")
@@ -727,6 +810,14 @@ async def stream_conversation_reply(
                 a.message_id = user_msg.id
         db.commit()
 
+    headers = {
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+    }
+    if protocol == "ai_sdk_v1":
+        headers["x-vercel-ai-ui-message-stream"] = "v1"
+
     return StreamingResponse(
         orchestrate_chat_stream(
             db=db,
@@ -736,16 +827,35 @@ async def stream_conversation_reply(
             prompt_text=prompt,
             requested_provider=req.provider,
             requested_model=req.model,
+            requested_mode=req.mode,
             attachments=atts or None,
             explicit_approval=req.explicit_approval,
+            protocol=protocol,
         ),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        headers=headers,
     )
+
+
+@router.post("/conversations/{conv_id}/stream")
+async def stream_conversation_reply(
+    conv_id: str,
+    req: StreamChatRequest,
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return await _prepare_and_stream(conv_id, req, user, db, protocol="sse")
+
+
+@router.post("/conversations/{conv_id}/ui-stream")
+async def stream_ai_sdk_ui_reply(
+    conv_id: str,
+    req: StreamChatRequest,
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Vercel AI SDK v7 UI Message Stream Protocol (`x-vercel-ai-ui-message-stream: v1`)."""
+    return await _prepare_and_stream(conv_id, req, user, db, protocol="ai_sdk_v1")
 
 
 # =============================================================================
@@ -763,10 +873,10 @@ async def set_message_feedback(
     user: User = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    m = db.query(AIMessage).filter(AIMessage.id == message_id, AIMessage.user_id == user.id).first()
+    m = db.query(AIMessage).filter(AIMessage.id == message_id, AIMessage.user_id == _as_str(user.id)).first()
     if not m:
         raise HTTPException(status_code=404, detail="Message not found")
-    m.feedback = req.feedback if req.feedback in ("up", "down") else None
+    cast(Any, m).feedback = req.feedback if req.feedback in ("up", "down") else None
     db.commit()
     return {"id": m.id, "feedback": m.feedback}
 
@@ -846,13 +956,15 @@ async def delete_user_memory(mem_id: str, user: User = Depends(get_current_user_
 
 @router.post("/rag/reindex")
 async def reindex_user_rag(user: User = Depends(get_current_user_dep), db: Session = Depends(get_db)):
-    certs = db.query(Certificate).filter(Certificate.user_id == user.id).all()
-    resumes = db.query(ResumeRecord).filter(ResumeRecord.user_id == user.id).all()
-    atts = db.query(AIAttachment).filter(AIAttachment.user_id == user.id).all()
-    sg = build_skill_graph(user.id, user.full_name or user.username, certs)
+    uid = _as_str(user.id)
+    uname = _as_str(user.full_name or user.username)
+    certs = db.query(Certificate).filter(Certificate.user_id == uid).all()
+    resumes = db.query(ResumeRecord).filter(ResumeRecord.user_id == uid).all()
+    atts = db.query(AIAttachment).filter(AIAttachment.user_id == uid).all()
+    sg = build_skill_graph(uid, uname, certs)
     acad = build_academic_trajectory(certs)
-    chunks = build_document_aware_chunks(user.id, certs, resumes, atts, sg, acad)
-    model_used = await sync_user_document_chunks(db, user.id, chunks)
+    chunks = build_document_aware_chunks(uid, certs, resumes, atts, sg, acad)
+    model_used = await sync_user_document_chunks(db, uid, chunks)
     return {"indexed_chunks": len(chunks), "embedding_model": model_used}
 
 
@@ -861,7 +973,7 @@ async def get_ai_observability_metrics(user: User = Depends(get_current_user_dep
     """Return real non-fabricated observability statistics for the authenticated user's assistant sessions."""
     logs = (
         db.query(AIObservabilityLog)
-        .filter(AIObservabilityLog.user_id == user.id)
+        .filter(AIObservabilityLog.user_id == _as_str(user.id))
         .order_by(AIObservabilityLog.created_at.desc())
         .limit(100)
         .all()
@@ -880,14 +992,15 @@ async def get_ai_observability_metrics(user: User = Depends(get_current_user_dep
     failures = sum(1 for l in logs if l.status == "error")
     prov_counts: Dict[str, int] = {}
     for l in logs:
-        prov_counts[l.provider] = prov_counts.get(l.provider, 0) + 1
+        pkey = _as_str(l.provider, "unknown") or "unknown"
+        prov_counts[pkey] = prov_counts.get(pkey, 0) + 1
     return {
         "total_requests": n,
-        "avg_first_token_ms": round(sum(float(l.first_token_ms or 0) for l in logs) / n, 1),
-        "avg_latency_ms": round(sum(float(l.total_latency_ms or 0) for l in logs) / n, 1),
-        "avg_retrieval_ms": round(sum(float(l.retrieval_ms or 0) for l in logs) / n, 1),
+        "avg_first_token_ms": round(sum(_to_float(l.first_token_ms) for l in logs) / n, 1),
+        "avg_latency_ms": round(sum(_to_float(l.total_latency_ms) for l in logs) / n, 1),
+        "avg_retrieval_ms": round(sum(_to_float(l.retrieval_ms) for l in logs) / n, 1),
         "failure_rate_pct": round((failures / n) * 100.0, 1),
-        "total_tool_calls": sum(int(l.tool_count or 0) for l in logs),
+        "total_tool_calls": sum(_to_int(l.tool_count) for l in logs),
         "providers_used": prov_counts,
         "recent": [
             {
@@ -902,4 +1015,363 @@ async def get_ai_observability_metrics(user: User = Depends(get_current_user_dep
             }
             for l in logs[:10]
         ],
+    }
+
+
+# =============================================================================
+# Workspace Overview (Real Documents, Tasks, Reports, Resumes, Modes — No Fakes)
+# =============================================================================
+
+@router.get("/workspace-overview")
+async def get_workspace_overview(
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    certs = db.query(Certificate).filter(Certificate.user_id == user.id).order_by(Certificate.created_at.desc()).all()
+    resumes = db.query(ResumeRecord).filter(ResumeRecord.user_id == user.id).order_by(ResumeRecord.updated_at.desc()).all()
+    reports = db.query(GeneratedReport).filter(GeneratedReport.user_id == user.id).order_by(GeneratedReport.created_at.desc()).limit(5).all()
+    approvals = (
+        db.query(AIToolApproval)
+        .filter(AIToolApproval.user_id == user.id, AIToolApproval.status == "pending")
+        .order_by(AIToolApproval.created_at.desc())
+        .limit(5)
+        .all()
+    )
+
+    safe_certs = [c for c in certs if (c.document_type or "").lower() not in ("aadhaar", "pan", "driving_licence", "passbook", "voter_id", "voter")]
+    recent_docs = [
+        {
+            "id": c.id,
+            "title": c.title or c.original_filename,
+            "document_type": c.document_type,
+            "category": c.category,
+            "organization": c.organization,
+            "is_confirmed": bool(c.is_reviewed),
+            "created_at": c.created_at.isoformat() if c.created_at else None,
+        }
+        for c in safe_certs[:6]
+    ]
+
+    # Build authentic tasks exclusively from real pending workspace state
+    tasks: List[Dict[str, Any]] = []
+    for ap in approvals:
+        tasks.append({
+            "id": f"app-{ap.id}",
+            "title": ap.action_description,
+            "status": "Awaiting Approval",
+            "priority": "High",
+            "category": "Approval",
+            "action_route": "/assistant",
+            "prompt": None,
+            "approval_id": ap.id,
+        })
+    unreviewed = [c for c in safe_certs if not c.is_reviewed]
+    for c in unreviewed[:4]:
+        tasks.append({
+            "id": f"rev-{c.id}",
+            "title": f"Review extracted fields for '{c.title or c.original_filename}'",
+            "status": "Pending Review",
+            "priority": "Medium",
+            "category": c.document_type or "Document",
+            "action_route": f"/certificates/{c.id}",
+            "prompt": f"Summarize and verify details in {c.title or c.original_filename}",
+        })
+    if not resumes and safe_certs:
+        tasks.append({
+            "id": "task-create-resume",
+            "title": "Build an evidence-backed Resume Studio draft from uploaded certificates",
+            "status": "Suggested",
+            "priority": "Medium",
+            "category": "Resume",
+            "action_route": "/resume",
+            "prompt": "Prepare an SDE resume using my evidence",
+        })
+    elif resumes:
+        tasks.append({
+            "id": f"task-ats-{resumes[0].id}",
+            "title": f"Audit ATS readiness for '{resumes[0].title}'",
+            "status": resumes[0].status or "Active",
+            "priority": "Low",
+            "category": "Resume",
+            "action_route": "/resume",
+            "prompt": "Review my active resume and suggest evidence-backed improvements",
+        })
+
+    acad = build_academic_trajectory(certs)
+    latest_sem = (acad.get("semesters") or [])[-1] if acad.get("semesters") else None
+
+    return {
+        "first_name": (user.full_name or user.username or "Student").split()[0],
+        "recent_documents": recent_docs,
+        "all_selectable_documents": [
+            {"id": c.id, "title": c.title or c.original_filename, "document_type": c.document_type}
+            for c in safe_certs[:25]
+        ],
+        "latest_academic": (
+            {
+                "semester": latest_sem.get("semester_original"),
+                "sgpa": latest_sem.get("sgpa_printed"),
+                "cgpa": latest_sem.get("cgpa_printed"),
+                "result": latest_sem.get("result_status_printed"),
+                "marksheets_count": len(acad.get("semesters") or []),
+            }
+            if latest_sem
+            else None
+        ),
+        "recent_resumes": [
+            {"id": r.id, "title": r.title, "target_role": r.target_role, "status": r.status, "updated_at": r.updated_at.isoformat() if r.updated_at else None}
+            for r in resumes[:4]
+        ],
+        "recent_reports": [
+            {
+                "id": rp.id,
+                "report_type": rp.report_type,
+                "report_sha256": rp.report_sha256,
+                "verify_path": f"/verify/{rp.id}",
+                "created_at": rp.created_at.isoformat() if rp.created_at else None,
+            }
+            for rp in reports
+        ],
+        "tasks": tasks,
+        "modes": [{"id": k, "label": v["label"], "policy": v["policy"]} for k, v in ASSISTANT_MODES.items()],
+    }
+
+
+# =============================================================================
+# Server-Verified Human-in-the-Loop (HITL) Approval Endpoints
+# =============================================================================
+
+class ResolveApprovalRequest(BaseModel):
+    decision: str  # 'approve' | 'reject'
+    approval_token: str
+
+
+@router.get("/approvals")
+async def list_user_approvals(
+    status: Optional[str] = Query(None),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    q = db.query(AIToolApproval).filter(AIToolApproval.user_id == user.id)
+    if status:
+        q = q.filter(AIToolApproval.status == status)
+    rows = q.order_by(AIToolApproval.created_at.desc()).limit(30).all()
+    return {
+        "approvals": [
+            {
+                "approval_id": r.id,
+                "approval_token": r.approval_token,
+                "tool_name": r.tool_name,
+                "action_description": r.action_description,
+                "target_resource_type": r.target_resource_type,
+                "consequences": r.consequences,
+                "proposed_payload": r.proposed_payload,
+                "status": r.status,
+                "execution_result": r.execution_result,
+                "expires_at": r.expires_at.isoformat() if r.expires_at else None,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/approvals/{approval_id}/resolve")
+async def resolve_approval_endpoint(
+    approval_id: str,
+    req: ResolveApprovalRequest,
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    res = resolve_and_execute_approval(
+        db=db,
+        user=user,
+        approval_id=approval_id,
+        decision=req.decision,
+        approval_token=req.approval_token,
+    )
+    if res.get("error"):
+        raise HTTPException(status_code=int(res.get("status_code") or 400), detail=res["error"])
+    return res
+
+
+# =============================================================================
+# Saved Prompts, Saved Responses & Privacy-Safe Shared Threads
+# =============================================================================
+
+class SavedPromptRequest(BaseModel):
+    title: str
+    prompt_text: str
+    mode: str = "general"
+    category: str = "general"
+
+
+class SavedResponseRequest(BaseModel):
+    title: str
+    content: str
+    conversation_id: Optional[str] = None
+    source_message_id: Optional[str] = None
+    citations: List[Dict[str, Any]] = []
+
+
+@router.get("/saved-prompts")
+async def list_saved_prompts(user: User = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    rows = db.query(AISavedPrompt).filter(AISavedPrompt.user_id == user.id).order_by(AISavedPrompt.created_at.desc()).all()
+    return {
+        "prompts": [
+            {"id": r.id, "title": r.title, "prompt_text": r.prompt_text, "mode": r.mode, "category": r.category}
+            for r in rows
+        ]
+    }
+
+
+@router.post("/saved-prompts")
+async def create_saved_prompt(req: SavedPromptRequest, user: User = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    if not req.prompt_text.strip():
+        raise HTTPException(status_code=400, detail="Prompt text cannot be empty")
+    row = AISavedPrompt(
+        user_id=user.id,
+        title=(req.title or req.prompt_text[:48]).strip(),
+        prompt_text=req.prompt_text.strip()[:2000],
+        mode=req.mode or "general",
+        category=req.category or "general",
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "title": row.title, "prompt_text": row.prompt_text, "mode": row.mode, "category": row.category}
+
+
+@router.delete("/saved-prompts/{prompt_id}")
+async def delete_saved_prompt(prompt_id: str, user: User = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    row = db.query(AISavedPrompt).filter(AISavedPrompt.id == prompt_id, AISavedPrompt.user_id == user.id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Saved prompt not found")
+    db.delete(row)
+    db.commit()
+    return {"status": "deleted", "id": prompt_id}
+
+
+@router.get("/saved-responses")
+async def list_saved_responses(user: User = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    rows = db.query(AISavedResponse).filter(AISavedResponse.user_id == user.id).order_by(AISavedResponse.created_at.desc()).all()
+    return {
+        "responses": [
+            {
+                "id": r.id,
+                "title": r.title,
+                "content": r.content,
+                "conversation_id": r.conversation_id,
+                "citations": r.citations or [],
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/saved-responses")
+async def create_saved_response(req: SavedResponseRequest, user: User = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    if not req.content.strip():
+        raise HTTPException(status_code=400, detail="Response content cannot be empty")
+    row = AISavedResponse(
+        user_id=user.id,
+        title=(req.title or "Saved AI Insight")[:120],
+        content=req.content[:20000],
+        conversation_id=req.conversation_id,
+        source_message_id=req.source_message_id,
+        citations=req.citations or [],
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "title": row.title, "created_at": row.created_at.isoformat() if row.created_at else None}
+
+
+@router.delete("/saved-responses/{resp_id}")
+async def delete_saved_response(resp_id: str, user: User = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    row = db.query(AISavedResponse).filter(AISavedResponse.id == resp_id, AISavedResponse.user_id == user.id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Saved response not found")
+    db.delete(row)
+    db.commit()
+    return {"status": "deleted", "id": resp_id}
+
+
+@router.post("/conversations/{conv_id}/share")
+async def toggle_conversation_share(
+    conv_id: str,
+    enabled: bool = Body(..., embed=True),
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    c = _get_owned_conversation(db, conv_id, _as_str(user.id))
+    cast(Any, c).is_shared = enabled
+    if enabled and not c.share_token:
+        cast(Any, c).share_token = secrets.token_urlsafe(20)
+    db.commit()
+    db.refresh(c)
+    return {"id": c.id, "is_shared": c.is_shared, "share_token": c.share_token if c.is_shared else None}
+
+
+@router.get("/shared/{token}")
+async def get_shared_conversation(token: str, db: Session = Depends(get_db)):
+    c = db.query(AIConversation).filter(AIConversation.share_token == token, AIConversation.is_shared == True).first()  # noqa: E712
+    if not c:
+        raise HTTPException(status_code=404, detail="Shared conversation not found or disabled")
+    return {
+        "title": c.title,
+        "mode": getattr(c, "mode", "general"),
+        "messages": [
+            {"id": m.id, "role": m.role, "content": m.content, "created_at": m.created_at.isoformat() if m.created_at else None}
+            for m in (c.messages or [])
+            if m.status == "completed"
+        ],
+    }
+
+
+@router.post("/evaluate-rag")
+async def evaluate_user_rag_benchmark(
+    user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """Run an automated retrieval precision/recall & citation-coverage benchmark on authorized docs."""
+    uid = _as_str(user.id)
+    uname = _as_str(user.full_name or user.username)
+    certs = db.query(Certificate).filter(Certificate.user_id == uid).all()
+    resumes = db.query(ResumeRecord).filter(ResumeRecord.user_id == uid).all()
+    atts = db.query(AIAttachment).filter(AIAttachment.user_id == uid).all()
+    sg = build_skill_graph(uid, uname, certs)
+    acad = build_academic_trajectory(certs)
+    chunks = build_document_aware_chunks(uid, certs, resumes, atts, sg, acad)
+
+    if not chunks:
+        return {"evaluated_cases": 0, "precision_at_5": 0.0, "recall_at_5": 0.0, "citation_coverage": 0.0, "avg_retrieval_ms": 0.0}
+
+    probe_docs = [c for c in certs if (c.document_type or "").lower() not in ("aadhaar", "pan", "driving_licence", "passbook")][:5]
+    if not probe_docs:
+        return {"evaluated_cases": 0, "precision_at_5": 0.0, "recall_at_5": 0.0, "citation_coverage": 0.0, "avg_retrieval_ms": 0.0}
+
+    hits = 0
+    precisions = []
+    latencies = []
+    cited = 0
+    for c in probe_docs:
+        q = f"Details about {c.title or c.original_filename}"
+        res = await hybrid_retrieve(db=db, user_id=uid, query=q, chunks=chunks, top_k=5)
+        latencies.append(float(res.get("retrieval_ms") or 0.0))
+        ret_ids = [ch.get("document_id") for ch in (res.get("chunks") or [])]
+        if str(c.id) in ret_ids:
+            hits += 1
+        relevant = sum(1 for did in ret_ids if did == str(c.id))
+        precisions.append(relevant / max(1, len(ret_ids)))
+        if res.get("citations"):
+            cited += 1
+
+    n = len(probe_docs)
+    return {
+        "evaluated_cases": n,
+        "precision_at_5": round(sum(precisions) / n, 3),
+        "recall_at_5": round(hits / n, 3),
+        "citation_coverage": round(cited / n, 3),
+        "avg_retrieval_ms": round(sum(latencies) / n, 1),
     }
