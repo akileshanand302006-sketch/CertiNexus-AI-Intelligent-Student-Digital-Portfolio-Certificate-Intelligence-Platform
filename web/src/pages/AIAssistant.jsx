@@ -1,14 +1,21 @@
 /**
- * CertiNexus AI — Production AI Assistant Workspace
- * Combines @assistant-ui/react headless primitives, real-time SSE streaming,
- * multi-LLM provider routing, hybrid pgvector RAG with citations, allowlisted tool execution
- * indicators, 3-level memory, multimodal attachments, and full conversation management.
+ * CertiNexus AI — Next-Generation AI Agent Workspace
  *
- * Renders inside <main> strictly below the existing floating capsule navbar.
+ * Stack separation:
+ * - Vercel AI SDK (`@ai-sdk/react` useChat + `ai` DefaultChatTransport): UI Message Stream state & cancellation
+ * - `@assistant-ui/react`: Thread, Message, and Composer UI primitives via `useExternalStoreRuntime`
+ * - `AgentExecutionTimeline`: Collapsible step-by-step graph progress
+ * - `GenerativeUiRegistry` (Zod + Recharts): Validated rich interactive cards
+ * - `CommandPaletteModal` (`cmdk`): Global Ctrl/Cmd+K command bar
+ * - `AgentWorkspaceProvider`: App-aware workspace context & navigation actions
+ *
+ * Strictly preserves the existing global floating navbar & botanical emerald theme identity.
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useChat } from '@ai-sdk/react'
+import { DefaultChatTransport } from 'ai'
 import {
   AssistantRuntimeProvider,
   ComposerPrimitive,
@@ -17,11 +24,13 @@ import {
   useAuiState,
   useExternalStoreRuntime,
 } from '@assistant-ui/react'
+import { motion } from 'framer-motion'
 import {
   Bot, User, Send, Square, Paperclip, Mic, MicOff, Sparkles, Copy, Check,
   RotateCcw, ThumbsUp, ThumbsDown, Volume2, VolumeX, Edit3, Trash2, FileText,
-  Wrench, AlertTriangle, X, Loader2, ArrowRight,
-  Cpu, PanelLeftOpen, PanelRightOpen, Download, Play
+  AlertTriangle, X, Loader2, ArrowRight, Cpu, PanelLeftOpen, PanelRightOpen,
+  Download, Play, Bookmark, Share2, AtSign, CheckSquare, FileBarChart2,
+  Briefcase, GraduationCap, Compass, Upload, ShieldCheck, Command
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../lib/api.js'
@@ -30,56 +39,151 @@ import { useSkillStats } from '../hooks/useSkillStats.js'
 import MarkdownMessageRenderer from '../components/chat/MarkdownMessageRenderer.jsx'
 import ConversationSidebar from '../components/chat/ConversationSidebar.jsx'
 import RightContextAndSettingsPanel from '../components/chat/RightContextAndSettingsPanel.jsx'
+import AgentExecutionTimeline from '../components/chat/AgentExecutionTimeline.jsx'
+import { GenerativeUiCard } from '../components/chat/GenerativeUiRegistry.jsx'
+import CommandPaletteModal from '../components/chat/CommandPaletteModal.jsx'
+import { AgentWorkspaceProvider, useWorkspaceReadable } from '../components/chat/workspaceContext.jsx'
 
 const ACCEPTED_MIME_EXT = '.pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp'
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 
-const EMPTY_CATEGORY_CARDS = [
+const CAPABILITY_PILLARS = [
   {
-    key: 'Academic',
-    accent: 'var(--primary)',
-    prompts: [
-      'Analyze my academic performance.',
-      'Summarize my semester results.',
-      'Identify my strongest subjects.',
-      'Help me improve my academic progress.',
-    ],
+    key: 'document_analyst',
+    title: 'Document Intelligence',
+    desc: 'Analyze uploaded documents, OCR fields & evidence.',
+    prompt: 'Find inconsistencies in my certificates and summarize key extracted fields',
+    icon: FileText,
+    tint: 'var(--champagne-soft)',
+    ink: 'var(--champagne-ink)',
   },
   {
-    key: 'Documents',
-    accent: 'var(--info)',
-    prompts: [
-      'Summarize my uploaded certificates.',
-      'Find important details in my documents.',
-      'Explain the information in my marksheet.',
-      'Identify missing information in my portfolio.',
-    ],
+    key: 'academic_advisor',
+    title: 'Academic Analytics',
+    desc: 'Explore SGPA/CGPA trends and subject performance.',
+    prompt: 'Analyze my latest semester results',
+    icon: GraduationCap,
+    tint: 'var(--sky-soft)',
+    ink: 'var(--sky-ink)',
   },
   {
-    key: 'Career',
-    accent: 'var(--warn)',
-    prompts: [
-      'Review my resume.',
-      'Suggest improvements for an SDE role.',
-      'Identify skill gaps for software development.',
-      'Help me prepare for placements.',
-    ],
+    key: 'resume_coach',
+    title: 'Resume Intelligence',
+    desc: 'Build evidence-backed CVs and check ATS compatibility.',
+    prompt: 'Prepare an SDE resume using my evidence',
+    icon: Briefcase,
+    tint: 'var(--lavender-soft)',
+    ink: 'var(--lavender-ink)',
   },
   {
-    key: 'Projects',
-    accent: 'var(--ai)',
-    prompts: [
-      'Analyze my projects.',
-      'Suggest improvements to my portfolio.',
-      'Identify technologies used across my projects.',
-      'Help me explain my projects in interviews.',
-    ],
+    key: 'career_assistant',
+    title: 'Career Intelligence',
+    desc: 'Identify verified skill gaps and interview questions.',
+    prompt: 'Identify skill gaps for an SDE internship role using my evidence',
+    icon: Compass,
+    tint: 'var(--mint-pale)',
+    ink: 'var(--text-on-mint)',
   },
 ]
 
+const SUGGESTED_PROMPTS = [
+  'Analyze my latest semester results',
+  'Find inconsistencies in my certificates',
+  'Prepare an SDE resume using my evidence',
+  'Show my verified technical skills',
+]
+
+function dbMessageToUiMessage(m) {
+  const parts = []
+  if (m.content) parts.push({ type: 'text', text: m.content })
+  const mp = Array.isArray(m.message_parts) ? m.message_parts : []
+  for (const p of mp) {
+    if (p?.type === 'agent_steps' && Array.isArray(p.items)) {
+      for (const st of p.items) parts.push({ type: 'data-agent_step', data: st })
+    } else if (p?.type === 'gen_ui' && Array.isArray(p.items)) {
+      for (const ui of p.items) parts.push({ type: 'data-gen_ui', data: ui })
+    } else if (p?.type === 'citations' && Array.isArray(p.items)) {
+      for (const cit of p.items) parts.push({ type: 'data-citation', data: cit })
+    } else if (p?.type === 'approvals' && Array.isArray(p.items)) {
+      for (const ap of p.items) parts.push({ type: 'data-approval', data: ap })
+    } else if (p?.type === 'followups' && Array.isArray(p.items)) {
+      parts.push({ type: 'data-followup', data: { items: p.items } })
+    } else if (p?.type === 'tools' && Array.isArray(p.items)) {
+      for (const t of p.items) parts.push({ type: 'data-tool_record', data: t })
+    }
+  }
+  return {
+    id: m.id,
+    role: m.role === 'user' ? 'user' : 'assistant',
+    parts,
+    metadata: { ...m },
+  }
+}
+
+function extractPartsSummary(uiMsg) {
+  const parts = Array.isArray(uiMsg?.parts) ? uiMsg.parts : []
+  const meta = uiMsg?.metadata || {}
+  const custom = meta.custom || meta
+
+  const text = parts
+    .filter((p) => p.type === 'text')
+    .map((p) => p.text || '')
+    .join('')
+
+  const agentStepMap = new Map()
+  for (const p of parts) {
+    if (p.type === 'data-agent_step' && p.data) {
+      agentStepMap.set(`${p.data.step_index}-${p.data.node_name}`, p.data)
+    }
+  }
+
+  const tools = []
+  for (const p of parts) {
+    if (p.type?.startsWith('tool-')) {
+      const toolName = p.toolName || p.type.replace(/^tool-/, '')
+      const out = p.output
+      tools.push(
+        out && typeof out === 'object' && 'tool_name' in out
+          ? out
+          : { tool_name: toolName, status: p.state === 'output-available' ? 'completed' : 'running' }
+      )
+    } else if (p.type === 'data-tool_record' && p.data) {
+      tools.push(p.data)
+    }
+  }
+
+  const genUi = parts.filter((p) => p.type === 'data-gen_ui' && p.data).map((p) => p.data)
+  const citations = parts.filter((p) => p.type === 'data-citation' && p.data).map((p) => p.data)
+  const approvals = parts.filter((p) => p.type === 'data-approval' && p.data).map((p) => p.data)
+  const followupPart = [...parts].reverse().find((p) => p.type === 'data-followup')
+  const followups = followupPart?.data?.items || custom.followups || []
+
+  // Ensure streamed approval events also appear cleanly as ApprovalRequestCard if not already in genUi
+  const mergedGenUi = [...genUi]
+  for (const ap of approvals) {
+    const id = `ui-app-${ap.approval_id}`
+    if (!mergedGenUi.some((g) => g.id === id)) {
+      mergedGenUi.unshift({ component: 'ApprovalRequestCard', id, props: ap })
+    }
+  }
+
+  return {
+    text,
+    steps: Array.from(agentStepMap.values()).sort((a, b) => (a.step_index || 0) - (b.step_index || 0)),
+    tools,
+    genUi: mergedGenUi,
+    citations,
+    followups,
+    custom,
+  }
+}
+
 function AssistantThreadMessage({
+  activeStatus,
+  isLast,
   onCopy,
   copiedId,
+  onSaveResponse,
   onRegenerate,
   onContinue,
   onRetry,
@@ -87,14 +191,14 @@ function AssistantThreadMessage({
   onSpeak,
   speakingId,
   onFollowupClick,
+  onResolveApproval,
 }) {
   const tMsg = useAuiState((s) => s.message)
-  const custom = tMsg?.metadata?.custom || {}
-  const contentText = tMsg?.content?.find((p) => p.type === 'text')?.text || custom.content || ''
-  const citations = custom.citations || custom.message_parts?.find((p) => p.type === 'citations')?.items || []
-  const tools = custom.tools || custom.message_parts?.find((p) => p.type === 'tools')?.items || []
-  const followups = custom.followups || custom.message_parts?.find((p) => p.type === 'followups')?.items || []
-  const status = custom.status || 'completed'
+  const rawUiMsg = tMsg?.metadata?.custom?.uiMessage || {}
+  const { text, steps, tools, genUi, citations, followups, custom } = extractPartsSummary(rawUiMsg)
+
+  const streamingNow = isLast && (activeStatus === 'submitted' || activeStatus === 'streaming')
+  const msgStatus = streamingNow ? 'streaming' : (custom.status || 'completed')
 
   return (
     <MessagePrimitive.Root
@@ -106,129 +210,104 @@ function AssistantThreadMessage({
         padding: '6px 0',
       }}
     >
-      <div
+      <motion.div
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.18 }}
         style={{
           width: '100%',
-          maxWidth: '880px',
+          maxWidth: '900px',
           background: 'var(--surface-2)',
-          border: `1px solid ${status === 'error' ? 'var(--danger)' : 'var(--border)'}`,
-          borderRadius: '16px',
+          border: `1px solid ${msgStatus === 'error' ? 'var(--danger)' : 'var(--border)'}`,
+          borderRadius: '18px',
           padding: '15px 18px',
           color: 'var(--text-1)',
           boxShadow: 'var(--shadow-card)',
         }}
       >
-        {/* Header Row */}
+        {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span
               style={{
-                width: '24px', height: '24px', borderRadius: '8px',
-                background: 'var(--ai-soft)',
-                border: '1px solid color-mix(in srgb, var(--lavender) 65%, var(--border))',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ai)',
+                width: '25px', height: '25px', borderRadius: '8px',
+                background: 'var(--mint-pale)', border: '1px solid var(--border-strong)',
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-on-mint)',
               }}
             >
               <Bot size={14} />
             </span>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-1)' }}>
-              CertiNexus AI
-            </span>
-            {custom.model && (
-              <span style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: '999px', background: 'var(--ai-soft)', color: 'var(--ai)', border: '1px solid color-mix(in srgb, var(--lavender) 60%, var(--border))', fontWeight: 600 }}>
-                {custom.provider}:{custom.model}
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-1)' }}>CertiNexus AI</span>
+            {(custom.model || custom.mode) && (
+              <span style={{ fontSize: '0.68rem', padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-soft)', color: 'var(--text-2)', border: '1px solid var(--border)', fontWeight: 600 }}>
+                {custom.mode ? `${custom.mode.replace('_', ' ')} • ` : ''}{custom.model || 'certinexus-rag-v2'}
               </span>
             )}
-            {status === 'streaming' && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.71rem', color: 'var(--ai)', fontWeight: 600 }}>
-                <Loader2 size={12} className="animate-spin" /> Streaming...
-              </span>
-            )}
-            {status === 'interrupted' && (
-              <span style={{ fontSize: '0.7rem', color: 'var(--warn)', fontWeight: 600 }}>
-                Stopped cleanly (partial)
+            {msgStatus === 'streaming' && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.71rem', color: 'var(--primary)', fontWeight: 600 }}>
+                <Loader2 size={12} className="animate-spin" /> Working...
               </span>
             )}
           </div>
 
-          {custom.latency_ms > 0 && status === 'completed' && (
+          {custom.latency_ms > 0 && msgStatus === 'completed' && (
             <span style={{ fontSize: '0.68rem', color: 'var(--text-3)' }}>
               {custom.first_token_ms ? `1st token ${Math.round(custom.first_token_ms)}ms • ` : ''}
               {Math.round(custom.latency_ms)}ms
-              {custom.token_usage?.total_tokens ? ` • ${custom.token_usage.total_tokens} tokens` : ''}
             </span>
           )}
         </div>
 
-        {/* Live Tool Execution Strip */}
-        {tools.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
-            {tools.map((tr, i) => (
-              <span
-                key={`${tr.tool_name}-${i}`}
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: '5px',
-                  padding: '3px 9px', borderRadius: '999px',
-                  background: 'var(--sky-soft)', border: '1px solid color-mix(in srgb, var(--info) 30%, var(--border))',
-                  fontSize: '0.7rem', color: 'var(--sky-ink)', fontFamily: 'var(--font-code)',
-                }}
-              >
-                {tr.status === 'running' ? <Loader2 size={10} className="animate-spin" /> : <Wrench size={10} />}
-                <span>{tr.tool_name}</span>
-                {tr.execution_time_ms ? <span style={{ opacity: 0.7 }}>{tr.execution_time_ms}ms</span> : null}
-              </span>
+        {/* Collapsible Transparent Execution Steps */}
+        <AgentExecutionTimeline steps={steps} tools={tools} defaultExpanded={msgStatus === 'streaming'} />
+
+        {/* Markdown Body */}
+        {text ? (
+          <MarkdownMessageRenderer content={text} />
+        ) : msgStatus === 'streaming' ? (
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-3)' }}>Synthesizing verified portfolio evidence...</div>
+        ) : null}
+
+        {/* Zod-Validated Generative UI Cards */}
+        {genUi.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>
+            {genUi.map((spec) => (
+              <GenerativeUiCard key={spec.id} spec={spec} onResolveApproval={onResolveApproval} />
             ))}
           </div>
         )}
 
-        {/* Markdown Body */}
-        {contentText ? (
-          <MarkdownMessageRenderer content={contentText} />
-        ) : status === 'streaming' ? (
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-3)' }}>Retrieving verified records & reasoning...</div>
-        ) : (
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-3)' }}>Empty response.</div>
-        )}
-
-        {/* Grounded Source Citations Chips */}
-        {citations.length > 0 && (
-          <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid rgba(94, 190, 151, 0.16)', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.69rem', fontWeight: 700, color: 'var(--text-3)', textTransform: 'uppercase', marginRight: '4px' }}>
-              Sources:
-            </span>
-            {citations.map((cit, idx) => (
+        {/* Fallback Citation Strip if no SourceCitationCard rendered */}
+        {citations.length > 0 && !genUi.some((g) => g.component === 'SourceCitationCard') && (
+          <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {citations.map((cit, idx) =>
               cit.document_id ? (
-                <Link
-                  key={`${cit.document_id}-${idx}`}
-                  to={`/certificates/${cit.document_id}`}
-                  style={citeChipStyle}
-                  title={`${cit.title} — Page ${cit.page || 1} (${cit.is_confirmed ? 'Confirmed' : 'Extracted'})`}
-                >
-                  <FileText size={11} style={{ color: '#5EBE97' }} />
-                  <span>[{cit.index || idx + 1}] {cit.title} • p.{cit.page || 1}</span>
+                <Link key={`${cit.document_id}-${idx}`} to={`/certificates/${cit.document_id}`} style={citeChipStyle}>
+                  <FileText size={11} /> [{cit.index || idx + 1}] {cit.title} • p.{cit.page || 1}
                 </Link>
               ) : (
-                <span key={idx} style={citeChipStyle}>
-                  <FileText size={11} /> [{cit.index || idx + 1}] {cit.title}
-                </span>
+                <span key={idx} style={citeChipStyle}>[{cit.index || idx + 1}] {cit.title}</span>
               )
-            ))}
+            )}
           </div>
         )}
 
         {/* Response Actions Bar */}
-        {status !== 'streaming' && (
-          <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+        {msgStatus !== 'streaming' && (
+          <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-              <button type="button" onClick={() => onCopy?.(tMsg.id, contentText)} style={msgActionBtn} title="Copy response">
-                {copiedId === tMsg.id ? <Check size={13} style={{ color: '#5EBE97' }} /> : <Copy size={13} />}
+              <button type="button" onClick={() => onCopy?.(tMsg.id, text)} style={msgActionBtn}>
+                {copiedId === tMsg.id ? <Check size={13} style={{ color: 'var(--success)' }} /> : <Copy size={13} />}
                 <span>{copiedId === tMsg.id ? 'Copied' : 'Copy'}</span>
               </button>
-              <button type="button" onClick={() => onRegenerate?.(tMsg.id)} style={msgActionBtn} title="Regenerate response">
+              <button type="button" onClick={() => onSaveResponse?.(tMsg.id, text, citations)} style={msgActionBtn} title="Save answer to workspace library">
+                <Bookmark size={13} /> Save
+              </button>
+              <button type="button" onClick={() => onRegenerate?.(tMsg.id)} style={msgActionBtn}>
                 <RotateCcw size={13} /> Regenerate
               </button>
-              {status === 'interrupted' ? (
-                <button type="button" onClick={() => onRetry?.(tMsg.id)} style={{ ...msgActionBtn, color: '#F5B942' }}>
+              {msgStatus === 'interrupted' ? (
+                <button type="button" onClick={() => onRetry?.(tMsg.id)} style={{ ...msgActionBtn, color: 'var(--warn)' }}>
                   <Play size={13} /> Retry
                 </button>
               ) : (
@@ -236,27 +315,20 @@ function AssistantThreadMessage({
                   <ArrowRight size={13} /> Continue
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => onSpeak?.(tMsg.id, contentText)}
-                style={msgActionBtn}
-                title="Read aloud"
-              >
-                {speakingId === tMsg.id ? <VolumeX size={13} style={{ color: '#5EBE97' }} /> : <Volume2 size={13} />}
+              <button type="button" onClick={() => onSpeak?.(tMsg.id, text)} style={msgActionBtn} title="Read aloud">
+                {speakingId === tMsg.id ? <VolumeX size={13} style={{ color: 'var(--primary)' }} /> : <Volume2 size={13} />}
               </button>
               <button
                 type="button"
                 onClick={() => onFeedback?.(tMsg.id, custom.feedback === 'up' ? null : 'up')}
-                style={{ ...msgActionBtn, color: custom.feedback === 'up' ? '#5EBE97' : 'var(--text-3)' }}
-                title="Good response"
+                style={{ ...msgActionBtn, color: custom.feedback === 'up' ? 'var(--success)' : 'var(--text-3)' }}
               >
                 <ThumbsUp size={13} />
               </button>
               <button
                 type="button"
                 onClick={() => onFeedback?.(tMsg.id, custom.feedback === 'down' ? null : 'down')}
-                style={{ ...msgActionBtn, color: custom.feedback === 'down' ? '#fca5a5' : 'var(--text-3)' }}
-                title="Bad response"
+                style={{ ...msgActionBtn, color: custom.feedback === 'down' ? 'var(--danger)' : 'var(--text-3)' }}
               >
                 <ThumbsDown size={13} />
               </button>
@@ -265,7 +337,7 @@ function AssistantThreadMessage({
         )}
 
         {/* Follow-up Suggestions */}
-        {status === 'completed' && followups.length > 0 && (
+        {msgStatus === 'completed' && followups.length > 0 && (
           <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
             {followups.map((fq) => (
               <button
@@ -288,39 +360,32 @@ function AssistantThreadMessage({
             ))}
           </div>
         )}
-      </div>
+      </motion.div>
     </MessagePrimitive.Root>
   )
 }
 
 function UserThreadMessage({ onCopy, copiedId, onEditSubmit, onDelete }) {
   const tMsg = useAuiState((s) => s.message)
-  const custom = tMsg?.metadata?.custom || {}
-  const text = tMsg?.content?.find((p) => p.type === 'text')?.text || custom.content || ''
+  const rawUiMsg = tMsg?.metadata?.custom?.uiMessage || {}
+  const text = rawUiMsg?.parts?.filter((p) => p.type === 'text').map((p) => p.text).join('') || tMsg?.content?.find((p) => p.type === 'text')?.text || ''
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(text)
 
   return (
-    <MessagePrimitive.Root
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'flex-end',
-        padding: '6px 0',
-      }}
-    >
+    <MessagePrimitive.Root style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', padding: '6px 0' }}>
       <div
         style={{
-          maxWidth: '78%',
+          maxWidth: '76%',
           background: 'linear-gradient(135deg, #2E7D5B, #174D38)',
-          border: '1px solid rgba(23, 77, 56, 0.3)',
-          borderRadius: '16px 16px 4px 16px',
-          padding: '12px 15px',
+          border: '1px solid rgba(23, 77, 56, 0.35)',
+          borderRadius: '18px 18px 4px 18px',
+          padding: '11px 15px',
           color: '#FFFFFF',
-          boxShadow: '0 8px 20px -8px rgba(23, 77, 56, 0.35)',
+          boxShadow: '0 8px 20px -10px rgba(23, 77, 56, 0.35)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.7rem', color: '#D6F7E8', fontWeight: 700, marginBottom: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.68rem', color: '#D6F7E8', fontWeight: 700, marginBottom: '3px' }}>
           <User size={11} /> You
         </div>
 
@@ -343,14 +408,14 @@ function UserThreadMessage({ onCopy, copiedId, onEditSubmit, onDelete }) {
                   setEditing(false)
                   if (draft.trim()) onEditSubmit?.(tMsg.id, draft.trim())
                 }}
-                style={{ padding: '4px 10px', borderRadius: '7px', border: 'none', background: '#2E7D5B', color: '#fff', fontSize: '0.74rem', cursor: 'pointer' }}
+                style={{ padding: '4px 10px', borderRadius: '7px', border: 'none', background: '#5EBE97', color: '#071D16', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}
               >
                 Save & Resubmit
               </button>
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                style={{ padding: '4px 10px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: '#ccc', fontSize: '0.74rem', cursor: 'pointer' }}
+                style={{ padding: '4px 10px', borderRadius: '7px', border: '1px solid rgba(255,255,255,0.28)', background: 'transparent', color: '#fff', fontSize: '0.74rem', cursor: 'pointer' }}
               >
                 Cancel
               </button>
@@ -361,14 +426,14 @@ function UserThreadMessage({ onCopy, copiedId, onEditSubmit, onDelete }) {
         )}
 
         {!editing && (
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', marginTop: '6px' }}>
-            <button type="button" onClick={() => onCopy?.(tMsg.id, text)} style={msgActionBtn} title="Copy">
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '4px', marginTop: '4px' }}>
+            <button type="button" onClick={() => onCopy?.(tMsg.id, text)} style={{ ...msgActionBtn, color: 'rgba(255,255,255,0.82)' }}>
               {copiedId === tMsg.id ? <Check size={12} /> : <Copy size={12} />}
             </button>
-            <button type="button" onClick={() => { setDraft(text); setEditing(true) }} style={msgActionBtn} title="Edit & Resubmit">
+            <button type="button" onClick={() => { setDraft(text); setEditing(true) }} style={{ ...msgActionBtn, color: 'rgba(255,255,255,0.82)' }}>
               <Edit3 size={12} />
             </button>
-            <button type="button" onClick={() => onDelete?.(tMsg.id)} style={msgActionBtn} title="Delete message">
+            <button type="button" onClick={() => onDelete?.(tMsg.id)} style={{ ...msgActionBtn, color: 'rgba(255,255,255,0.82)' }}>
               <Trash2 size={12} />
             </button>
           </div>
@@ -378,24 +443,32 @@ function UserThreadMessage({ onCopy, copiedId, onEditSubmit, onDelete }) {
   )
 }
 
-export default function AIAssistant() {
+function AIAssistantWorkspaceInner() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { documentCount, uniqueSkills } = useSkillStats()
 
+  const [centerView, setCenterView] = useState('home') // 'home' | 'chat' | 'documents' | 'tasks' | 'reports' | 'saved'
   const [conversations, setConversations] = useState([])
   const [activeConvId, setActiveConvId] = useState(null)
   const [activeConvMeta, setActiveConvMeta] = useState(null)
-  const [messages, setMessages] = useState([])
-  const [isRunning, setIsRunning] = useState(false)
+
+  const [workspaceOverview, setWorkspaceOverview] = useState(null)
+  const [savedResponses, setSavedResponses] = useState([])
+  const [approvals, setApprovals] = useState([])
+  const [taskSearch, setTaskSearch] = useState('')
 
   const [modelsCatalog, setModelsCatalog] = useState({ providers: {}, models: [] })
   const [aiSettings, setAiSettings] = useState(null)
   const [selectedProvider, setSelectedProvider] = useState('certinexus')
   const [selectedModel, setSelectedModel] = useState('certinexus-rag-v2')
+  const [selectedMode, setSelectedMode] = useState('general')
 
   const [attachments, setAttachments] = useState([])
-  const [pendingAttachments, setPendingAttachments] = useState([]) // [{ id, filename, file_size, uploading, error }]
+  const [pendingAttachments, setPendingAttachments] = useState([])
+  const [mentionedDocIds, setMentionedDocIds] = useState([])
+  const [showDocPicker, setShowDocPicker] = useState(false)
   const [summary, setSummary] = useState('')
   const [memories, setMemories] = useState([])
   const [toolHistory, setToolHistory] = useState([])
@@ -405,18 +478,26 @@ export default function AIAssistant() {
   const [showArchived, setShowArchived] = useState(false)
 
   const [leftOpen, setLeftOpen] = useState(true)
-  const [rightOpen, setRightOpen] = useState(true)
+  const [rightOpen, setRightOpen] = useState(false)
+  const [rightTab, setRightTab] = useState('context')
+  const [cmdOpen, setCmdOpen] = useState(false)
+
   const [copiedId, setCopiedId] = useState(null)
   const [speakingId, setSpeakingId] = useState(null)
   const [dictating, setDictating] = useState(false)
   const [dragActive, setDragActive] = useState(false)
   const [composerDraft, setComposerDraft] = useState('')
 
-  const abortRef = useRef(null)
   const fileInputRef = useRef(null)
   const searchInputRef = useRef(null)
   const handledUrlPromptRef = useRef(null)
   const recognitionRef = useRef(null)
+  const activeConvIdRef = useRef(null)
+  const extraSendOptsRef = useRef({})
+
+  useEffect(() => {
+    activeConvIdRef.current = activeConvId
+  }, [activeConvId])
 
   const refreshConversations = useCallback(async (q = searchQuery, f = folderFilter, arch = showArchived) => {
     try {
@@ -427,7 +508,127 @@ export default function AIAssistant() {
     }
   }, [searchQuery, folderFilter, showArchived])
 
-  // Initial load: models, settings, memories, conversations
+  const refreshOverview = useCallback(async () => {
+    try {
+      const [ov, sr, ap] = await Promise.all([
+        api.getAiWorkspaceOverview(),
+        api.listAiSavedResponses().catch(() => ({ responses: [] })),
+        api.listAiApprovals().catch(() => ({ approvals: [] })),
+      ])
+      setWorkspaceOverview(ov)
+      setSavedResponses(sr?.responses || [])
+      setApprovals(ap?.approvals || [])
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const createConversationAndSelect = useCallback(async (modeOverride = null) => {
+    const useMode = modeOverride || selectedMode || 'general'
+    const created = await api.createAiConversation({
+      title: 'New Conversation',
+      folder_id: folderFilter === 'all' ? 'general' : folderFilter,
+      mode: useMode,
+      provider: selectedProvider,
+      model: selectedModel,
+    })
+    activeConvIdRef.current = created.id
+    setActiveConvId(created.id)
+    setActiveConvMeta(created)
+    setAttachments([])
+    setSummary('')
+    setToolHistory([])
+    setPendingAttachments([])
+    await refreshConversations()
+    return created.id
+  }, [folderFilter, selectedMode, selectedProvider, selectedModel, refreshConversations])
+
+  // Vercel AI SDK Transport wired directly to FastAPI `/ui-stream`
+  const aiSdkTransport = useMemo(() => {
+    return new DefaultChatTransport({
+      api: '/api/chat/ui-stream',
+      fetch: async (_url, init) => {
+        let convId = activeConvIdRef.current
+        if (!convId) {
+          convId = await createConversationAndSelect()
+        }
+        const headers = new Headers(init?.headers || {})
+        headers.set('Content-Type', 'application/json')
+        const tok = api.getToken()
+        if (tok) headers.set('Authorization', `Bearer ${tok}`)
+        return fetch(api.getAiSdkStreamUrl(convId), {
+          ...init,
+          headers,
+        })
+      },
+      prepareSendMessagesRequest: ({ messages: sdkMessages, body }) => {
+        const lastUser = [...sdkMessages].reverse().find((m) => m.role === 'user')
+        const rawText = lastUser?.parts?.filter((p) => p.type === 'text').map((p) => p.text).join('') || ''
+        const readyAttIds = pendingAttachments.filter((a) => !a.uploading && !a.error && a.id).map((a) => a.id)
+        const docTitles = (workspaceOverview?.all_selectable_documents || [])
+          .filter((d) => mentionedDocIds.includes(d.id))
+          .map((d) => d.title)
+        const augmentedText = docTitles.length ? `${rawText}\n\n[Referenced Documents: ${docTitles.join(', ')}]` : rawText
+
+        const extra = extraSendOptsRef.current || {}
+        extraSendOptsRef.current = {}
+
+        return {
+          body: {
+            ...(body || {}),
+            message: augmentedText,
+            provider: selectedProvider,
+            model: selectedModel,
+            mode: selectedMode,
+            attachment_ids: readyAttIds,
+            regenerate_message_id: extra.regenerate_message_id || null,
+            edit_message_id: extra.edit_message_id || null,
+          },
+        }
+      },
+    })
+  }, [createConversationAndSelect, pendingAttachments, workspaceOverview, mentionedDocIds, selectedProvider, selectedModel, selectedMode])
+
+  const {
+    messages: sdkMessages,
+    setMessages: setSdkMessages,
+    sendMessage: sdkSendMessage,
+    stop: sdkStop,
+    status: sdkStatus,
+  } = useChat({
+    id: 'certinexus-agent-workspace',
+    transport: aiSdkTransport,
+    onFinish: async () => {
+      setPendingAttachments([])
+      setMentionedDocIds([])
+      await Promise.all([refreshConversations(), refreshOverview()])
+      if (activeConvIdRef.current) {
+        try {
+          const detail = await api.getAiConversation(activeConvIdRef.current)
+          setActiveConvMeta(detail.conversation)
+          setSummary(detail.summary || '')
+          setToolHistory(detail.tool_executions || [])
+          if (detail.approvals) setApprovals(detail.approvals)
+          if (detail.messages?.length) {
+            setSdkMessages(detail.messages.map(dbMessageToUiMessage))
+          }
+        } catch {
+          // ignore
+        }
+      }
+    },
+    onError: (err) => {
+      toast.error(err?.message || 'AI response interrupted')
+    },
+  })
+
+  const isRunning = sdkStatus === 'submitted' || sdkStatus === 'streaming'
+
+  useWorkspaceReadable('activeView', centerView)
+  useWorkspaceReadable('activeMode', selectedMode)
+  useWorkspaceReadable('documentCount', documentCount)
+
+  // Initial workspace load
   useEffect(() => {
     let alive = true
     ;(async () => {
@@ -443,27 +644,17 @@ export default function AIAssistant() {
         setAiSettings(st)
         setSelectedProvider(st?.default_provider || 'certinexus')
         setSelectedModel(st?.default_model || 'certinexus-rag-v2')
+        setSelectedMode(st?.default_mode || 'general')
         setMemories(mems?.memories || [])
-        const list = convsRes?.conversations || []
-        setConversations(list)
-        if (list.length > 0) {
-          const detail = await api.getAiConversation(list[0].id)
-          if (!alive) return
-          setActiveConvId(list[0].id)
-          setActiveConvMeta(detail.conversation)
-          setMessages(detail.messages || [])
-          setAttachments(detail.attachments || [])
-          setSummary(detail.summary || '')
-          setToolHistory(detail.tool_executions || [])
-        }
+        setConversations(convsRes?.conversations || [])
+        await refreshOverview()
       } catch (err) {
         if (alive) toast.error(err.message || 'Could not initialize AI Workspace')
       }
     })()
     return () => { alive = false }
-  }, [])
+  }, [refreshOverview])
 
-  // Debounced search & folder refresh
   useEffect(() => {
     const t = setTimeout(() => {
       refreshConversations(searchQuery, folderFilter, showArchived)
@@ -471,228 +662,61 @@ export default function AIAssistant() {
     return () => clearTimeout(t)
   }, [searchQuery, folderFilter, showArchived, refreshConversations])
 
-  const loadConversation = async (convId) => {
+  const loadConversation = useCallback(async (convId) => {
     try {
       const detail = await api.getAiConversation(convId)
+      activeConvIdRef.current = convId
       setActiveConvId(convId)
       setActiveConvMeta(detail.conversation)
-      setMessages(detail.messages || [])
+      setSdkMessages((detail.messages || []).map(dbMessageToUiMessage))
       setAttachments(detail.attachments || [])
       setSummary(detail.summary || '')
       setToolHistory(detail.tool_executions || [])
-      setMemories(detail.memories || memories)
+      if (detail.approvals) setApprovals(detail.approvals)
+      setMemories(detail.memories || [])
       setPendingAttachments([])
+      setCenterView('chat')
       if (detail.conversation?.provider) setSelectedProvider(detail.conversation.provider)
       if (detail.conversation?.model) setSelectedModel(detail.conversation.model)
+      if (detail.conversation?.mode) setSelectedMode(detail.conversation.mode)
     } catch (err) {
       toast.error(err.message || 'Could not load conversation')
     }
-  }
+  }, [setSdkMessages])
 
   const handleNewChat = useCallback(async () => {
     try {
-      const created = await api.createAiConversation({
-        title: 'New Conversation',
-        folder_id: folderFilter === 'all' ? 'general' : folderFilter,
-        provider: selectedProvider,
-        model: selectedModel,
-      })
-      setActiveConvId(created.id)
-      setActiveConvMeta(created)
-      setMessages([])
-      setAttachments([])
-      setSummary('')
-      setToolHistory([])
-      setPendingAttachments([])
-      await refreshConversations()
-      return created.id
+      await createConversationAndSelect()
+      setSdkMessages([])
+      setCenterView('chat')
     } catch (err) {
       toast.error(err.message || 'Could not create conversation')
-      return null
     }
-  }, [folderFilter, selectedProvider, selectedModel, refreshConversations])
+  }, [createConversationAndSelect, setSdkMessages])
 
-  // Keyboard shortcuts: Escape (Stop), Ctrl/Cmd+K (Search), Ctrl/Cmd+Shift+O (New Chat)
+  const executePrompt = useCallback(async (promptText, opts = {}) => {
+    const clean = String(promptText || '').trim()
+    if (!clean || isRunning) return
+    extraSendOptsRef.current = opts
+    setCenterView('chat')
+    await sdkSendMessage({ text: clean })
+  }, [isRunning, sdkSendMessage])
+
+  // Keyboard shortcuts: Escape (Stop) & Ctrl+Shift+O (New Chat)
   useEffect(() => {
     const onKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setLeftOpen(true)
-        setTimeout(() => searchInputRef.current?.focus(), 60)
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
         e.preventDefault()
         handleNewChat()
       } else if (e.key === 'Escape' && isRunning) {
-        abortRef.current?.abort()
+        sdkStop()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isRunning, handleNewChat])
+  }, [isRunning, handleNewChat, sdkStop])
 
-  const executeStreamingTurn = useCallback(async (text, opts = {}) => {
-    const prompt = String(text || '').trim()
-    if (!prompt || isRunning) return
-
-    let convId = activeConvId
-    if (!convId) {
-      convId = await handleNewChat()
-      if (!convId) return
-    }
-
-    const readyAttIds = pendingAttachments.filter((a) => !a.uploading && !a.error && a.id).map((a) => a.id)
-
-    if (!opts.edit_message_id && !opts.regenerate_message_id) {
-      const tempUser = {
-        id: `u-temp-${Date.now()}`,
-        role: 'user',
-        content: prompt,
-        status: 'completed',
-        created_at: new Date().toISOString(),
-      }
-      setMessages((prev) => [...prev, tempUser])
-    } else if (opts.edit_message_id) {
-      setMessages((prev) => prev.map((m) => (m.id === opts.edit_message_id ? { ...m, content: prompt } : m)))
-    }
-
-    const tempAsstId = `a-stream-${Date.now()}`
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: tempAsstId,
-        role: 'assistant',
-        content: '',
-        status: 'streaming',
-        provider: selectedProvider,
-        model: selectedModel,
-        citations: [],
-        tools: [],
-        followups: [],
-      },
-    ])
-
-    setIsRunning(true)
-    const ctrl = new AbortController()
-    abortRef.current = ctrl
-    let activeAsstId = tempAsstId
-
-    try {
-      await api.streamAiMessage(
-        convId,
-        {
-          message: prompt,
-          provider: selectedProvider,
-          model: selectedModel,
-          attachment_ids: readyAttIds,
-          regenerate_message_id: opts.regenerate_message_id || null,
-          edit_message_id: opts.edit_message_id || null,
-        },
-        {
-          signal: ctrl.signal,
-          onEvent: (ev, data) => {
-            if (ev === 'meta') {
-              if (data.message_id) {
-                const newId = data.message_id
-                setMessages((prev) =>
-                  prev.map((m) => {
-                    if (m.id === activeAsstId) return { ...m, id: newId, provider: data.provider, model: data.model }
-                    if (m.id.startsWith('u-temp-') && data.user_message_id) return { ...m, id: data.user_message_id }
-                    return m
-                  })
-                )
-                activeAsstId = newId
-              }
-            } else if (ev === 'tool_start') {
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === activeAsstId
-                    ? { ...m, tools: [...(m.tools || []), { tool_name: data.tool_name, status: 'running' }] }
-                    : m
-                )
-              )
-            } else if (ev === 'tool_result') {
-              setMessages((prev) =>
-                prev.map((m) => {
-                  if (m.id !== activeAsstId) return m
-                  const others = (m.tools || []).filter((t) => t.tool_name !== data.tool_name)
-                  return { ...m, tools: [...others, data] }
-                })
-              )
-              setToolHistory((prev) => [data, ...prev.slice(0, 20)])
-            } else if (ev === 'citation') {
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === activeAsstId ? { ...m, citations: [...(m.citations || []), data] } : m
-                )
-              )
-            } else if (ev === 'delta') {
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === activeAsstId ? { ...m, content: (m.content || '') + (data.delta || '') } : m
-                )
-              )
-            } else if (ev === 'followup') {
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === activeAsstId ? { ...m, followups: data.items || [] } : m
-                )
-              )
-            } else if (ev === 'done') {
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === activeAsstId
-                    ? {
-                        ...m,
-                        status: data.status || 'completed',
-                        provider: data.provider || m.provider,
-                        model: data.model || m.model,
-                        first_token_ms: data.first_token_ms,
-                        latency_ms: data.latency_ms,
-                        token_usage: data.token_usage,
-                        citations: data.citations || m.citations,
-                        tools: data.tools || m.tools,
-                        followups: data.followups || m.followups,
-                      }
-                    : m
-                )
-              )
-            } else if (ev === 'error') {
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === activeAsstId
-                    ? { ...m, status: 'error', content: (m.content || '') + `\n\n> **Error:** ${data.message || 'Generation failed'}` }
-                    : m
-                )
-              )
-            }
-          },
-        }
-      )
-      setPendingAttachments([])
-      await refreshConversations()
-    } catch (err) {
-      if (err.name === 'AbortError') {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === activeAsstId ? { ...m, status: 'interrupted' } : m))
-        )
-        toast('Generation stopped', { icon: '⏹️' })
-      } else {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === activeAsstId
-              ? { ...m, status: 'error', content: err.message || 'Streaming error occurred.' }
-              : m
-          )
-        )
-        toast.error(err.message || 'Response interrupted')
-      }
-    } finally {
-      setIsRunning(false)
-      abortRef.current = null
-    }
-  }, [activeConvId, handleNewChat, isRunning, pendingAttachments, selectedProvider, selectedModel, refreshConversations])
-
-  // Auto-handle ?prompt= query params from Dashboard/Analytics links
+  // Auto-populate ?prompt= query params from other pages
   useEffect(() => {
     const p = searchParams.get('prompt')
     if (p && handledUrlPromptRef.current !== p) {
@@ -704,16 +728,13 @@ export default function AIAssistant() {
     }
   }, [searchParams, setSearchParams])
 
-  // File Attachment Upload
   const handleFilesSelected = async (fileList) => {
     const files = Array.from(fileList || [])
     if (!files.length) return
-    let convId = activeConvId
+    let convId = activeConvIdRef.current
     if (!convId) {
-      convId = await handleNewChat()
-      if (!convId) return
+      convId = await createConversationAndSelect()
     }
-
     for (const f of files) {
       if (f.size > MAX_UPLOAD_BYTES) {
         toast.error(`"${f.name}" exceeds 12 MB limit`)
@@ -723,21 +744,44 @@ export default function AIAssistant() {
       setPendingAttachments((p) => [...p, { tempId, filename: f.name, file_size: f.size, uploading: true, error: null }])
       try {
         const uploaded = await api.uploadAiAttachment(convId, f)
-        setPendingAttachments((p) =>
-          p.map((x) => (x.tempId === tempId ? { ...uploaded, tempId, uploading: false, error: null } : x))
-        )
+        setPendingAttachments((p) => p.map((x) => (x.tempId === tempId ? { ...uploaded, tempId, uploading: false, error: null } : x)))
         setAttachments((p) => [uploaded, ...p])
         toast.success(`Analyzed & attached "${f.name}"`)
       } catch (err) {
-        setPendingAttachments((p) =>
-          p.map((x) => (x.tempId === tempId ? { ...x, uploading: false, error: err.message || 'Upload failed' } : x))
-        )
+        setPendingAttachments((p) => p.map((x) => (x.tempId === tempId ? { ...x, uploading: false, error: err.message || 'Upload failed' } : x)))
         toast.error(err.message || `Failed to upload ${f.name}`)
       }
     }
   }
 
-  // Voice Dictation Toggle (browser permission aware)
+  const handleResolveApproval = async (approvalId, decision, token) => {
+    const res = await api.resolveAiApproval(approvalId, decision, token)
+    toast.success(res.status === 'executed' ? 'Authorized action executed cleanly' : 'Action cancelled')
+    await refreshOverview()
+    if (activeConvIdRef.current) {
+      const detail = await api.getAiConversation(activeConvIdRef.current)
+      if (detail.messages?.length) setSdkMessages(detail.messages.map(dbMessageToUiMessage))
+      if (detail.approvals) setApprovals(detail.approvals)
+    }
+    return res
+  }
+
+  const handleSaveResponse = async (msgId, contentText, citations) => {
+    try {
+      await api.saveAiResponse({
+        title: (contentText.split('\n')[0] || 'Saved AI Insight').replace(/^#+\s*/, '').slice(0, 90),
+        content: contentText,
+        conversation_id: activeConvIdRef.current,
+        source_message_id: msgId,
+        citations: citations || [],
+      })
+      toast.success('Saved to Saved Responses')
+      refreshOverview()
+    } catch (err) {
+      toast.error(err.message || 'Could not save response')
+    }
+  }
+
   const toggleVoiceInput = () => {
     if (dictating && recognitionRef.current) {
       recognitionRef.current.stop()
@@ -750,8 +794,6 @@ export default function AIAssistant() {
       return
     }
     const rec = new SpeechRec()
-    rec.continuous = false
-    rec.interimResults = false
     rec.lang = 'en-US'
     rec.onresult = (ev) => {
       const transcript = Array.from(ev.results).map((r) => r[0].transcript).join(' ')
@@ -764,12 +806,8 @@ export default function AIAssistant() {
     rec.start()
   }
 
-  // Read Aloud toggle
   const handleSpeak = (id, text) => {
-    if (!('speechSynthesis' in window)) {
-      toast.error('Text-to-speech not supported in this browser.')
-      return
-    }
+    if (!('speechSynthesis' in window)) return
     if (speakingId === id) {
       window.speechSynthesis.cancel()
       setSpeakingId(null)
@@ -782,40 +820,54 @@ export default function AIAssistant() {
     window.speechSynthesis.speak(utt)
   }
 
-  // Latest active turn's citations & tools for Right Context Panel
   const latestAssistant = useMemo(
-    () => [...messages].reverse().find((m) => m.role === 'assistant'),
-    [messages]
+    () => [...sdkMessages].reverse().find((m) => m.role === 'assistant'),
+    [sdkMessages]
   )
-  const activeCitations = latestAssistant?.citations || latestAssistant?.message_parts?.find((p) => p.type === 'citations')?.items || []
-  const activeTools = latestAssistant?.tools || latestAssistant?.message_parts?.find((p) => p.type === 'tools')?.items || toolHistory
+  const latestExtracted = useMemo(() => extractPartsSummary(latestAssistant), [latestAssistant])
+  const activeCitations = latestExtracted.citations
+  const activeTools = latestExtracted.tools.length ? latestExtracted.tools : toolHistory
 
-  // assistant-ui ExternalStoreRuntime adapter
-  const convertMessage = useCallback(
-    (msg) => ({
-      id: msg.id,
-      role: msg.role === 'user' ? 'user' : 'assistant',
-      content: [{ type: 'text', text: msg.content || '' }],
-      createdAt: msg.created_at ? new Date(msg.created_at) : undefined,
-      metadata: { custom: msg },
-    }),
-    []
-  )
+  // @assistant-ui/react ExternalStoreRuntime bridging AI SDK UIMessages seamlessly
+  const convertMessage = useCallback((uiMsg) => {
+    const txt = (uiMsg.parts || []).filter((p) => p.type === 'text').map((p) => p.text || '').join('')
+    return {
+      id: uiMsg.id,
+      role: uiMsg.role === 'user' ? 'user' : 'assistant',
+      content: [{ type: 'text', text: txt }],
+      createdAt: uiMsg.metadata?.created_at ? new Date(uiMsg.metadata.created_at) : undefined,
+      metadata: { custom: { ...(uiMsg.metadata || {}), uiMessage: uiMsg } },
+    }
+  }, [])
 
   const runtime = useExternalStoreRuntime({
     isRunning,
-    messages,
+    messages: centerView === 'chat' ? sdkMessages : [],
     convertMessage,
     onNew: async (appendMsg) => {
       const txtPart = appendMsg.content?.find((p) => p.type === 'text')
       const txt = txtPart?.text || composerDraft
       setComposerDraft('')
-      await executeStreamingTurn(txt)
+      await executePrompt(txt)
     },
     onCancel: async () => {
-      abortRef.current?.abort()
+      sdkStop()
     },
   })
+
+  const activeModelMeta = modelsCatalog.models?.find((m) => m.provider === selectedProvider && m.model === selectedModel)
+  const filteredTasks = (workspaceOverview?.tasks || []).filter((t) =>
+    !taskSearch.trim() || t.title.toLowerCase().includes(taskSearch.toLowerCase()) || t.category.toLowerCase().includes(taskSearch.toLowerCase())
+  )
+  const modesList = workspaceOverview?.modes || Object.entries({
+    general: 'General Assistant',
+    document_analyst: 'Document Analyst',
+    academic_advisor: 'Academic Advisor',
+    resume_coach: 'Resume Coach',
+    career_assistant: 'Career Assistant',
+    portfolio_assistant: 'Portfolio Assistant',
+    research_assistant: 'Research Assistant',
+  }).map(([id, label]) => ({ id, label }))
 
   return (
     <div
@@ -828,31 +880,46 @@ export default function AIAssistant() {
         if (e.dataTransfer?.files?.length) handleFilesSelected(e.dataTransfer.files)
       }}
     >
-      {/* Drag & Drop Overlay */}
+      <CommandPaletteModal
+        open={cmdOpen}
+        onOpenChange={setCmdOpen}
+        conversations={conversations}
+        documents={workspaceOverview?.all_selectable_documents || []}
+        onNewChat={handleNewChat}
+        onSelectConversation={loadConversation}
+        onRunPrompt={(p) => executePrompt(p)}
+        onReindexRag={async () => {
+          const r = await api.reindexAiRag()
+          toast.success(`Synced ${r.indexed_chunks} pgvector chunks`)
+        }}
+      />
+
       {dragActive && (
         <div
           style={{
-            position: 'fixed', inset: 0, zIndex: 1300,
-            background: 'rgba(14, 59, 46, 0.72)', backdropFilter: 'blur(8px)',
+            position: 'fixed', inset: 0, zIndex: 10030,
+            background: 'rgba(14, 59, 46, 0.7)', backdropFilter: 'blur(8px)',
             display: 'grid', placeItems: 'center', pointerEvents: 'none',
           }}
         >
           <div style={{ padding: '28px 40px', borderRadius: '20px', border: '2px dashed #5EBE97', background: 'var(--surface-1)', color: 'var(--text-1)', textAlign: 'center' }}>
             <Paperclip size={32} style={{ margin: '0 auto 10px' }} />
-            <div style={{ fontSize: '1.1rem', fontWeight: 700 }}>Drop PDF, DOCX, TXT, or Certificate Image to Analyze</div>
+            <div style={{ fontSize: '1.05rem', fontWeight: 700 }}>Drop PDF, DOCX, TXT, or Certificate Image to Analyze</div>
           </div>
         </div>
       )}
 
       <div
         className="ai-workspace-grid"
-        style={{
-          gridTemplateColumns: `${leftOpen ? '270px ' : ''}minmax(0, 1fr)${rightOpen ? ' 310px' : ''}`,
-        }}
+        style={{ gridTemplateColumns: `${leftOpen ? '265px ' : ''}minmax(0, 1fr)${rightOpen ? ' 315px' : ''}` }}
       >
-        {/* LEFT SIDEBAR: CONVERSATIONS */}
+        {/* LEFT SIDEBAR */}
         {leftOpen && (
           <ConversationSidebar
+            user={user}
+            activeView={centerView}
+            onSelectView={(v) => setCenterView(v)}
+            pendingTasksCount={(workspaceOverview?.tasks || []).length}
             conversations={conversations}
             activeId={activeConvId}
             searchQuery={searchQuery}
@@ -874,7 +941,7 @@ export default function AIAssistant() {
             }}
             onArchiveConversation={async (id, is_archived) => {
               await api.patchAiConversation(id, { is_archived })
-              if (id === activeConvId) { setActiveConvId(null); setMessages([]) }
+              if (id === activeConvId) { setActiveConvId(null); setSdkMessages([]); setCenterView('home') }
               refreshConversations()
             }}
             onChangeFolder={async (id, folder_id) => {
@@ -886,34 +953,49 @@ export default function AIAssistant() {
               await refreshConversations()
               loadConversation(dup.id)
             }}
+            onShareConversation={async (c) => {
+              const res = await api.shareAiConversation(c.id, !c.is_shared)
+              if (res.is_shared && res.share_token) {
+                const url = `${window.location.origin}/api/chat/shared/${res.share_token}`
+                navigator.clipboard?.writeText(url).catch(() => {})
+                toast.success('Shared read-only link enabled (API URL copied)')
+              } else {
+                toast('Conversation sharing disabled')
+              }
+              refreshConversations()
+            }}
             onExportConversation={(id, title, fmt) => api.exportAiConversation(id, title, fmt)}
             onDeleteConversation={async (id) => {
               await api.deleteAiConversation(id)
-              if (id === activeConvId) { setActiveConvId(null); setMessages([]) }
+              if (id === activeConvId) { setActiveConvId(null); setSdkMessages([]); setCenterView('home') }
               refreshConversations()
             }}
+            onOpenCommandBar={() => setCmdOpen(true)}
+            onOpenSettings={() => { setRightOpen(true); setRightTab('settings') }}
             onCollapse={() => setLeftOpen(false)}
+            activeModelName={activeModelMeta?.name || 'CertiNexus Portfolio AI'}
           />
         )}
 
-        {/* CENTER WORKSPACE: @assistant-ui/react THREAD + COMPOSER */}
+        {/* CENTER AI WORKSPACE */}
         <section
           style={{
             display: 'flex',
             flexDirection: 'column',
             height: '100%',
-            background: 'var(--surface-glass)',
-            backdropFilter: 'blur(20px)',
+            background: 'var(--surface-1)',
             border: '1px solid var(--border)',
-            borderRadius: '18px',
+            borderRadius: '20px',
             overflow: 'hidden',
+            boxShadow: 'var(--shadow-card)',
           }}
         >
-          {/* Top Thread Header: Sidebar Toggles, Active Title, Model Switcher, Quick Export */}
+          {/* Compact Workspace Top Bar */}
           <div
             style={{
-              padding: '10px 14px',
+              padding: '10px 16px',
               borderBottom: '1px solid var(--border)',
+              background: 'var(--surface-2)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -923,24 +1005,42 @@ export default function AIAssistant() {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
               {!leftOpen && (
-                <button type="button" onClick={() => setLeftOpen(true)} style={hdrIconBtn} title="Show conversations sidebar">
+                <button type="button" onClick={() => setLeftOpen(true)} style={hdrIconBtn} title="Show sidebar">
                   <PanelLeftOpen size={15} />
                 </button>
               )}
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {activeConvMeta?.title || 'CertiNexus AI Intelligence Workspace'}
+                  {centerView === 'chat'
+                    ? (activeConvMeta?.title || 'CertiNexus AI Agent')
+                    : centerView === 'documents'
+                      ? 'My Documents'
+                      : centerView === 'tasks'
+                        ? 'Workspace Tasks & Approvals'
+                        : centerView === 'reports'
+                          ? 'Verification Reports'
+                          : centerView === 'saved'
+                            ? 'Saved AI Responses'
+                            : 'CertiNexus AI Workspace'}
                 </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-3)' }}>
-                  {documentCount} indexed docs • {uniqueSkills} skills • Hybrid pgvector + Tools
+                <div style={{ fontSize: '0.69rem', color: 'var(--text-3)' }}>
+                  {documentCount} indexed docs • {uniqueSkills} skills • Hybrid pgvector + Bounded Agent
                 </div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              {/* Model Selector */}
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 9px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface-2)' }}>
-                <Cpu size={13} style={{ color: 'var(--ai)' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                style={{ ...hdrPillBtn }}
+                title="Open Command Bar (Ctrl+K)"
+              >
+                <Command size={12} /> <span>⌘K</span>
+              </button>
+
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 9px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface-1)' }}>
+                <Cpu size={13} style={{ color: 'var(--primary)' }} />
                 <select
                   aria-label="Select AI Model"
                   value={`${selectedProvider}:${selectedModel}`}
@@ -948,190 +1048,531 @@ export default function AIAssistant() {
                     const [prov, ...rest] = e.target.value.split(':')
                     setSelectedProvider(prov)
                     setSelectedModel(rest.join(':'))
-                    if (activeConvId) {
-                      api.patchAiConversation(activeConvId, { provider: prov, model: rest.join(':') }).catch(() => {})
-                    }
+                    if (activeConvId) api.patchAiConversation(activeConvId, { provider: prov, model: rest.join(':') }).catch(() => {})
                   }}
-                  style={{
-                    background: 'transparent', border: 'none', color: 'var(--text-1)',
-                    fontSize: '0.76rem', fontWeight: 600, outline: 'none', cursor: 'pointer',
-                  }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-1)', fontSize: '0.75rem', fontWeight: 600, outline: 'none', cursor: 'pointer' }}
                 >
                   {(modelsCatalog.models || []).map((m) => (
-                    <option key={m.id} value={m.id} disabled={!m.available} style={{ background: 'var(--surface-2)', color: m.available ? 'var(--text-1)' : 'var(--text-3)' }}>
-                      {m.name} • {m.category} {m.available ? '' : '(Unconfigured)'}
+                    <option key={m.id} value={m.id} disabled={!m.available} style={{ background: 'var(--surface-2)', color: 'var(--text-1)' }}>
+                      {m.name} {m.available ? '' : '(Unconfigured)'}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {activeConvId && messages.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => api.exportAiConversation(activeConvId, activeConvMeta?.title || 'chat', 'md')}
-                  style={hdrIconBtn}
-                  title="Export chat to Markdown"
-                >
-                  <Download size={14} />
-                </button>
+              {centerView === 'chat' && activeConvId && sdkMessages.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => api.exportAiConversation(activeConvId, activeConvMeta?.title || 'chat', 'md')}
+                    style={hdrIconBtn}
+                    title="Export Markdown"
+                  >
+                    <Download size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await api.shareAiConversation(activeConvId, !activeConvMeta?.is_shared)
+                      setActiveConvMeta((p) => (p ? { ...p, ...res } : p))
+                      toast.success(res.is_shared ? 'Share link enabled' : 'Share link disabled')
+                    }}
+                    style={hdrIconBtn}
+                    title="Share privacy-controlled link"
+                  >
+                    <Share2 size={14} />
+                  </button>
+                </>
               )}
 
               {!rightOpen && (
-                <button type="button" onClick={() => setRightOpen(true)} style={hdrIconBtn} title="Show context & settings">
+                <button type="button" onClick={() => setRightOpen(true)} style={hdrIconBtn} title="Open Context & AI Settings">
                   <PanelRightOpen size={15} />
                 </button>
               )}
             </div>
           </div>
 
-          {/* @assistant-ui/react Runtime Thread & Composer */}
           <AssistantRuntimeProvider runtime={runtime}>
             <ThreadPrimitive.Root style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-              <ThreadPrimitive.Viewport style={{ flex: 1, overflowY: 'auto', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {/* PREMIUM 4-CATEGORY EMPTY STATE */}
-                <ThreadPrimitive.Empty>
-                  <div style={{ maxWidth: '820px', margin: '18px auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '20px', alignItems: 'center' }}>
-                    <div style={{ textAlign: 'center', maxWidth: '580px' }}>
-                      <div
-                        style={{
-                          width: '50px', height: '50px', borderRadius: '15px', margin: '0 auto 12px',
-                          background: 'var(--ai-soft)', border: '1px solid color-mix(in srgb, var(--lavender) 75%, var(--border))',
-                          display: 'grid', placeItems: 'center', color: 'var(--ai)',
-                        }}
-                      >
-                        <Sparkles size={24} />
+              {/* MAIN SCROLLABLE CANVAS */}
+              <div style={{ flex: 1, overflowY: 'auto', padding: '18px 22px', display: 'flex', flexDirection: 'column' }}>
+                {centerView === 'documents' && (
+                  <div style={{ maxWidth: '880px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Authorized Student Documents</h3>
+                      <Link to="/upload" className="ei-btn-soft" style={{ height: '32px', fontSize: '0.76rem' }}>
+                        <Upload size={13} /> Upload New
+                      </Link>
+                    </div>
+                    {(workspaceOverview?.recent_documents || []).length === 0 ? (
+                      <div style={emptyCard}>No documents uploaded yet. Upload a certificate, marksheet, or resume in `/upload`.</div>
+                    ) : (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '10px' }}>
+                        {(workspaceOverview?.recent_documents || []).map((doc) => (
+                          <div key={doc.id} style={whiteCard}>
+                            <div style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--text-1)' }}>{doc.title}</div>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>
+                              {doc.category || doc.document_type} • {doc.is_confirmed ? 'Confirmed' : 'Extracted'}
+                            </div>
+                            <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
+                              <Link to={`/certificates/${doc.id}`} className="ei-btn-ghost" style={{ height: '28px', fontSize: '0.72rem', padding: '0 9px' }}>
+                                View Page
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => executePrompt(`Summarize and verify all extracted details in "${doc.title}"`)}
+                                className="ei-btn-soft"
+                                style={{ height: '28px', fontSize: '0.72rem', padding: '0 9px' }}
+                              >
+                                Ask AI
+                              </button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                      <h2 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 700, color: 'var(--text-1)' }}>
-                        Your intelligent academic and career companion.
+                    )}
+                  </div>
+                )}
+
+                {centerView === 'tasks' && (
+                  <div style={{ maxWidth: '880px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Workspace Tasks & Pending Confirmations</h3>
+                    {filteredTasks.length === 0 ? (
+                      <div style={emptyCard}>All uploaded credentials are confirmed and up to date.</div>
+                    ) : (
+                      filteredTasks.map((t) => (
+                        <div key={t.id} style={{ ...whiteCard, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                          <div>
+                            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-1)' }}>{t.title}</div>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-3)' }}>{t.category} • {t.status} • Priority: {t.priority}</div>
+                          </div>
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            {t.action_route && (
+                              <button type="button" onClick={() => navigate(t.action_route)} className="ei-btn-ghost" style={{ height: '30px', fontSize: '0.73rem' }}>
+                                Open
+                              </button>
+                            )}
+                            {t.prompt && (
+                              <button type="button" onClick={() => executePrompt(t.prompt)} className="ei-btn-primary" style={{ height: '30px', fontSize: '0.73rem' }}>
+                                Run with AI
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {centerView === 'reports' && (
+                  <div style={{ maxWidth: '880px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                      <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Generated Verification Reports</h3>
+                      <button
+                        type="button"
+                        onClick={() => executePrompt('Generate report for my verified portfolio')}
+                        className="ei-btn-primary"
+                        style={{ height: '34px', fontSize: '0.78rem' }}
+                      >
+                        <FileBarChart2 size={14} /> Prepare Verified Report (Requires Approval)
+                      </button>
+                    </div>
+                    {(workspaceOverview?.recent_reports || []).length === 0 ? (
+                      <div style={emptyCard}>No saved reports yet. Ask the assistant to prepare a verified portfolio PDF report.</div>
+                    ) : (
+                      (workspaceOverview?.recent_reports || []).map((rp) => (
+                        <div key={rp.id} style={{ ...whiteCard, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.84rem', textTransform: 'capitalize' }}>{rp.report_type} Report</div>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-3)', fontFamily: 'var(--font-code)' }}>
+                              SHA-256: {(rp.report_sha256 || '').slice(0, 18)}...
+                            </div>
+                          </div>
+                          <Link to={rp.verify_path} className="ei-btn-soft" style={{ height: '30px', fontSize: '0.73rem' }}>
+                            <ShieldCheck size={13} /> Verify
+                          </Link>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {centerView === 'saved' && (
+                  <div style={{ maxWidth: '880px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Saved AI Insights</h3>
+                    {savedResponses.length === 0 ? (
+                      <div style={emptyCard}>Click "Save" on any assistant answer to bookmark verified insights here.</div>
+                    ) : (
+                      savedResponses.map((sr) => (
+                        <div key={sr.id} style={whiteCard}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong style={{ fontSize: '0.85rem' }}>{sr.title}</strong>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.deleteAiSavedResponse(sr.id)
+                                refreshOverview()
+                              }}
+                              style={{ background: 'none', border: 'none', color: 'var(--text-3)', cursor: 'pointer' }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                          <MarkdownMessageRenderer content={sr.content} />
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {/* HOME WELCOME WORKSPACE OR ACTIVE CONVERSATION THREAD */}
+                {(centerView === 'home' || (centerView === 'chat' && sdkMessages.length === 0)) && (
+                  <div style={{ maxWidth: '860px', margin: '6px auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                    {/* Spacious Greeting Header (Ref Image Style) */}
+                    <div style={{ textAlign: 'center', paddingTop: '6px' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '4px 12px', borderRadius: '999px', background: 'var(--mint-pale)', color: 'var(--text-on-mint)', fontSize: '0.73rem', fontWeight: 700, marginBottom: '10px' }}>
+                        <Sparkles size={13} /> CertiNexus AI Agent Workspace
+                      </div>
+                      <h2 style={{ margin: 0, fontSize: '1.85rem', fontWeight: 700, color: 'var(--text-1)', letterSpacing: '-0.025em' }}>
+                        Welcome back, {workspaceOverview?.first_name || (user?.full_name || user?.username || 'Student').split(' ')[0]}!
                       </h2>
-                      <p style={{ margin: '8px 0 0', fontSize: '0.86rem', color: 'var(--text-2)', lineHeight: 1.55 }}>
-                        Ask questions about your certificates, academic progress, projects, skills, resumes, and career opportunities.
+                      <p style={{ margin: '6px 0 0', fontSize: '1.05rem', color: 'var(--text-2)', fontWeight: 500 }}>
+                        How can I help with your documents, academics, or career today?
                       </p>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px', width: '100%' }}>
-                      {EMPTY_CATEGORY_CARDS.map((cat) => (
-                        <div
-                          key={cat.key}
-                          style={{
-                            background: 'var(--surface-1)',
-                            border: '1px solid var(--border)',
-                            borderRadius: '14px',
-                            padding: '13px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '7px',
-                            boxShadow: 'var(--shadow-card)',
-                          }}
-                        >
-                          <div style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: cat.accent }}>
-                            {cat.key}
+                    {/* 7 Assistant Modes Selector Bar */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px' }}>
+                      {modesList.map((m) => {
+                        const active = selectedMode === m.id
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedMode(m.id)
+                              if (activeConvId) api.patchAiConversation(activeConvId, { mode: m.id }).catch(() => {})
+                            }}
+                            style={{
+                              padding: '5px 11px',
+                              borderRadius: '999px',
+                              border: active ? '1px solid var(--primary)' : '1px solid var(--border)',
+                              background: active ? 'var(--primary)' : 'var(--surface-2)',
+                              color: active ? '#fff' : 'var(--text-2)',
+                              fontSize: '0.73rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {m.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {/* Top Contextual Bento Cards Row (Matching Reference Layout) */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
+                      {/* Card 1: Warm Champagne Recent Documents Card */}
+                      <div
+                        style={{
+                          background: 'var(--champagne-soft)',
+                          border: '1px solid color-mix(in srgb, var(--champagne) 48%, var(--border))',
+                          borderRadius: '16px',
+                          padding: '14px 16px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem', fontWeight: 700, color: 'var(--champagne-ink)' }}>
+                          <span>Recently Uploaded Files</span>
+                          <Link to="/portfolio" style={{ color: 'var(--champagne-ink)', fontSize: '0.71rem', textDecoration: 'underline' }}>Vault ▸</Link>
+                        </div>
+                        {(workspaceOverview?.recent_documents || []).length === 0 ? (
+                          <div style={{ fontSize: '0.76rem', color: 'var(--text-2)' }}>
+                            No documents uploaded yet. <Link to="/upload" style={{ color: 'var(--primary)', fontWeight: 700 }}>Upload your first certificate ▸</Link>
                           </div>
-                          {cat.prompts.map((p) => (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => executeStreamingTurn(p)}
+                        ) : (
+                          workspaceOverview.recent_documents.slice(0, 3).map((doc) => (
+                            <Link
+                              key={doc.id}
+                              to={`/certificates/${doc.id}`}
                               style={{
-                                textAlign: 'left',
-                                padding: '7px 9px',
-                                borderRadius: '9px',
-                                border: '1px solid var(--border-subtle)',
-                                background: 'var(--surface-2)',
-                                color: 'var(--text-1)',
-                                fontSize: '0.77rem',
-                                cursor: 'pointer',
-                                transition: 'background 0.15s',
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+                                padding: '6px 9px', borderRadius: '9px', background: 'rgba(255,255,255,0.72)',
+                                border: '1px solid rgba(38,58,48,0.08)', color: 'var(--text-1)', textDecoration: 'none', fontSize: '0.76rem', fontWeight: 600,
                               }}
                             >
-                              {p}
-                            </button>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                                <FileText size={13} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{doc.title}</span>
+                              </span>
+                              <span style={{ fontSize: '0.66rem', color: doc.is_confirmed ? 'var(--success)' : 'var(--warn)', flexShrink: 0 }}>
+                                {doc.is_confirmed ? 'Confirmed' : 'Review'}
+                              </span>
+                            </Link>
+                          ))
+                        )}
+                      </div>
+
+                      {/* Card 2: Academic / Resume Context Card */}
+                      <div style={whiteCard}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-1)' }}>
+                          <span>Academic & Resume Context</span>
+                          <Link to="/analytics" style={{ color: 'var(--primary)', fontSize: '0.71rem', textDecoration: 'none', fontWeight: 700 }}>Analytics ▸</Link>
+                        </div>
+                        {workspaceOverview?.latest_academic ? (
+                          <div style={{ fontSize: '0.77rem', color: 'var(--text-2)', lineHeight: 1.45 }}>
+                            Latest: <strong>{workspaceOverview.latest_academic.semester}</strong> • SGPA{' '}
+                            <strong>{workspaceOverview.latest_academic.sgpa ?? 'N/A'}</strong> ({workspaceOverview.latest_academic.marksheets_count} marksheet(s))
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '0.76rem', color: 'var(--text-3)' }}>Upload a university marksheet to unlock SGPA & subject charts.</div>
+                        )}
+                        {(workspaceOverview?.recent_resumes || []).length > 0 ? (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-2)', paddingTop: '4px', borderTop: '1px solid var(--border-subtle)' }}>
+                            Resume Studio: <strong>{workspaceOverview.recent_resumes[0].title}</strong>
+                          </div>
+                        ) : (
+                          <button type="button" onClick={() => executePrompt('Prepare an SDE resume using my evidence')} className="ei-btn-soft" style={{ height: '30px', fontSize: '0.74rem', marginTop: '4px' }}>
+                            Build SDE Resume Draft
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 4 Core Capability Pillars */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
+                      {CAPABILITY_PILLARS.map((cap) => {
+                        const Icon = cap.icon
+                        return (
+                          <button
+                            key={cap.key}
+                            type="button"
+                            onClick={() => {
+                              setSelectedMode(cap.key)
+                              executePrompt(cap.prompt)
+                            }}
+                            style={{
+                              ...whiteCard,
+                              textAlign: 'left',
+                              cursor: 'pointer',
+                              transition: 'transform 0.15s ease, border-color 0.15s ease',
+                            }}
+                          >
+                            <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: cap.tint, color: cap.ink, display: 'grid', placeItems: 'center' }}>
+                              <Icon size={14} />
+                            </div>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-1)' }}>{cap.title}</div>
+                            <div style={{ fontSize: '0.73rem', color: 'var(--text-2)', lineHeight: 1.4 }}>{cap.desc}</div>
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {/* Real My Tasks / Action Items Panel (Matching Reference Bottom Card) */}
+                    <div style={whiteCard}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-1)' }}>
+                          <CheckSquare size={14} style={{ color: 'var(--primary)' }} />
+                          <span>My Workspace Tasks ({filteredTasks.length})</span>
+                        </div>
+                        <input
+                          value={taskSearch}
+                          onChange={(e) => setTaskSearch(e.target.value)}
+                          placeholder="Filter real tasks..."
+                          style={{
+                            padding: '4px 10px', borderRadius: '999px', border: '1px solid var(--border)',
+                            background: 'var(--surface-1)', color: 'var(--text-1)', fontSize: '0.73rem', outline: 'none',
+                          }}
+                        />
+                      </div>
+
+                      {filteredTasks.length === 0 ? (
+                        <div style={{ fontSize: '0.76rem', color: 'var(--text-3)' }}>
+                          No pending reviews or unaddressed tasks found across your uploaded records.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          {filteredTasks.slice(0, 4).map((t) => (
+                            <div
+                              key={t.id}
+                              style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap',
+                                padding: '6px 9px', borderRadius: '10px', background: 'var(--surface-1)', border: '1px solid var(--border-subtle)',
+                              }}
+                            >
+                              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-1)' }}>{t.title}</span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <span style={{ fontSize: '0.67rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: t.priority === 'High' ? 'var(--danger-soft)' : 'var(--sky-soft)', color: t.priority === 'High' ? 'var(--coral-ink)' : 'var(--sky-ink)' }}>
+                                  {t.status}
+                                </span>
+                                {t.prompt && (
+                                  <button
+                                    type="button"
+                                    onClick={() => executePrompt(t.prompt)}
+                                    style={{ border: 'none', background: 'var(--mint-pale)', color: 'var(--text-on-mint)', borderRadius: '7px', padding: '3px 8px', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer' }}
+                                  >
+                                    Analyze ▸
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                           ))}
                         </div>
+                      )}
+                    </div>
+
+                    {/* Quick Suggested Prompt Pills */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '7px' }}>
+                      {SUGGESTED_PROMPTS.map((sp) => (
+                        <button
+                          key={sp}
+                          type="button"
+                          onClick={() => executePrompt(sp)}
+                          style={{
+                            padding: '6px 12px', borderRadius: '999px', border: '1px solid var(--border)',
+                            background: 'var(--surface-2)', color: 'var(--text-1)', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer',
+                          }}
+                        >
+                          {sp} ↗
+                        </button>
                       ))}
                     </div>
                   </div>
-                </ThreadPrimitive.Empty>
+                )}
 
-                <ThreadPrimitive.Messages
-                  components={{
-                    UserMessage: () => (
-                      <UserThreadMessage
-                        copiedId={copiedId}
-                        onCopy={(id, txt) => {
-                          navigator.clipboard.writeText(txt)
-                          setCopiedId(id)
-                          toast.success('Copied')
-                          setTimeout(() => setCopiedId(null), 1500)
-                        }}
-                        onEditSubmit={(id, newText) => executeStreamingTurn(newText, { edit_message_id: id })}
-                        onDelete={async (id) => {
-                          await api.deleteAiMessage(id)
-                          setMessages((prev) => prev.filter((m) => m.id !== id))
-                        }}
-                      />
-                    ),
-                    AssistantMessage: () => (
-                      <AssistantThreadMessage
-                        copiedId={copiedId}
-                        onCopy={(id, txt) => {
-                          navigator.clipboard.writeText(txt)
-                          setCopiedId(id)
-                          toast.success('Copied response')
-                          setTimeout(() => setCopiedId(null), 1500)
-                        }}
-                        onRegenerate={(asstId) => {
-                          const idx = messages.findIndex((m) => m.id === asstId)
-                          const prevUser = [...messages.slice(0, idx)].reverse().find((m) => m.role === 'user')
-                          if (prevUser) executeStreamingTurn(prevUser.content, { regenerate_message_id: asstId })
-                        }}
-                        onRetry={(asstId) => {
-                          const idx = messages.findIndex((m) => m.id === asstId)
-                          const prevUser = [...messages.slice(0, idx)].reverse().find((m) => m.role === 'user')
-                          if (prevUser) executeStreamingTurn(prevUser.content)
-                        }}
-                        onContinue={() => executeStreamingTurn('Continue your previous answer cleanly without repeating completed points.')}
-                        onFeedback={async (id, fb) => {
-                          await api.setAiMessageFeedback(id, fb)
-                          setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, feedback: fb } : m)))
-                        }}
-                        onSpeak={handleSpeak}
-                        speakingId={speakingId}
-                        onFollowupClick={(q) => executeStreamingTurn(q)}
-                      />
-                    ),
-                  }}
-                />
-              </ThreadPrimitive.Viewport>
+                {/* ACTIVE CHAT THREAD VIA @assistant-ui/react */}
+                {centerView === 'chat' && sdkMessages.length > 0 && (
+                  <ThreadPrimitive.Viewport style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <ThreadPrimitive.Messages
+                      components={{
+                        UserMessage: () => (
+                          <UserThreadMessage
+                            copiedId={copiedId}
+                            onCopy={(id, txt) => {
+                              navigator.clipboard.writeText(txt)
+                              setCopiedId(id)
+                              toast.success('Copied')
+                              setTimeout(() => setCopiedId(null), 1500)
+                            }}
+                            onEditSubmit={(id, newText) => executePrompt(newText, { edit_message_id: id })}
+                            onDelete={async (id) => {
+                              await api.deleteAiMessage(id)
+                              setSdkMessages((prev) => prev.filter((m) => m.id !== id))
+                            }}
+                          />
+                        ),
+                        AssistantMessage: () => (
+                          <AssistantThreadMessage
+                            activeStatus={sdkStatus}
+                            isLast={true}
+                            copiedId={copiedId}
+                            onCopy={(id, txt) => {
+                              navigator.clipboard.writeText(txt)
+                              setCopiedId(id)
+                              toast.success('Copied response')
+                              setTimeout(() => setCopiedId(null), 1500)
+                            }}
+                            onSaveResponse={handleSaveResponse}
+                            onRegenerate={(asstId) => {
+                              const idx = sdkMessages.findIndex((m) => m.id === asstId)
+                              const prevUser = [...sdkMessages.slice(0, idx)].reverse().find((m) => m.role === 'user')
+                              const prevTxt = prevUser?.parts?.filter((p) => p.type === 'text').map((p) => p.text).join('') || ''
+                              if (prevTxt) executePrompt(prevTxt, { regenerate_message_id: asstId })
+                            }}
+                            onRetry={(asstId) => {
+                              const idx = sdkMessages.findIndex((m) => m.id === asstId)
+                              const prevUser = [...sdkMessages.slice(0, idx)].reverse().find((m) => m.role === 'user')
+                              const prevTxt = prevUser?.parts?.filter((p) => p.type === 'text').map((p) => p.text).join('') || ''
+                              if (prevTxt) executePrompt(prevTxt)
+                            }}
+                            onContinue={() => executePrompt('Continue your previous answer concisely without repeating completed sections.')}
+                            onFeedback={async (id, fb) => {
+                              await api.setAiMessageFeedback(id, fb)
+                              setSdkMessages((prev) => prev.map((m) => (m.id === id ? { ...m, metadata: { ...(m.metadata || {}), feedback: fb } } : m)))
+                            }}
+                            onSpeak={handleSpeak}
+                            speakingId={speakingId}
+                            onFollowupClick={(q) => executePrompt(q)}
+                            onResolveApproval={handleResolveApproval}
+                          />
+                        ),
+                      }}
+                    />
+                  </ThreadPrimitive.Viewport>
+                )}
+              </div>
 
-              {/* ADVANCED COMPOSER AREA */}
-              <div style={{ padding: '12px 16px 14px', borderTop: '1px solid var(--border)', background: 'var(--surface-1)' }}>
-                {/* Pending Attachment Chips */}
-                {pendingAttachments.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '9px' }}>
+              {/* PROMINENT FLOATING COMPOSER (Ref Image Aesthetic) */}
+              <div style={{ padding: '10px 18px 14px', borderTop: '1px solid var(--border)', background: 'var(--surface-1)', position: 'relative' }}>
+                {/* Referenced Document Chips + Pending Attachment Chips */}
+                {(pendingAttachments.length > 0 || mentionedDocIds.length > 0) && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px', marginBottom: '8px' }}>
+                    {mentionedDocIds.map((did) => {
+                      const doc = (workspaceOverview?.all_selectable_documents || []).find((d) => d.id === did)
+                      return (
+                        <span key={did} style={chipPill}>
+                          <AtSign size={11} style={{ color: 'var(--primary)' }} />
+                          <span>{doc?.title || 'Document'}</span>
+                          <button type="button" onClick={() => setMentionedDocIds((p) => p.filter((x) => x !== did))} style={chipCloseBtn}>
+                            <X size={11} />
+                          </button>
+                        </span>
+                      )
+                    })}
                     {pendingAttachments.map((att) => (
-                      <div
-                        key={att.tempId}
-                        style={{
-                          display: 'inline-flex', alignItems: 'center', gap: '7px',
-                          padding: '5px 10px', borderRadius: '10px',
-                          border: `1px solid ${att.error ? 'var(--danger)' : 'var(--border-strong)'}`,
-                          background: att.error ? 'var(--danger-soft)' : 'var(--surface-2)', fontSize: '0.75rem', color: 'var(--text-1)',
-                        }}
-                      >
-                        {att.uploading ? <Loader2 size={12} className="animate-spin" /> : att.error ? <AlertTriangle size={12} style={{ color: '#fca5a5' }} /> : <FileText size={12} style={{ color: '#5EBE97' }} />}
+                      <span key={att.tempId} style={{ ...chipPill, borderColor: att.error ? 'var(--danger)' : 'var(--border-strong)' }}>
+                        {att.uploading ? <Loader2 size={11} className="animate-spin" /> : att.error ? <AlertTriangle size={11} style={{ color: 'var(--danger)' }} /> : <FileText size={11} style={{ color: 'var(--success)' }} />}
                         <span>{att.filename} ({Math.max(1, Math.round((att.file_size || 0) / 1024))} KB)</span>
-                        {att.error && <span style={{ color: '#fca5a5' }}>• {att.error}</span>}
-                        <button
-                          type="button"
-                          onClick={() => setPendingAttachments((p) => p.filter((x) => x.tempId !== att.tempId))}
-                          style={{ background: 'none', border: 'none', color: 'var(--text-3)', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
-                          title="Remove attachment"
-                        >
-                          <X size={12} />
+                        <button type="button" onClick={() => setPendingAttachments((p) => p.filter((x) => x.tempId !== att.tempId))} style={chipCloseBtn}>
+                          <X size={11} />
                         </button>
-                      </div>
+                      </span>
                     ))}
+                  </div>
+                )}
+
+                {/* Existing Document @ Tag Picker Popover */}
+                {showDocPicker && (
+                  <div
+                    style={{
+                      position: 'absolute', bottom: '86px', left: '18px', zIndex: 40,
+                      width: '320px', maxHeight: '240px', overflowY: 'auto',
+                      background: 'var(--surface-2)', border: '1px solid var(--border-strong)',
+                      borderRadius: '14px', padding: '8px', boxShadow: 'var(--shadow-elevated)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.73rem', fontWeight: 700, padding: '4px 6px', color: 'var(--text-1)' }}>
+                      <span>Reference Uploaded Document (@)</span>
+                      <button type="button" onClick={() => setShowDocPicker(false)} style={chipCloseBtn}><X size={13} /></button>
+                    </div>
+                    {(workspaceOverview?.all_selectable_documents || []).length === 0 ? (
+                      <div style={{ padding: '10px', fontSize: '0.75rem', color: 'var(--text-3)' }}>No uploaded documents yet.</div>
+                    ) : (
+                      (workspaceOverview?.all_selectable_documents || []).map((d) => {
+                        const checked = mentionedDocIds.includes(d.id)
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => {
+                              setMentionedDocIds((p) => (checked ? p.filter((x) => x !== d.id) : [...p, d.id]))
+                              setShowDocPicker(false)
+                            }}
+                            style={{
+                              width: '100%', textAlign: 'left', padding: '6px 8px', borderRadius: '8px',
+                              border: 'none', background: checked ? 'var(--mint-pale)' : 'transparent',
+                              color: 'var(--text-1)', fontSize: '0.76rem', cursor: 'pointer', display: 'flex', justifyContent: 'space-between',
+                            }}
+                          >
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.title}</span>
+                            <span style={{ fontSize: '0.67rem', color: 'var(--text-3)' }}>{d.document_type}</span>
+                          </button>
+                        )
+                      })
+                    )}
                   </div>
                 )}
 
@@ -1140,10 +1581,11 @@ export default function AIAssistant() {
                     display: 'flex',
                     alignItems: 'flex-end',
                     gap: '8px',
-                    padding: '8px 10px',
-                    borderRadius: '14px',
+                    padding: '9px 12px',
+                    borderRadius: '18px',
                     border: '1px solid var(--border-strong)',
                     background: 'var(--surface-2)',
+                    boxShadow: 'var(--shadow-elevated)',
                   }}
                 >
                   <input
@@ -1158,22 +1600,14 @@ export default function AIAssistant() {
                     }}
                   />
 
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    style={composerToolBtn}
-                    title="Attach PDF, DOCX, TXT, or Image"
-                  >
-                    <Paperclip size={16} />
+                  <button type="button" onClick={() => fileInputRef.current?.click()} style={composerToolBtn} title="Attach PDF, DOCX, TXT, or Image">
+                    <Paperclip size={15} />
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={toggleVoiceInput}
-                    style={{ ...composerToolBtn, color: dictating ? '#5EBE97' : 'var(--text-2)' }}
-                    title={dictating ? 'Stop voice dictation' : 'Voice dictation'}
-                  >
-                    {dictating ? <MicOff size={16} /> : <Mic size={16} />}
+                  <button type="button" onClick={() => setShowDocPicker((p) => !p)} style={{ ...composerToolBtn, color: showDocPicker ? 'var(--primary)' : 'var(--text-2)' }} title="Tag existing uploaded document (@)">
+                    <AtSign size={15} />
+                  </button>
+                  <button type="button" onClick={toggleVoiceInput} style={{ ...composerToolBtn, color: dictating ? 'var(--primary)' : 'var(--text-2)' }} title="Voice dictation">
+                    {dictating ? <MicOff size={15} /> : <Mic size={15} />}
                   </button>
 
                   <ComposerPrimitive.Input
@@ -1186,7 +1620,7 @@ export default function AIAssistant() {
                         handleFilesSelected(files)
                       }
                     }}
-                    placeholder="Ask anything about your marksheets, certificates, skills, resume, or drop a file... (Enter to send, Shift+Enter newline)"
+                    placeholder="Ask anything about your documents, academics or career... Use @ to tag a document"
                     rows={1}
                     maxRows={6}
                     style={{
@@ -1206,50 +1640,56 @@ export default function AIAssistant() {
                     <ComposerPrimitive.Cancel
                       style={{
                         display: 'inline-flex', alignItems: 'center', gap: '5px',
-                        padding: '8px 14px', borderRadius: '10px', border: '1px solid rgba(239,68,68,0.5)',
-                        background: 'rgba(185, 28, 28, 0.75)', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer',
+                        padding: '8px 14px', borderRadius: '11px', border: '1px solid var(--danger)',
+                        background: 'var(--danger)', color: '#fff', fontWeight: 700, fontSize: '0.79rem', cursor: 'pointer',
                       }}
                     >
-                      <Square size={13} /> Stop
+                      <Square size={12} /> Stop
                     </ComposerPrimitive.Cancel>
                   ) : (
                     <ComposerPrimitive.Send
                       style={{
-                        display: 'inline-flex', alignItems: 'center', gap: '6px',
-                        padding: '8px 14px', borderRadius: '10px', border: '1px solid #5EBE97',
-                        background: 'linear-gradient(135deg, #2E7D5B, #174D38)', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer',
+                        display: 'inline-flex', alignItems: 'center', gap: '5px',
+                        padding: '8px 14px', borderRadius: '11px', border: '1px solid #174D38',
+                        background: 'linear-gradient(135deg, #2E7D5B, #174D38)', color: '#fff', fontWeight: 700, fontSize: '0.79rem', cursor: 'pointer',
                       }}
                     >
-                      <Send size={14} /> Send
+                      <Send size={13} /> Send
                     </ComposerPrimitive.Send>
                   )}
                 </ComposerPrimitive.Root>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '0.68rem', color: 'var(--text-3)' }}>
-                  <span>Shortcuts: Enter Send • Shift+Enter New line • Esc Stop • Ctrl+K Search • Ctrl+Shift+O New Chat</span>
-                  <span>Answers grounded strictly in your verified CertiNexus data</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '0.67rem', color: 'var(--text-3)' }}>
+                  <span>Enter Send • Shift+Enter New line • ⌘/Ctrl+K Command Bar • Esc Stop</span>
+                  <span>Strict evidence mode • Never invents grades or credentials</span>
                 </div>
               </div>
             </ThreadPrimitive.Root>
           </AssistantRuntimeProvider>
         </section>
 
-        {/* RIGHT CONTEXT, SETTINGS & DIAGNOSTICS PANEL */}
+        {/* RIGHT CONTEXT, SETTINGS & METRICS PANEL */}
         {rightOpen && (
           <RightContextAndSettingsPanel
             user={user}
             activeConversation={activeConvMeta}
+            activeTab={rightTab}
+            onTabChange={setRightTab}
             citations={activeCitations}
             toolEvents={activeTools}
+            approvals={approvals}
+            onResolveApproval={handleResolveApproval}
             attachments={attachments}
             summary={summary}
             modelsCatalog={modelsCatalog}
+            modes={modesList}
             aiSettings={aiSettings}
             onSaveSettings={async (patch) => {
               const updated = await api.updateAiSettings(patch)
               setAiSettings(updated)
               if (patch.default_provider) setSelectedProvider(patch.default_provider)
               if (patch.default_model) setSelectedModel(patch.default_model)
+              if (patch.default_mode) setSelectedMode(patch.default_mode)
               toast.success('AI setting saved')
             }}
             memories={memories}
@@ -1269,7 +1709,7 @@ export default function AIAssistant() {
           width: 100%;
           height: calc(100vh - 118px);
           min-height: 580px;
-          padding-bottom: 12px;
+          padding-bottom: 10px;
         }
         .ai-workspace-grid {
           display: grid;
@@ -1290,12 +1730,41 @@ export default function AIAssistant() {
   )
 }
 
+export default function AIAssistant() {
+  return (
+    <AgentWorkspaceProvider>
+      <AIAssistantWorkspaceInner />
+    </AgentWorkspaceProvider>
+  )
+}
+
+const whiteCard = {
+  background: 'var(--surface-2)',
+  border: '1px solid var(--border)',
+  borderRadius: '16px',
+  padding: '13px 15px',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '7px',
+  boxShadow: 'var(--shadow-card)',
+}
+
+const emptyCard = {
+  background: 'var(--surface-2)',
+  border: '1px dashed var(--border-strong)',
+  borderRadius: '14px',
+  padding: '22px',
+  textAlign: 'center',
+  fontSize: '0.82rem',
+  color: 'var(--text-2)',
+}
+
 const hdrIconBtn = {
   width: '32px',
   height: '32px',
   borderRadius: '9px',
   border: '1px solid var(--border)',
-  background: 'var(--surface-2)',
+  background: 'var(--surface-1)',
   color: 'var(--text-1)',
   display: 'inline-flex',
   alignItems: 'center',
@@ -1303,12 +1772,27 @@ const hdrIconBtn = {
   cursor: 'pointer',
 }
 
-const composerToolBtn = {
-  width: '34px',
-  height: '34px',
+const hdrPillBtn = {
+  height: '30px',
+  padding: '0 10px',
   borderRadius: '9px',
   border: '1px solid var(--border)',
-  background: 'var(--surface-soft)',
+  background: 'var(--surface-1)',
+  color: 'var(--text-2)',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '5px',
+  fontSize: '0.73rem',
+  fontWeight: 700,
+  cursor: 'pointer',
+}
+
+const composerToolBtn = {
+  width: '32px',
+  height: '32px',
+  borderRadius: '9px',
+  border: '1px solid var(--border)',
+  background: 'var(--surface-1)',
   color: 'var(--text-2)',
   display: 'inline-flex',
   alignItems: 'center',
@@ -1330,15 +1814,37 @@ const msgActionBtn = {
   cursor: 'pointer',
 }
 
+const chipPill = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  padding: '4px 10px',
+  borderRadius: '999px',
+  border: '1px solid var(--border)',
+  background: 'var(--surface-2)',
+  color: 'var(--text-1)',
+  fontSize: '0.73rem',
+  fontWeight: 600,
+}
+
+const chipCloseBtn = {
+  background: 'none',
+  border: 'none',
+  color: 'var(--text-3)',
+  cursor: 'pointer',
+  padding: 0,
+  display: 'inline-flex',
+}
+
 const citeChipStyle = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: '5px',
   padding: '3px 9px',
   borderRadius: '8px',
-  border: '1px solid color-mix(in srgb, var(--lavender) 55%, var(--border))',
-  background: 'var(--ai-soft)',
-  color: 'var(--ai)',
+  border: '1px solid var(--border-strong)',
+  background: 'var(--surface-soft)',
+  color: 'var(--text-1)',
   fontSize: '0.71rem',
   fontWeight: 600,
   textDecoration: 'none',

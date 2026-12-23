@@ -12,7 +12,7 @@ import {
   Undo2, Redo2, Download, FileText, LayoutTemplate, Sparkles,
   History, CheckCircle2, Loader2, AlertTriangle, Maximize2, X,
   ZoomIn, ZoomOut, ChevronLeft, ChevronRight, BookmarkCheck, Mail, Eye,
-  LayoutGrid, Wrench, MoreVertical
+  LayoutGrid, Wrench, MoreVertical, Plus, Minus
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../lib/api.js'
@@ -117,8 +117,8 @@ export default function ResumeBuilder() {
     if (!previewWrapRef.current) return
     const updateFit = () => {
       if (!previewWrapRef.current) return
-      const avail = previewWrapRef.current.clientWidth - 36
-      const paperW = activeResume?.page_size === 'Letter' ? 816 : 794
+      const avail = previewWrapRef.current.clientWidth - 54
+      const paperW = (activeResume?.page_size === 'Letter' || activeResume?.page_size === 'Legal') ? 816 : 794
       const ratio = Math.max(0.42, Math.min(1.05, avail / paperW))
       setFitScale(Number(ratio.toFixed(2)))
     }
@@ -311,6 +311,38 @@ export default function ResumeBuilder() {
     }
   }
 
+  const handleArchiveResume = async (id, archive) => {
+    try {
+      const updated = await api.updateResume(id, { status: archive ? 'Archived' : 'Draft' })
+      setResumes((prev) => prev.map((r) => (r.id === id ? updated : r)))
+      if (activeResume?.id === id) {
+        setActiveResume((cur) => ({ ...cur, status: updated.status }))
+      }
+      toast.success(archive ? 'Resume archived' : 'Resume restored from archive')
+    } catch (err) {
+      toast.error(err.message || 'Could not update archive status')
+    }
+  }
+
+  const handleSetDefaultResume = async (id, isDefault) => {
+    try {
+      const updated = await api.updateResume(id, { is_master: isDefault })
+      setResumes((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? updated
+            : (isDefault ? { ...r, is_master: false } : r)
+        )
+      )
+      if (activeResume?.id === id) {
+        setActiveResume((cur) => ({ ...cur, is_master: updated.is_master }))
+      }
+      toast.success(isDefault ? 'Marked as Default Resume' : 'Unset default resume')
+    } catch (err) {
+      toast.error(err.message || 'Could not set default resume')
+    }
+  }
+
   const handleExportResume = async (resumeOrId, format = 'pdf', explicitTitle) => {
     const id = typeof resumeOrId === 'string' ? resumeOrId : resumeOrId?.id
     const targetObj = id === activeResume?.id ? activeResume : resumes.find((r) => r.id === id)
@@ -446,7 +478,7 @@ export default function ResumeBuilder() {
   }
 
   const validationWarnings = useMemo(() => validateResumeLayout(activeResume), [activeResume])
-  const totalPages = Math.max(computedPages || 1, activeResume?.page_count || 1)
+  const totalPages = Math.max(1, computedPages || 1)
 
   return (
     <div className="resume-studio-root" style={{ width: '100%', paddingBottom: '48px' }}>
@@ -469,6 +501,8 @@ export default function ResumeBuilder() {
           onRenameResume={handleRenameResume}
           onDuplicateResume={handleDuplicateResume}
           onDeleteResume={handleDeleteResume}
+          onArchiveResume={handleArchiveResume}
+          onSetDefaultResume={handleSetDefaultResume}
           onExportResume={handleExportResume}
           onSwitchTemplateForResume={handleSwitchTemplateFromDashboard}
         />
@@ -497,7 +531,7 @@ export default function ResumeBuilder() {
 
       {/* VIEW 4: SPLIT LIVE RESUME EDITOR */}
       {view === 'editor' && activeResume && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div className="rs-editor-shell">
           {/* Unsaved local draft recovery bar */}
           {recoverableDraft && (
             <div
@@ -542,12 +576,12 @@ export default function ResumeBuilder() {
             </div>
           )}
 
-          {/* Top Sticky FlowCV Workspace Toolbar */}
+          {/* Top FlowCV Workspace Toolbar (Docked cleanly above split panes — zero overlap) */}
           <div
             style={{
-              position: 'sticky',
-              top: '74px',
-              zIndex: 40,
+              flexShrink: 0,
+              position: 'relative',
+              zIndex: 30,
               background: 'var(--surface-glass)',
               backdropFilter: 'blur(20px)',
               border: '1px solid var(--border)',
@@ -814,7 +848,9 @@ export default function ResumeBuilder() {
                 {editorTab === 'ai' && (
                   <AIAssistantAndATSPanel
                     resume={activeResume}
+                    resumes={resumes}
                     onUpdateSummary={(summary_text) => applyResumeChange((p) => ({ ...p, summary_text }))}
+                    onUpdateSections={(sections) => applyResumeChange((p) => ({ ...p, sections }))}
                   />
                 )}
 
@@ -886,7 +922,7 @@ export default function ResumeBuilder() {
                   </button>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     disabled={activePage <= 1}
@@ -908,6 +944,64 @@ export default function ResumeBuilder() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => {
+                      const nextExtra = Math.max(0, Number(activeResume?.settings?.extra_pages || 0)) + 1
+                      applyResumeChange((p) => ({
+                        ...p,
+                        settings: { ...(p.settings || {}), extra_pages: nextExtra },
+                      }))
+                      setActivePage(totalPages + 1)
+                      toast.success('Added new A4 page')
+                    }}
+                    title="Add a new page"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '4px 9px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--primary)',
+                      background: 'rgba(94, 190, 151, 0.14)',
+                      color: 'var(--primary-hi)',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Plus size={12} /> Add Page
+                  </button>
+                  {Number(activeResume?.settings?.extra_pages || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextExtra = Math.max(0, Number(activeResume?.settings?.extra_pages || 0) - 1)
+                        applyResumeChange((p) => ({
+                          ...p,
+                          settings: { ...(p.settings || {}), extra_pages: nextExtra },
+                        }))
+                        setActivePage((pg) => Math.max(1, Math.min(pg, totalPages - 1)))
+                        toast.success('Removed extra page')
+                      }}
+                      title="Remove added blank page"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                        padding: '4px 8px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border)',
+                        background: 'transparent',
+                        color: 'var(--text-2)',
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Minus size={12} /> Remove Page
+                    </button>
+                  )}
+                  <button
+                    type="button"
                     onClick={() => setFullscreenPreview(true)}
                     style={miniIconBtn}
                     title="Full screen preview"
@@ -921,6 +1015,7 @@ export default function ResumeBuilder() {
               {validationWarnings.length > 0 && (
                 <div
                   style={{
+                    flexShrink: 0,
                     background: 'rgba(245, 185, 66, 0.1)',
                     border: '1px solid rgba(245, 185, 66, 0.35)',
                     borderRadius: '12px',
@@ -942,14 +1037,16 @@ export default function ResumeBuilder() {
 
               {/* Live Paper Stage */}
               <div
+                className="rs-paper-stage"
                 style={{
                   background: 'rgba(6, 17, 13, 0.55)',
                   border: '1px solid var(--border)',
                   borderRadius: '18px',
                   padding: '18px',
-                  overflowX: 'auto',
+                  overflow: 'auto',
                   display: 'flex',
                   justifyContent: 'center',
+                  alignItems: 'flex-start',
                 }}
               >
                 <ResumeDocumentPreview
@@ -1004,7 +1101,7 @@ export default function ResumeBuilder() {
       {modal?.type === 'scratch' && (
         <StartFromScratchModal
           templates={templates}
-          initialTemplateId={modal.templateId || 'modern_professional'}
+          initialTemplateId={modal.templateId || 'emerald_sidebar'}
           onClose={() => setModal(null)}
           onCreate={handleCreateResume}
         />
@@ -1027,28 +1124,49 @@ export default function ResumeBuilder() {
       )}
 
       <style>{`
+        .rs-editor-shell {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          height: calc(100vh - 122px);
+          min-height: 580px;
+        }
         .rs-split-workspace {
+          flex: 1;
+          min-height: 0;
           display: grid;
           grid-template-columns: minmax(430px, 1.04fr) minmax(380px, 0.96fr);
           gap: 18px;
-          align-items: start;
+          align-items: stretch;
         }
         .rs-left-pane {
+          height: 100%;
+          min-height: 0;
+          overflow-y: auto;
+          padding-right: 4px;
           display: flex;
           flex-direction: column;
           gap: 12px;
         }
         .rs-right-pane {
-          position: sticky;
-          top: 90px;
+          height: 100%;
+          min-height: 0;
           display: flex;
           flex-direction: column;
           gap: 10px;
+        }
+        .rs-paper-stage {
+          flex: 1;
+          min-height: 0;
         }
         .rs-mobile-switcher {
           display: none;
         }
         @media (max-width: 1080px) {
+          .rs-editor-shell {
+            height: auto;
+            min-height: 0;
+          }
           .rs-mobile-switcher {
             display: flex;
             gap: 8px;
@@ -1056,8 +1174,10 @@ export default function ResumeBuilder() {
           .rs-split-workspace {
             grid-template-columns: 1fr;
           }
+          .rs-left-pane,
           .rs-right-pane {
-            position: static;
+            height: auto;
+            overflow-y: visible;
           }
           .rs-hidden-mobile {
             display: none !important;

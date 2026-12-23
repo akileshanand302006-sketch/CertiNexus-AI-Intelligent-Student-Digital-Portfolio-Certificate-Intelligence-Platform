@@ -279,6 +279,56 @@ export default function SectionEditor({
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><input type="checkbox" checked={Boolean(personal.show_photo)} onChange={(e) => onUpdatePersonal({ ...personal, show_photo: e.target.checked })} /> Show Photo</label>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><input type="checkbox" checked={Boolean(personal.hide_phone)} onChange={(e) => onUpdatePersonal({ ...personal, hide_phone: e.target.checked })} /> Hide Phone</label>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><input type="checkbox" checked={Boolean(personal.hide_email)} onChange={(e) => onUpdatePersonal({ ...personal, hide_email: e.target.checked })} /> Hide Email</label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><input type="checkbox" checked={Boolean(personal.hide_location)} onChange={(e) => onUpdatePersonal({ ...personal, hide_location: e.target.checked })} /> Hide Location</label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><input type="checkbox" checked={Boolean(personal.hide_linkedin)} onChange={(e) => onUpdatePersonal({ ...personal, hide_linkedin: e.target.checked })} /> Hide LinkedIn</label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><input type="checkbox" checked={Boolean(personal.hide_github)} onChange={(e) => onUpdatePersonal({ ...personal, hide_github: e.target.checked })} /> Hide GitHub</label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><input type="checkbox" checked={Boolean(personal.hide_website)} onChange={(e) => onUpdatePersonal({ ...personal, hide_website: e.target.checked })} /> Hide Website</label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><input type="checkbox" checked={Boolean(personal.hide_portfolio)} onChange={(e) => onUpdatePersonal({ ...personal, hide_portfolio: e.target.checked })} /> Hide Portfolio</label>
+            </div>
+
+            {/* Additional Custom Links */}
+            <div style={{ paddingTop: '6px', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-2)' }}>Additional Links (Scholar, Kaggle, Dribbble, etc.)</span>
+                <button
+                  type="button"
+                  onClick={() => onUpdatePersonal({ ...personal, extra_links: [...(personal.extra_links || []), { label: '', url: '' }] })}
+                  style={{ background: 'none', border: 'none', color: 'var(--primary-hi)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  + Add Link
+                </button>
+              </div>
+              {(personal.extra_links || []).map((ex, lIdx) => (
+                <div key={lIdx} style={{ display: 'grid', gridTemplateColumns: '1fr 1.6fr auto', gap: '6px', alignItems: 'center' }}>
+                  <input
+                    value={ex.label || ''}
+                    onChange={(e) => {
+                      const next = [...(personal.extra_links || [])]
+                      next[lIdx] = { ...next[lIdx], label: e.target.value }
+                      onUpdatePersonal({ ...personal, extra_links: next })
+                    }}
+                    placeholder="Label (e.g., Kaggle)"
+                    style={inputCls}
+                  />
+                  <input
+                    value={ex.url || ''}
+                    onChange={(e) => {
+                      const next = [...(personal.extra_links || [])]
+                      next[lIdx] = { ...next[lIdx], url: e.target.value }
+                      onUpdatePersonal({ ...personal, extra_links: next })
+                    }}
+                    placeholder="https://..."
+                    style={inputCls}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onUpdatePersonal({ ...personal, extra_links: (personal.extra_links || []).filter((_, i) => i !== lIdx) })}
+                    style={{ padding: '6px', borderRadius: '8px', border: '1px solid var(--border)', background: 'none', color: '#F87171', cursor: 'pointer' }}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -338,7 +388,7 @@ export default function SectionEditor({
             {/* Expanded Card Content */}
             {isOpen && (
               <div style={{ padding: '12px 14px 14px', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '10px', background: 'var(--surface-glass)' }}>
-                {/* Section Heading Rename & Column Slot */}
+                {/* Section Heading Rename, Column Slot & Manual Page Break */}
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                   <input
                     value={sec.heading || ''}
@@ -355,15 +405,26 @@ export default function SectionEditor({
                       <Columns size={12} /> {sec.column_slot === 'sidebar' ? 'Sidebar' : 'Main'}
                     </button>
                   )}
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.73rem', color: 'var(--text-2)', cursor: 'pointer' }} title="Force this section onto a new page in Single-Column layout & PDF">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(sec.settings?.page_break_before)}
+                      onChange={(e) => patchSection(sec.id, { settings: { ...(sec.settings || {}), page_break_before: e.target.checked } })}
+                    />
+                    Page Break Before
+                  </label>
                 </div>
 
                 <ContextualWritingTipsBar sectionType={sec.section_type} />
 
                 {isSummary ? (
                   <>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.74rem', color: 'var(--text-3)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.74rem', color: 'var(--text-3)', flexWrap: 'wrap', gap: '6px' }}>
                       <span>{wordCount} words · {summaryText.length} chars</span>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <button type="button" onClick={() => onUpdateSummary(`${summaryText}${summaryText ? ' ' : ''}**bold**`)} title="Insert bold formatting (**text**)" style={{ padding: '3px 7px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}>B</button>
+                        <button type="button" onClick={() => onUpdateSummary(`${summaryText}${summaryText ? ' ' : ''}*italic*`)} title="Insert italic formatting (*text*)" style={{ padding: '3px 7px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', fontSize: '0.72rem', fontStyle: 'italic', cursor: 'pointer' }}>I</button>
+                        <button type="button" onClick={() => onUpdateSummary(`${summaryText}${summaryText ? ' ' : ''}[Portfolio](https://)`)} title="Insert link ([label](url))" style={{ padding: '3px 7px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', fontSize: '0.72rem', cursor: 'pointer' }}>Link</button>
                         <select value={aiTone} onChange={(e) => setAiTone(e.target.value)} style={{ padding: '4px 7px', borderRadius: '7px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', fontSize: '0.73rem' }}>
                           <option value="professional">Formal</option>
                           <option value="technical">Technical</option>
@@ -383,7 +444,7 @@ export default function SectionEditor({
                       rows={4}
                       value={summaryText}
                       onChange={(e) => onUpdateSummary(e.target.value)}
-                      placeholder="Concise career summary grounded in verified projects, internships, and academic focus..."
+                      placeholder="Concise career summary grounded in verified projects, internships, and academic focus (supports **bold**, *italic*, [links](url))..."
                       style={{ ...inputCls, lineHeight: 1.5 }}
                     />
                   </>
@@ -413,6 +474,11 @@ export default function SectionEditor({
                             <button type="button" onClick={() => setExpandedEntryId(isEntryOpen ? null : entry.id)} style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', color: 'var(--text-1)', fontWeight: 700, fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', padding: 0 }}>
                               {isEntryOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                               <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+                              {c.evidence_document_id && (
+                                <span title="Imported from CertiNexus verified portfolio record" style={{ flexShrink: 0, fontSize: '0.65rem', padding: '1px 6px', borderRadius: '999px', background: 'rgba(94,190,151,0.16)', color: 'var(--primary-hi)', fontWeight: 700 }}>
+                                  Evidence Linked
+                                </span>
+                              )}
                             </button>
                             <div style={{ display: 'flex', gap: '4px' }}>
                               <button type="button" onClick={() => handleMoveEntry(sec, eIdx, eIdx - 1)} disabled={eIdx === 0} style={{ background: 'none', border: 'none', color: 'var(--text-3)', opacity: eIdx === 0 ? 0.3 : 1, cursor: 'pointer' }}><ArrowUp size={12} /></button>

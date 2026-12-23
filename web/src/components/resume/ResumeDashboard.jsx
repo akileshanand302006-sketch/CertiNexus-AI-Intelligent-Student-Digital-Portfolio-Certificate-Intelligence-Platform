@@ -8,7 +8,7 @@ import { useState, useMemo } from 'react'
 import {
   Plus, Upload, Sparkles, LayoutTemplate, FileText, Download,
   Copy, Trash2, Edit3, Eye, GitBranch, MoreVertical, Search,
-  CheckCircle2, Clock, FileCheck, Mail
+  CheckCircle2, Clock, FileCheck, Mail, Archive, Star
 } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import ResumeDocumentPreview from './ResumeDocumentPreview.jsx'
@@ -18,6 +18,7 @@ const STATUS_BADGE = {
   'In Progress': { bg: 'var(--champagne-soft)', text: 'var(--champagne-ink)', border: 'color-mix(in srgb, var(--champagne) 48%, transparent)', icon: Edit3 },
   'Ready to Export': { bg: 'var(--mint-pale)', text: 'var(--text-on-mint)', border: 'color-mix(in srgb, var(--primary) 38%, transparent)', icon: CheckCircle2 },
   Exported: { bg: 'var(--sky-soft)', text: 'var(--sky-ink)', border: 'color-mix(in srgb, var(--info) 38%, transparent)', icon: FileCheck },
+  Archived: { bg: 'var(--surface-soft)', text: 'var(--text-3)', border: 'var(--border)', icon: Archive },
 }
 
 export default function ResumeDashboard({
@@ -36,6 +37,8 @@ export default function ResumeDashboard({
   onDeleteResume,
   onExportResume,
   onSwitchTemplateForResume,
+  onArchiveResume,
+  onSetDefaultResume,
 }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
@@ -47,7 +50,10 @@ export default function ResumeDashboard({
     return resumes.filter((r) => {
       const q = search.trim().toLowerCase()
       const matchesQ = !q || (r.title || '').toLowerCase().includes(q) || (r.target_role || '').toLowerCase().includes(q)
-      const matchesS = statusFilter === 'All' || r.status === statusFilter
+      const matchesS =
+        statusFilter === 'All'
+          ? r.status !== 'Archived'
+          : r.status === statusFilter
       return matchesQ && matchesS
     })
   }, [resumes, search, statusFilter])
@@ -142,7 +148,7 @@ export default function ResumeDashboard({
             }}
           >
             <LayoutTemplate size={15} />
-            Templates ({templates.length || 12})
+            Templates ({templates.length || 25})
           </button>
 
           <button
@@ -180,7 +186,7 @@ export default function ResumeDashboard({
           </div>
 
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {['All', 'Draft', 'In Progress', 'Ready to Export', 'Exported'].map((st) => {
+            {['All', 'Draft', 'In Progress', 'Ready to Export', 'Exported', 'Archived'].map((st) => {
               const active = statusFilter === st
               return (
                 <button
@@ -228,7 +234,7 @@ export default function ResumeDashboard({
             Your next opportunity starts with a strong resume.
           </h2>
           <p style={{ maxWidth: '540px', margin: 0, fontSize: '0.92rem', color: 'var(--text-2)' }}>
-            Start with one of 12 original ATS-ready templates, import an existing PDF/DOCX/image resume, or assemble verified achievements straight from your CertiNexus portfolio.
+            Start with one of 25 original ATS-ready templates, import an existing PDF/DOCX/image resume, or assemble verified achievements straight from your CertiNexus portfolio.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'center', marginTop: '8px' }}>
             <button
@@ -335,8 +341,13 @@ export default function ResumeDashboard({
                 <div style={{ padding: '15px 16px', display: 'flex', flexDirection: 'column', gap: '10px', flex: 1 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                     <div style={{ minWidth: 0 }}>
-                      <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 700, color: 'var(--text-1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {r.title}
+                      <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 700, color: 'var(--text-1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</span>
+                        {r.is_master && (
+                          <span title="Default Resume" style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '3px', padding: '2px 7px', borderRadius: '999px', fontSize: '0.66rem', fontWeight: 700, background: 'rgba(213, 183, 121, 0.2)', color: '#D5B779', border: '1px solid rgba(213, 183, 121, 0.4)' }}>
+                            <Star size={10} fill="#D5B779" /> Default
+                          </span>
+                        )}
                       </h3>
                       <div style={{ fontSize: '0.8rem', color: 'var(--primary-hi)', fontWeight: 500, marginTop: '2px' }}>
                         {r.target_role || 'General Role'} • {templateNameMap[r.template_id] || r.template_id}
@@ -367,11 +378,13 @@ export default function ResumeDashboard({
                         >
                           {[
                             { label: 'Preview Full Document', icon: Eye, action: () => setPreviewModal(r) },
+                            { label: r.is_master ? 'Unset Default Resume' : 'Set as Default Resume', icon: Star, action: () => onSetDefaultResume?.(r.id, !r.is_master) },
                             { label: 'Rename & Retarget', icon: Edit3, action: () => setRenaming({ id: r.id, title: r.title, target_role: r.target_role }) },
                             { label: 'Duplicate Resume', icon: Copy, action: () => onDuplicateResume(r.id, `${r.title} (Copy)`, r.target_role) },
                             { label: 'Create Tailored Version', icon: GitBranch, action: () => onDuplicateResume(r.id, `${r.title} — Tailored`, r.target_role) },
                             { label: 'Change Template', icon: LayoutTemplate, action: () => onSwitchTemplateForResume(r.id) },
                             { label: 'Export DOCX', icon: FileText, action: () => onExportResume(r, 'docx') },
+                            { label: r.status === 'Archived' ? 'Restore from Archive' : 'Archive Resume', icon: Archive, action: () => onArchiveResume?.(r.id, r.status !== 'Archived') },
                           ].map((item) => {
                             const IconC = item.icon
                             return (
@@ -402,8 +415,14 @@ export default function ResumeDashboard({
                     </DropdownMenu.Root>
                   </div>
 
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-3)', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                    <span>Modified: {r.updated_at ? new Date(r.updated_at).toLocaleDateString() : 'Just now'}</span>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-3)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Modified: {r.updated_at ? new Date(r.updated_at).toLocaleDateString() : 'Just now'}</span>
+                      <span style={{ fontWeight: 700, color: 'var(--primary-hi)' }}>{r.completion_pct ?? 0}% complete</span>
+                    </div>
+                    <div style={{ height: '4px', borderRadius: '999px', background: 'var(--surface-soft)', overflow: 'hidden' }}>
+                      <div style={{ width: `${Math.min(100, Math.max(0, r.completion_pct ?? 0))}%`, height: '100%', background: 'linear-gradient(90deg, #2E7D5B, #5EBE97)' }} />
+                    </div>
                     {r.last_exported_at && <span>Last exported: {new Date(r.last_exported_at).toLocaleDateString()}</span>}
                   </div>
 

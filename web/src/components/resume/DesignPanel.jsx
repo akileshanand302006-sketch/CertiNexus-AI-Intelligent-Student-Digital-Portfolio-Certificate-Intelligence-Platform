@@ -156,6 +156,64 @@ export default function DesignPanel({
   const patchNested = (key, patch) => onUpdateDesign({ ...design, [key]: { ...(design[key] || {}), ...patch } })
   const patchSettings = (patch) => onUpdateMeta?.({ settings: { ...settings, ...patch } })
 
+  const activeTplDef = templates.find((t) => t.id === resume?.template_id)?.template_definition || null
+  const handleResetCurrentSection = () => {
+    if (!activeTplDef) {
+      onResetDesign?.()
+      return
+    }
+    if (section === 'layout') {
+      patchDesign({
+        layout_mode: activeTplDef.layout_mode,
+        sidebar_side: activeTplDef.sidebar_side,
+        sidebar_width: activeTplDef.sidebar_width,
+        column_gap: activeTplDef.column_gap,
+        spacing: {
+          ...spacing,
+          top_margin: activeTplDef.spacing?.top_margin ?? 14,
+          bottom_margin: activeTplDef.spacing?.bottom_margin ?? 14,
+          left_margin: activeTplDef.spacing?.left_margin ?? 15,
+          right_margin: activeTplDef.spacing?.right_margin ?? 15,
+        },
+      })
+    } else if (section === 'font_size' || section === 'spacing') {
+      patchDesign({ typography: { ...(activeTplDef.typography || {}) }, spacing: { ...(activeTplDef.spacing || {}) } })
+    } else if (section === 'font') {
+      patchDesign({ fonts: { ...(activeTplDef.fonts || {}) } })
+    } else if (section === 'colors') {
+      patchDesign({ colors: { ...(activeTplDef.colors || {}) } })
+    } else if (section === 'headings') {
+      patchDesign({
+        heading_style: activeTplDef.heading_style,
+        heading_caps: activeTplDef.heading_caps,
+        heading_weight: activeTplDef.heading_weight,
+        show_dividers: activeTplDef.show_dividers,
+        show_heading_icons: false,
+      })
+    } else if (section === 'entries') {
+      patchDesign({
+        entry_layout: activeTplDef.entry_layout,
+        entry_subtitle_style: activeTplDef.entry_subtitle_style,
+        bullet_style: activeTplDef.bullet_style,
+        skills_display: activeTplDef.skills_display,
+        entry_divider: activeTplDef.entry_divider,
+      })
+    } else if (section === 'header') {
+      patchDesign({ header_layout: activeTplDef.header_layout })
+    } else if (section === 'photo') {
+      patchDesign({
+        photo_shape: activeTplDef.photo_shape,
+        photo_position: activeTplDef.photo_position,
+        photo_size: activeTplDef.photo_size,
+        photo_border: activeTplDef.photo_border,
+      })
+    } else {
+      onResetDesign?.()
+      return
+    }
+    toast.success(`Reset ${NAV_ITEMS.find((n) => n.id === section)?.label} settings to template default`)
+  }
+
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -181,7 +239,7 @@ export default function DesignPanel({
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '126px minmax(0, 1fr)', gap: '12px', alignItems: 'start' }}>
-      {/* Left 14-item Customization Rail (FlowCV reference) */}
+      {/* Left 14-item Customization Rail (docked inside non-overlapping left pane) */}
       <nav
         aria-label="Customization sections"
         style={{
@@ -192,8 +250,6 @@ export default function DesignPanel({
           borderRadius: '14px',
           background: 'var(--bg)',
           border: '1px solid var(--border)',
-          position: 'sticky',
-          top: '12px',
         }}
       >
         {NAV_ITEMS.map((item) => {
@@ -246,8 +302,11 @@ export default function DesignPanel({
                   <Redo2 size={13} />
                 </button>
               )}
-              <button type="button" onClick={onResetDesign} title="Restore template defaults" style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--danger)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <RotateCcw size={12} /> Reset
+              <button type="button" onClick={handleResetCurrentSection} title="Reset current customization tab" style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-2)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                Reset Tab
+              </button>
+              <button type="button" onClick={onResetDesign} title="Restore all template defaults" style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--danger)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <RotateCcw size={12} /> Reset All
               </button>
             </div>
           </div>
@@ -468,6 +527,10 @@ export default function DesignPanel({
                 <input type="checkbox" checked={design.show_dividers !== false} onChange={(e) => patchDesign({ show_dividers: e.target.checked })} />
                 Show section dividers
               </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-1)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={Boolean(design.show_heading_icons)} onChange={(e) => patchDesign({ show_heading_icons: e.target.checked })} />
+                Show section heading icons
+              </label>
             </>
           )}
 
@@ -538,9 +601,17 @@ export default function DesignPanel({
                   ['divider', 'Divider'],
                   ['link', 'Hyperlinks'],
                 ].map(([k, lbl]) => (
-                  <label key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 8px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--surface-glass)', fontSize: '0.74rem' }}>
-                    <span style={{ color: 'var(--text-2)' }}>{lbl}</span>
-                    <input type="color" value={colors[k] || '#174D38'} onChange={(e) => patchNested('colors', { [k]: e.target.value })} style={{ width: '24px', height: '20px', border: 'none', background: 'transparent', cursor: 'pointer' }} />
+                  <label key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '6px 8px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--surface-glass)', fontSize: '0.72rem' }}>
+                    <span style={{ color: 'var(--text-2)', fontWeight: 600 }}>{lbl}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <input
+                        type="text"
+                        value={colors[k] || '#174D38'}
+                        onChange={(e) => patchNested('colors', { [k]: e.target.value })}
+                        style={{ width: '64px', padding: '2px 5px', borderRadius: '5px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-1)', fontSize: '0.7rem', fontFamily: 'var(--font-code)' }}
+                      />
+                      <input type="color" value={/^#[0-9A-Fa-f]{6}$/.test(colors[k] || '') ? colors[k] : '#174D38'} onChange={(e) => patchNested('colors', { [k]: e.target.value })} style={{ width: '22px', height: '20px', border: 'none', background: 'transparent', cursor: 'pointer' }} />
+                    </div>
                   </label>
                 ))}
               </div>
@@ -638,6 +709,45 @@ export default function DesignPanel({
                 <span style={{ color: 'var(--text-2)' }}>Link Accent Color</span>
                 <input type="color" value={colors.link || colors.primary || '#174D38'} onChange={(e) => patchNested('colors', { link: e.target.value })} />
               </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', paddingTop: '4px' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-2)' }}>Header Link Order</div>
+                {(settings.link_order || ['linkedin', 'github', 'website', 'portfolio_url']).map((lk, idx, arr) => {
+                  const labels = { linkedin: 'LinkedIn', github: 'GitHub', website: 'Website', portfolio_url: 'CertiNexus Portfolio' }
+                  return (
+                    <div key={lk} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 8px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--surface-glass)', fontSize: '0.76rem' }}>
+                      <span style={{ color: 'var(--text-1)', fontWeight: 600 }}>{labels[lk] || lk}</span>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => {
+                            const next = [...arr]
+                            const [m] = next.splice(idx, 1)
+                            next.splice(idx - 1, 0, m)
+                            patchSettings({ link_order: next })
+                          }}
+                          style={{ padding: '2px', border: 'none', background: 'none', color: 'var(--text-2)', opacity: idx === 0 ? 0.3 : 1, cursor: 'pointer' }}
+                        >
+                          <ArrowUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === arr.length - 1}
+                          onClick={() => {
+                            const next = [...arr]
+                            const [m] = next.splice(idx, 1)
+                            next.splice(idx + 1, 0, m)
+                            patchSettings({ link_order: next })
+                          }}
+                          style={{ padding: '2px', border: 'none', background: 'none', color: 'var(--text-2)', opacity: idx === arr.length - 1 ? 0.3 : 1, cursor: 'pointer' }}
+                        >
+                          <ArrowDown size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
             </>
           )}
 

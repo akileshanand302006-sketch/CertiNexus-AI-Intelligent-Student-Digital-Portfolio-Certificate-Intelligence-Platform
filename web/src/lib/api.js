@@ -430,6 +430,32 @@ class ApiClient {
   deleteAiMemory(memId) { return this.request(`/chat/memory/${memId}`, { method: 'DELETE' }) }
   reindexAiRag() { return this.request('/chat/rag/reindex', { method: 'POST' }) }
   getAiObservability() { return this.request('/chat/observability') }
+  getAiWorkspaceOverview() { return this.request('/chat/workspace-overview') }
+  listAiApprovals(status = '') {
+    return this.request(`/chat/approvals${status ? `?status=${encodeURIComponent(status)}` : ''}`)
+  }
+  resolveAiApproval(approvalId, decision, approvalToken) {
+    return this.request(`/chat/approvals/${approvalId}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ decision, approval_token: approvalToken }),
+    })
+  }
+  listAiSavedPrompts() { return this.request('/chat/saved-prompts') }
+  saveAiPrompt(data) {
+    return this.request('/chat/saved-prompts', { method: 'POST', body: JSON.stringify(data) })
+  }
+  deleteAiPrompt(id) { return this.request(`/chat/saved-prompts/${id}`, { method: 'DELETE' }) }
+  listAiSavedResponses() { return this.request('/chat/saved-responses') }
+  saveAiResponse(data) {
+    return this.request('/chat/saved-responses', { method: 'POST', body: JSON.stringify(data) })
+  }
+  deleteAiResponse(id) { return this.request(`/chat/saved-responses/${id}`, { method: 'DELETE' }) }
+  shareAiConversation(convId, enabled) {
+    return this.request(`/chat/conversations/${convId}/share`, { method: 'POST', body: JSON.stringify({ enabled }) })
+  }
+  getSharedAiConversation(token) { return this.request(`/chat/shared/${encodeURIComponent(token)}`) }
+  evaluateAiRag() { return this.request('/chat/evaluate-rag', { method: 'POST' }) }
+  getAiSdkStreamUrl(convId) { return `${this.baseUrl}/chat/conversations/${convId}/ui-stream` }
 
   async streamAiMessage(convId, payload, { signal, onEvent } = {}) {
     const headers = { 'Content-Type': 'application/json' }

@@ -1,12 +1,17 @@
 /**
- * CertiNexus AI — Print-Ready Resume Document Renderer & Pagination Preview
- * Clean editorial paper surface (warm white paper, dark ink, zero app glass/borders).
- * Supports 12 template designs, 1/2 columns, custom margins, typography, headings,
- * clickable hyperlinks, and accurate multi-page pagination boundaries.
+ * CertiNexus AI — Print-Ready Fixed A4/Letter/Legal Resume Document Renderer & True Pagination
+ * Renders discrete fixed-dimension paper sheets (A4 794×1123px by default).
+ * - Stays strictly a single page when content fits.
+ * - Automatically paginates into discrete Page 2, Page 3... sheets only when content exceeds.
+ * - Honors manual Section Page Breaks and user-added Extra Pages ("+ Add Page").
+ * - Zero dangling scaled-container voids and 1:1 visual parity with ReportLab PDF export.
  */
 
-import { useEffect, useMemo } from 'react'
-import { Mail, Phone, MapPin, Globe, Briefcase, Code2, ExternalLink } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  Mail, Phone, MapPin, Globe, Briefcase, Code2, ExternalLink,
+  FileText, Award, GraduationCap, Wrench, Layers
+} from 'lucide-react'
 import { getFontCss } from './resumeConstants.js'
 
 const PAGE_DIMS = {
@@ -17,6 +22,19 @@ const PAGE_DIMS = {
 
 const GOOGLE_FONTS_URL =
   'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=Lato:wght@400;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Open+Sans:wght@400;600;700&family=Roboto:wght@400;500;700&family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:ital,wght@0,400;0,700;1,400&display=swap'
+
+const HEADING_ICONS = {
+  summary: FileText,
+  experience: Briefcase,
+  internships: Briefcase,
+  education: GraduationCap,
+  projects: Code2,
+  skills: Wrench,
+  certifications: Award,
+  achievements: Award,
+  awards: Award,
+  languages: Globe,
+}
 
 function formatHeadingText(heading, caps) {
   if (!heading) return ''
@@ -34,11 +52,50 @@ function normalizeUrl(u) {
   return `https://${s}`
 }
 
-function SectionHeading({ title, design, colors }) {
+function renderRichText(text, linkColor = '#174D38', underlineLinks = false) {
+  if (!text) return null
+  const str = String(text)
+  const tokenRegex = /(\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*)/g
+  const parts = str.split(tokenRegex)
+  return parts.map((part, idx) => {
+    if (!part) return null
+    const linkMatch = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/)
+    if (linkMatch) {
+      const href = normalizeUrl(linkMatch[2])
+      return (
+        <a
+          key={idx}
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          style={{ color: linkColor, textDecoration: underlineLinks ? 'underline' : 'none' }}
+        >
+          {linkMatch[1]}
+        </a>
+      )
+    }
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={idx}>{part.slice(1, -1)}</em>
+    }
+    return part
+  })
+}
+
+function SectionHeading({ title, sectionType, design, colors }) {
   const styleMode = design.heading_style || 'underlined'
   const headFont = getFontCss(design.fonts?.heading || 'Inter')
   const headSize = `${design.typography?.heading_size || 10.5}pt`
   const text = formatHeadingText(title, design.heading_caps || 'uppercase')
+  const HIcon = design.show_heading_icons ? (HEADING_ICONS[sectionType] || Layers) : null
+  const labelNode = HIcon ? (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+      <HIcon size={11} style={{ color: colors.primary, flexShrink: 0 }} />
+      <span>{text}</span>
+    </span>
+  ) : text
 
   const baseStyle = {
     fontFamily: headFont,
@@ -52,76 +109,37 @@ function SectionHeading({ title, design, colors }) {
 
   if (styleMode === 'boxed') {
     return (
-      <div
-        style={{
-          ...baseStyle,
-          backgroundColor: colors.secondary,
-          padding: '4px 8px',
-          borderRadius: '3px',
-          marginBottom: '7px',
-        }}
-      >
-        {text}
+      <div style={{ ...baseStyle, backgroundColor: colors.secondary, padding: '4px 8px', borderRadius: '3px', marginBottom: '7px' }}>
+        {labelNode}
       </div>
     )
   }
-
   if (styleMode === 'pill') {
     return (
       <div style={{ marginBottom: '7px' }}>
-        <span
-          style={{
-            ...baseStyle,
-            display: 'inline-block',
-            backgroundColor: colors.secondary,
-            color: colors.primary,
-            padding: '2px 10px',
-            borderRadius: '999px',
-            marginBottom: 0,
-          }}
-        >
-          {text}
+        <span style={{ ...baseStyle, display: 'inline-block', backgroundColor: colors.secondary, color: colors.primary, padding: '2px 10px', borderRadius: '999px', marginBottom: 0 }}>
+          {labelNode}
         </span>
       </div>
     )
   }
-
   if (styleMode === 'double_rule') {
     return (
-      <div
-        style={{
-          ...baseStyle,
-          borderTop: `1px solid ${colors.primary}`,
-          borderBottom: `1.5px solid ${colors.primary}`,
-          padding: '3px 0',
-          marginBottom: '7px',
-        }}
-      >
-        {text}
+      <div style={{ ...baseStyle, borderTop: `1px solid ${colors.primary}`, borderBottom: `1.5px solid ${colors.primary}`, padding: '3px 0', marginBottom: '7px' }}>
+        {labelNode}
       </div>
     )
   }
-
   if (styleMode === 'accent') {
     return (
-      <div
-        style={{
-          ...baseStyle,
-          borderLeft: `3.5px solid ${colors.primary}`,
-          paddingLeft: '7px',
-          marginBottom: '7px',
-        }}
-      >
-        {text}
+      <div style={{ ...baseStyle, borderLeft: `3.5px solid ${colors.primary}`, paddingLeft: '7px', marginBottom: '7px' }}>
+        {labelNode}
       </div>
     )
   }
-
   if (styleMode === 'minimal' || styleMode === 'simple') {
-    return <div style={{ ...baseStyle, marginBottom: '5px' }}>{text}</div>
+    return <div style={{ ...baseStyle, marginBottom: '5px' }}>{labelNode}</div>
   }
-
-  // underlined or divider
   return (
     <div
       style={{
@@ -131,7 +149,125 @@ function SectionHeading({ title, design, colors }) {
         marginBottom: '7px',
       }}
     >
-      {text}
+      {labelNode}
+    </div>
+  )
+}
+
+function renderEntryNode(e, eIdx, sec, design, colors, isSidebar, settings) {
+  const typo = design.typography || {}
+  const sp = design.spacing || {}
+  const bodyFont = getFontCss(design.fonts?.body || 'Inter')
+  const bodySize = `${typo.body_size || 9.5}pt`
+  const smallSize = `${typo.small_size || 8.5}pt`
+  const lineH = typo.line_height || 1.38
+  const ink = isSidebar ? (colors.sidebar_text || colors.body) : colors.body
+
+  const entryLayout = design.entry_layout || 'dates_right'
+  const subStyle = design.entry_subtitle_style || 'normal'
+  const bMarker = { disc: '•', square: '▪', dash: '–', chevron: '›' }[design.bullet_style || 'disc'] || '•'
+  const showDates = sec.settings?.show_dates !== false
+  const showLoc = sec.settings?.show_location !== false
+  const showLinks = design.show_links !== false
+  const underlineLinks = settings.underline_links !== false
+
+  const c = e.content || {}
+  const primaryTitle = c.job_title || c.degree || c.name || c.title || ''
+  const org = c.company || c.organization || c.institution || c.issuer || c.subtitle || c.role || ''
+  const dateStr = showDates
+    ? [c.start_date, c.currently_working ? 'Present' : (c.end_date || c.issue_date || c.date)].filter(Boolean).join(' – ')
+    : ''
+  const locStr = showLoc ? (c.location || '') : ''
+  const scoreVal = c.cgpa || c.gpa || c.grade || ''
+  const scoreStr = scoreVal ? `${c.grade_type || 'GPA'}: ${scoreVal}` : ''
+  const bullets = Array.isArray(c.bullets) ? c.bullets.filter((b) => String(b).trim()) : []
+  const techList = Array.isArray(c.technologies) ? c.technologies.filter(Boolean) : []
+  const linkUrl = c.github_url || c.live_url || c.url || c.credential_url || c.link || ''
+
+  if (!primaryTitle && !org && !c.description && !bullets.length) return null
+
+  return (
+    <div
+      key={e.id}
+      data-m-ent={`${sec.id}:${e.id}`}
+      style={{
+        paddingTop: design.entry_divider && eIdx > 0 ? '6px' : 0,
+        borderTop: design.entry_divider && eIdx > 0 ? `0.5px dashed ${colors.divider}` : 'none',
+      }}
+    >
+      {entryLayout === 'dates_above' && dateStr && (
+        <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, marginBottom: '1px' }}>{dateStr}</div>
+      )}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ fontFamily: bodyFont, fontSize: `${typo.subheading_size || typo.body_size || 9.8}pt`, color: ink, lineHeight: 1.3 }}>
+          {entryLayout === 'dates_left' && dateStr && (
+            <span style={{ color: colors.muted, fontSize: smallSize, marginRight: '8px', fontWeight: 500 }}>{dateStr}</span>
+          )}
+          <span style={{ fontWeight: 700 }}>{primaryTitle || org}</span>
+          {primaryTitle && org && (
+            <span style={{ fontWeight: subStyle === 'bold' ? 700 : 500, fontStyle: subStyle === 'italic' ? 'italic' : 'normal', color: colors.heading }}>
+              {' — '}{org}
+            </span>
+          )}
+        </div>
+        {entryLayout === 'dates_right' && dateStr && (
+          <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, whiteSpace: 'nowrap', flexShrink: 0 }}>
+            {dateStr}
+          </div>
+        )}
+      </div>
+
+      {entryLayout === 'dates_below' && dateStr && (
+        <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, marginTop: '1px' }}>{dateStr}</div>
+      )}
+
+      {(locStr || scoreStr || c.employment_type) && (
+        <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, marginTop: '1px' }}>
+          {[c.employment_type, locStr, scoreStr].filter(Boolean).join(' • ')}
+        </div>
+      )}
+
+      {techList.length > 0 && (
+        <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.primary, fontStyle: 'italic', marginTop: '2px' }}>
+          Stack: {techList.join(', ')}
+        </div>
+      )}
+
+      {c.description && bullets.length === 0 && (
+        <p style={{ fontFamily: bodyFont, fontSize: bodySize, lineHeight: lineH, color: ink, margin: `${sp.paragraph_gap || 3}px 0 0` }}>
+          {renderRichText(c.description, colors.link, underlineLinks)}
+        </p>
+      )}
+
+      {bullets.length > 0 && (
+        <div style={{ margin: '3px 0 0', display: 'flex', flexDirection: 'column', gap: `${sp.bullet_gap || 2.5}px` }}>
+          {bullets.map((b, bi) => (
+            <div key={bi} style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', fontFamily: bodyFont, fontSize: bodySize, lineHeight: lineH, color: ink }}>
+              <span style={{ color: colors.primary, flexShrink: 0 }}>{bMarker}</span>
+              <span>{renderRichText(b, colors.link, underlineLinks)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(c.coursework || c.achievements) && (
+        <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: ink, marginTop: '2px' }}>
+          {c.coursework && <><strong>Coursework:</strong> {c.coursework} </>}
+          {c.achievements && <><strong>Honors:</strong> {c.achievements}</>}
+        </div>
+      )}
+
+      {(c.credential_id || (showLinks && linkUrl)) && (
+        <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, marginTop: '2px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          {c.credential_id && <span>Credential ID: {c.credential_id}</span>}
+          {showLinks && linkUrl && (
+            <a href={normalizeUrl(linkUrl)} target="_blank" rel="noreferrer" style={{ color: colors.link, textDecoration: underlineLinks ? 'underline' : 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+              {settings.show_full_urls ? linkUrl : linkUrl.replace(/^https?:\/\//, '')}
+              {(design.show_icons && settings.show_link_icons !== false) && <ExternalLink size={9} />}
+            </a>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -151,7 +287,7 @@ function renderSectionBody(sec, summaryText, design, colors, isSidebar, settings
     if (!summaryText?.trim()) return null
     return (
       <p style={{ fontFamily: bodyFont, fontSize: bodySize, lineHeight: lineH, color: ink, margin: 0, whiteSpace: 'pre-line' }}>
-        {summaryText.trim()}
+        {renderRichText(summaryText.trim(), colors.link, settings.underline_links)}
       </p>
     )
   }
@@ -277,126 +413,88 @@ function renderSectionBody(sec, summaryText, design, colors, isSidebar, settings
     )
   }
 
-  const entryLayout = design.entry_layout || 'dates_right'
-  const subStyle = design.entry_subtitle_style || 'normal'
-  const bMarker = { disc: '•', square: '▪', dash: '–', chevron: '›' }[design.bullet_style || 'disc'] || '•'
-  const showDates = sec.settings?.show_dates !== false
-  const showLoc = sec.settings?.show_location !== false
-  const showLinks = design.show_links !== false
-  const underlineLinks = settings.underline_links !== false
+  const renderedEntries = entries
+    .map((e, eIdx) => renderEntryNode(e, eIdx, sec, design, colors, isSidebar, settings))
+    .filter(Boolean)
 
+  if (!renderedEntries.length) return null
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: `${sp.entry_gap || 8}px` }}>
-      {entries.map((e, eIdx) => {
-        const c = e.content || {}
-        const primaryTitle = c.job_title || c.degree || c.name || c.title || ''
-        const org = c.company || c.organization || c.institution || c.issuer || c.subtitle || c.role || ''
-        const dateStr = showDates
-          ? [c.start_date, c.currently_working ? 'Present' : (c.end_date || c.issue_date || c.date)].filter(Boolean).join(' – ')
-          : ''
-        const locStr = showLoc ? (c.location || '') : ''
-        const scoreVal = c.cgpa || c.gpa || c.grade || ''
-        const scoreStr = scoreVal ? `${c.grade_type || 'GPA'}: ${scoreVal}` : ''
-        const bullets = Array.isArray(c.bullets) ? c.bullets.filter((b) => String(b).trim()) : []
-        const techList = Array.isArray(c.technologies) ? c.technologies.filter(Boolean) : []
-        const linkUrl = c.github_url || c.live_url || c.url || c.credential_url || c.link || ''
-
-        if (!primaryTitle && !org && !c.description && !bullets.length) return null
-
-        return (
-          <div
-            key={e.id}
-            style={{
-              breakInside: 'avoid',
-              pageBreakInside: 'avoid',
-              paddingTop: design.entry_divider && eIdx > 0 ? '6px' : 0,
-              borderTop: design.entry_divider && eIdx > 0 ? `0.5px dashed ${colors.divider}` : 'none',
-            }}
-          >
-            {entryLayout === 'dates_above' && dateStr && (
-              <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, marginBottom: '1px' }}>{dateStr}</div>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
-              <div style={{ fontFamily: bodyFont, fontSize: `${typo.subheading_size || typo.body_size || 9.8}pt`, color: ink, lineHeight: 1.3 }}>
-                {entryLayout === 'dates_left' && dateStr && (
-                  <span style={{ color: colors.muted, fontSize: smallSize, marginRight: '8px', fontWeight: 500 }}>{dateStr}</span>
-                )}
-                <span style={{ fontWeight: 700 }}>{primaryTitle || org}</span>
-                {primaryTitle && org && (
-                  <span
-                    style={{
-                      fontWeight: subStyle === 'bold' ? 700 : 500,
-                      fontStyle: subStyle === 'italic' ? 'italic' : 'normal',
-                      color: colors.heading,
-                    }}
-                  >
-                    {' — '}{org}
-                  </span>
-                )}
-              </div>
-              {entryLayout === 'dates_right' && dateStr && (
-                <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                  {dateStr}
-                </div>
-              )}
-            </div>
-
-            {entryLayout === 'dates_below' && dateStr && (
-              <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, marginTop: '1px' }}>{dateStr}</div>
-            )}
-
-            {(locStr || scoreStr || c.employment_type) && (
-              <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, marginTop: '1px' }}>
-                {[c.employment_type, locStr, scoreStr].filter(Boolean).join(' • ')}
-              </div>
-            )}
-
-            {techList.length > 0 && (
-              <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.primary, fontStyle: 'italic', marginTop: '2px' }}>
-                Stack: {techList.join(', ')}
-              </div>
-            )}
-
-            {c.description && bullets.length === 0 && (
-              <p style={{ fontFamily: bodyFont, fontSize: bodySize, lineHeight: lineH, color: ink, margin: `${sp.paragraph_gap || 3}px 0 0` }}>
-                {c.description}
-              </p>
-            )}
-
-            {bullets.length > 0 && (
-              <div style={{ margin: '3px 0 0', display: 'flex', flexDirection: 'column', gap: `${sp.bullet_gap || 2.5}px` }}>
-                {bullets.map((b, bi) => (
-                  <div key={bi} style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', fontFamily: bodyFont, fontSize: bodySize, lineHeight: lineH, color: ink }}>
-                    <span style={{ color: colors.primary, flexShrink: 0 }}>{bMarker}</span>
-                    <span>{b}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {(c.coursework || c.achievements) && (
-              <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: ink, marginTop: '2px' }}>
-                {c.coursework && <><strong>Coursework:</strong> {c.coursework} </>}
-                {c.achievements && <><strong>Honors:</strong> {c.achievements}</>}
-              </div>
-            )}
-
-            {(c.credential_id || (showLinks && linkUrl)) && (
-              <div style={{ fontFamily: bodyFont, fontSize: smallSize, color: colors.muted, marginTop: '2px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {c.credential_id && <span>Credential ID: {c.credential_id}</span>}
-                {showLinks && linkUrl && (
-                  <a href={normalizeUrl(linkUrl)} target="_blank" rel="noreferrer" style={{ color: colors.link, textDecoration: underlineLinks ? 'underline' : 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                    {settings.show_full_urls ? linkUrl : linkUrl.replace(/^https?:\/\//, '')}
-                    {(design.show_icons && settings.show_link_icons !== false) && <ExternalLink size={9} />}
-                  </a>
-                )}
-              </div>
-            )}
-          </div>
-        )
-      })}
+      {renderedEntries}
     </div>
   )
+}
+
+function paginateColumnSections(secList, metrics, firstCap, nextCap, secGap) {
+  if (!secList.length) return [[]]
+  const pages = [[]]
+  let used = 0
+  let curCap = firstCap
+
+  const pushNewPage = () => {
+    pages.push([])
+    used = 0
+    curCap = nextCap
+  }
+
+  for (const sec of secList) {
+    const secTotalH = metrics.secHeights[sec.id] || 0
+    if (secTotalH <= 0) continue
+
+    if (sec.settings?.page_break_before && pages[pages.length - 1].length > 0) {
+      pushNewPage()
+    }
+
+    if (used + secTotalH <= curCap) {
+      pages[pages.length - 1].push(sec)
+      used += secTotalH + secGap
+      continue
+    }
+
+    // Try entry-level split for multi-entry standard sections so pages stay balanced
+    const entries = (sec.entries || []).filter((e) => e.is_visible !== false)
+    const canSplitEntries =
+      entries.length > 1 &&
+      !['summary', 'skills', 'languages'].includes(sec.section_type)
+
+    if (canSplitEntries) {
+      const headH = metrics.headHeights[sec.id] || 28
+      let remaining = [...entries]
+      let isCont = false
+      while (remaining.length > 0) {
+        if (used + headH + (metrics.entHeights[`${sec.id}:${remaining[0].id}`] || 40) > curCap && pages[pages.length - 1].length > 0) {
+          pushNewPage()
+        }
+        const chunk = []
+        let chunkH = headH
+        while (remaining.length > 0) {
+          const nextEnt = remaining[0]
+          const eh = metrics.entHeights[`${sec.id}:${nextEnt.id}`] || 36
+          if (chunk.length > 0 && used + chunkH + eh + 8 > curCap) break
+          chunk.push(nextEnt)
+          chunkH += eh + 8
+          remaining.shift()
+        }
+        pages[pages.length - 1].push({
+          ...sec,
+          id: isCont ? `${sec.id}-cont-${pages.length}` : sec.id,
+          heading: isCont ? `${sec.heading} (cont.)` : sec.heading,
+          entries: chunk,
+        })
+        used += chunkH + secGap
+        isCont = true
+        if (remaining.length > 0) pushNewPage()
+      }
+    } else {
+      if (pages[pages.length - 1].length > 0) {
+        pushNewPage()
+      }
+      pages[pages.length - 1].push(sec)
+      used += secTotalH + secGap
+    }
+  }
+
+  return pages
 }
 
 export default function ResumeDocumentPreview({
@@ -417,13 +515,23 @@ export default function ResumeDocumentPreview({
 
   const pageSizeKey = resume?.page_size === 'Letter' ? 'Letter' : (resume?.page_size === 'Legal' ? 'Legal' : 'A4')
   const dims = PAGE_DIMS[pageSizeKey]
-  const design = resume?.design || {}
-  const settings = resume?.settings || {}
-  const colors = {
-    primary: '#174D38', secondary: '#D6F7E8', heading: '#0E3B2E', body: '#1F2937',
-    muted: '#6B7280', divider: '#D1D5DB', sidebar_bg: '#EEF6F2', sidebar_text: '#0E3B2E', link: '#174D38',
-    ...(design.colors || {}),
-  }
+  const design = useMemo(() => resume?.design || {}, [resume?.design])
+  const settings = useMemo(() => resume?.settings || {}, [resume?.settings])
+  const colors = useMemo(
+    () => ({
+      primary: '#174D38',
+      secondary: '#D6F7E8',
+      heading: '#0E3B2E',
+      body: '#1F2937',
+      muted: '#6B7280',
+      divider: '#D1D5DB',
+      sidebar_bg: '#EEF6F2',
+      sidebar_text: '#0E3B2E',
+      link: '#174D38',
+      ...(design.colors || {}),
+    }),
+    [design.colors]
+  )
   const typo = design.typography || {}
   const sp = design.spacing || {}
   const fonts = design.fonts || {}
@@ -445,21 +553,20 @@ export default function ResumeDocumentPreview({
   const headerLayout = design.header_layout || 'split'
   const showIcons = design.show_icons !== false && settings.show_link_icons !== false
 
-  const summaryTopSec = isMixCol ? sections.filter((s) => s.section_type === 'summary') : []
-  const columnCandidateSecs = isMixCol ? sections.filter((s) => s.section_type !== 'summary') : sections
-  const sidebarSections = columnCandidateSecs.filter((s) => s.column_slot === 'sidebar')
-  const mainSections = columnCandidateSecs.filter((s) => s.column_slot !== 'sidebar')
-
-  const totalPages = Math.max(1, resume?.page_count || 1)
-  if (onPageComputed && totalPages !== resume?.page_count) {
-    onPageComputed(totalPages)
-  }
+  const summaryTopSec = useMemo(() => (isMixCol ? sections.filter((s) => s.section_type === 'summary') : []), [isMixCol, sections])
+  const columnCandidateSecs = useMemo(() => (isMixCol ? sections.filter((s) => s.section_type !== 'summary') : sections), [isMixCol, sections])
+  const sidebarSections = useMemo(() => columnCandidateSecs.filter((s) => s.column_slot === 'sidebar'), [columnCandidateSecs])
+  const mainSections = useMemo(() => columnCandidateSecs.filter((s) => s.column_slot !== 'sidebar'), [columnCandidateSecs])
 
   const mmToPx = 3.78
   const padT = Math.round((sp.top_margin ?? 14) * mmToPx)
   const padB = Math.round((sp.bottom_margin ?? 14) * mmToPx)
   const padL = Math.round((sp.left_margin ?? 15) * mmToPx)
   const padR = Math.round((sp.right_margin ?? 15) * mmToPx)
+
+  const showFooter = settings.show_footer !== false
+  const showPageNum = settings.show_page_numbers !== false
+  const footerLeft = [settings.show_name_in_footer ? (personal.full_name || '') : '', settings.footer_text || ''].filter(Boolean).join(' · ')
 
   const contactItems = []
   if (personal.show_contact !== false) {
@@ -470,10 +577,21 @@ export default function ResumeDocumentPreview({
     const loc = [personal.address, personal.city, personal.state, personal.country].filter(Boolean).join(', ')
     if (loc) contactItems.push({ key: 'loc', icon: MapPin, text: loc })
   }
-  if (personal.linkedin && !personal.hide_linkedin) contactItems.push({ key: 'li', icon: Briefcase, text: settings.show_full_urls ? personal.linkedin : personal.linkedin.replace(/^https?:\/\//, ''), href: normalizeUrl(personal.linkedin) })
-  if (personal.github && !personal.hide_github) contactItems.push({ key: 'gh', icon: Code2, text: settings.show_full_urls ? personal.github : personal.github.replace(/^https?:\/\//, ''), href: normalizeUrl(personal.github) })
-  if (personal.website && !personal.hide_website) contactItems.push({ key: 'web', icon: Globe, text: settings.show_full_urls ? personal.website : personal.website.replace(/^https?:\/\//, ''), href: normalizeUrl(personal.website) })
-  if (personal.portfolio_url && !personal.hide_portfolio) contactItems.push({ key: 'port', icon: ExternalLink, text: settings.show_full_urls ? personal.portfolio_url : personal.portfolio_url.replace(/^https?:\/\//, ''), href: normalizeUrl(personal.portfolio_url) })
+  const defaultLinkOrder = ['linkedin', 'github', 'website', 'portfolio_url']
+  const orderedLinkKeys = [
+    ...(settings.link_order || defaultLinkOrder).filter((k) => defaultLinkOrder.includes(k)),
+    ...defaultLinkOrder.filter((k) => !(settings.link_order || []).includes(k)),
+  ]
+  const linkBuilders = {
+    linkedin: () => personal.linkedin && !personal.hide_linkedin && { key: 'li', icon: Briefcase, text: settings.show_full_urls ? personal.linkedin : personal.linkedin.replace(/^https?:\/\//, ''), href: normalizeUrl(personal.linkedin) },
+    github: () => personal.github && !personal.hide_github && { key: 'gh', icon: Code2, text: settings.show_full_urls ? personal.github : personal.github.replace(/^https?:\/\//, ''), href: normalizeUrl(personal.github) },
+    website: () => personal.website && !personal.hide_website && { key: 'web', icon: Globe, text: settings.show_full_urls ? personal.website : personal.website.replace(/^https?:\/\//, ''), href: normalizeUrl(personal.website) },
+    portfolio_url: () => personal.portfolio_url && !personal.hide_portfolio && { key: 'port', icon: ExternalLink, text: settings.show_full_urls ? personal.portfolio_url : personal.portfolio_url.replace(/^https?:\/\//, ''), href: normalizeUrl(personal.portfolio_url) },
+  }
+  for (const lk of orderedLinkKeys) {
+    const built = linkBuilders[lk]?.()
+    if (built) contactItems.push(built)
+  }
   for (const ex of personal.extra_links || []) {
     if (ex.url) contactItems.push({ key: ex.url, icon: ExternalLink, text: ex.label || ex.url, href: normalizeUrl(ex.url) })
   }
@@ -577,14 +695,100 @@ export default function ResumeDocumentPreview({
     </div>
   )
 
-  const renderColumnSections = (list, isSidebar) => (
+  const measureRef = useRef(null)
+  const sheetRefs = useRef([])
+  const [paginatedPages, setPaginatedPages] = useState(null)
+
+  useLayoutEffect(() => {
+    if (compactThumbnail || !measureRef.current) return
+    const root = measureRef.current
+
+    const computePages = () => {
+      const hdrNode = root.querySelector('[data-m="header"]')
+      const mixNode = root.querySelector('[data-m="mix-sum"]')
+      const headerH = hdrNode ? hdrNode.offsetHeight + (sp.header_gap ?? sp.section_gap ?? 12) : 0
+      const mixSumH = mixNode ? mixNode.offsetHeight + (sp.section_gap || 12) : 0
+
+      const secHeights = {}
+      const headHeights = {}
+      root.querySelectorAll('[data-m-sec]').forEach((el) => {
+        const sid = el.getAttribute('data-m-sec')
+        secHeights[sid] = el.offsetHeight
+        const hEl = el.querySelector('[data-m-head]')
+        headHeights[sid] = hEl ? hEl.offsetHeight + 6 : 28
+      })
+      const entHeights = {}
+      root.querySelectorAll('[data-m-ent]').forEach((el) => {
+        entHeights[el.getAttribute('data-m-ent')] = el.offsetHeight
+      })
+
+      const fullCap = Math.max(180, dims.heightPx - padT - padB - (showFooter ? 36 : 12))
+      const page1Cap = Math.max(120, fullCap - headerH - (isMixCol ? mixSumH : 0))
+      const metrics = { secHeights, headHeights, entHeights }
+      const sGap = sp.section_gap || 12
+
+      let computed = []
+      if (isTwoCol || isMixCol) {
+        const mPages = paginateColumnSections(mainSections, metrics, page1Cap, fullCap, sGap)
+        const sPages = paginateColumnSections(sidebarSections, metrics, page1Cap, fullCap, sGap)
+        const cnt = Math.max(1, mPages.length, sPages.length)
+        for (let i = 0; i < cnt; i++) {
+          computed.push({
+            showHeader: i === 0,
+            showMixSum: i === 0 && isMixCol && summaryTopSec.length > 0,
+            mainSections: mPages[i] || [],
+            sidebarSections: sPages[i] || [],
+          })
+        }
+      } else {
+        const oPages = paginateColumnSections(sections, metrics, page1Cap, fullCap, sGap)
+        computed = oPages.map((secs, i) => ({
+          showHeader: i === 0,
+          showMixSum: false,
+          mainSections: secs,
+          sidebarSections: [],
+        }))
+      }
+
+      const extraPages = Math.max(0, Number(settings.extra_pages || 0))
+      for (let ex = 0; ex < extraPages; ex++) {
+        computed.push({ showHeader: false, showMixSum: false, mainSections: [], sidebarSections: [], isExtraBlank: true })
+      }
+
+      setPaginatedPages(computed)
+      if (onPageComputed) onPageComputed(computed.length)
+    }
+
+    computePages()
+    const obs = new ResizeObserver(computePages)
+    obs.observe(root)
+    return () => obs.disconnect()
+  }, [
+    compactThumbnail, dims.heightPx, padT, padB, showFooter,
+    isMixCol, isTwoCol, sections, mainSections, sidebarSections,
+    summaryTopSec, sp.header_gap, sp.section_gap, settings.extra_pages, onPageComputed,
+  ])
+
+  // Smoothly bring active page sheet into view when page prev/next changes
+  useEffect(() => {
+    if (compactThumbnail || !sheetRefs.current[activePage - 1]) return
+    sheetRefs.current[activePage - 1].scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [activePage, compactThumbnail])
+
+  const renderColumnSections = (list, isSidebar, isMeasure = false) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: `${sp.section_gap || 12}px` }}>
       {list.map((sec) => {
         const body = renderSectionBody(sec, summaryText, design, colors, isSidebar, settings)
         if (!body) return null
         return (
-          <div key={sec.id} style={{ marginBottom: sec.settings?.extra_spacing ? `${sec.settings.extra_spacing}px` : 0 }}>
-            <SectionHeading title={sec.heading} design={design} colors={colors} />
+          <div
+            key={sec.id}
+            data-m-sec={isMeasure ? sec.id : undefined}
+            style={{ marginBottom: sec.settings?.extra_spacing ? `${sec.settings.extra_spacing}px` : 0 }}
+          >
+            <div data-m-head={isMeasure ? '1' : undefined}>
+              <SectionHeading title={sec.heading} sectionType={sec.section_type} design={design} colors={colors} />
+            </div>
             {body}
           </div>
         )
@@ -592,142 +796,162 @@ export default function ResumeDocumentPreview({
     </div>
   )
 
+  const renderGridOrBody = (mSecs, sSecs, isMeasure = false) => {
+    if (isTwoCol || isMixCol) {
+      return (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns:
+              sidebarSide === 'right'
+                ? `${100 - sidebarWidth}% ${sidebarWidth}%`
+                : `${sidebarWidth}% ${100 - sidebarWidth}%`,
+            gap: `${colGap}px`,
+            alignItems: 'start',
+          }}
+        >
+          {sidebarSide === 'right' ? (
+            <>
+              <div>{renderColumnSections(mSecs, false, isMeasure)}</div>
+              <div
+                style={{
+                  backgroundColor: sSecs.length ? (colors.sidebar_bg || '#F3F7F5') : 'transparent',
+                  padding: sSecs.length ? '12px' : 0,
+                  borderRadius: '6px',
+                  color: colors.sidebar_text || colors.body,
+                }}
+              >
+                {renderColumnSections(sSecs, true, isMeasure)}
+              </div>
+            </>
+          ) : (
+            <>
+              <div
+                style={{
+                  backgroundColor: sSecs.length ? (colors.sidebar_bg || '#F3F7F5') : 'transparent',
+                  padding: sSecs.length ? '12px' : 0,
+                  borderRadius: '6px',
+                  color: colors.sidebar_text || colors.body,
+                }}
+              >
+                {renderColumnSections(sSecs, true, isMeasure)}
+              </div>
+              <div>{renderColumnSections(mSecs, false, isMeasure)}</div>
+            </>
+          )}
+        </div>
+      )
+    }
+    return <div>{renderColumnSections(mSecs, false, isMeasure)}</div>
+  }
+
+  const pagesToRender = compactThumbnail
+    ? [{ showHeader: true, showMixSum: isMixCol && summaryTopSec.length > 0, mainSections: (isTwoCol || isMixCol) ? mainSections : sections, sidebarSections }]
+    : (paginatedPages || [{ showHeader: true, showMixSum: isMixCol && summaryTopSec.length > 0, mainSections: (isTwoCol || isMixCol) ? mainSections : sections, sidebarSections }])
+
+  const totalPages = pagesToRender.length
   const scaledWidth = dims.widthPx * zoom
-  const showFooter = settings.show_footer !== false
-  const showPageNum = settings.show_page_numbers !== false
-  const footerLeft = [settings.show_name_in_footer ? (personal.full_name || '') : '', settings.footer_text || ''].filter(Boolean).join(' · ')
+  const scaledHeight = dims.heightPx * zoom
 
   return (
-    <div
-      style={{
-        width: `${scaledWidth}px`,
-        margin: compactThumbnail ? 0 : '0 auto',
-        position: 'relative',
-      }}
-    >
-      <div
-        id={compactThumbnail ? undefined : 'resume-sheet-preview'}
-        style={{
-          width: `${dims.widthPx}px`,
-          minHeight: `${dims.heightPx}px`,
-          transform: `scale(${zoom})`,
-          transformOrigin: 'top left',
-          backgroundColor: '#FFFFFF',
-          color: colors.body,
-          boxShadow: compactThumbnail ? 'none' : '0 22px 54px -18px rgba(0,0,0,0.45)',
-          borderRadius: compactThumbnail ? '4px' : '6px',
-          padding: `${padT}px ${padR}px ${padB + 22}px ${padL}px`,
-          boxSizing: 'border-box',
-          position: 'relative',
-          overflow: 'hidden',
-          textAlign: 'left',
-        }}
-      >
-        {HeaderElement}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', alignItems: 'center', position: 'relative' }}>
+      {/* Offscreen 1:1 Paper Width Measurement Mirror (runs only in live editor) */}
+      {!compactThumbnail && (
+        <div
+          ref={measureRef}
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            left: '-99999px',
+            top: 0,
+            width: `${dims.widthPx}px`,
+            padding: `${padT}px ${padR}px ${padB + (showFooter ? 28 : 8)}px ${padL}px`,
+            boxSizing: 'border-box',
+            visibility: 'hidden',
+            pointerEvents: 'none',
+          }}
+        >
+          <div data-m="header">{HeaderElement}</div>
+          {isMixCol && summaryTopSec.length > 0 && (
+            <div data-m="mix-sum" style={{ marginBottom: `${sp.section_gap || 12}px` }}>
+              {renderColumnSections(summaryTopSec, false, false)}
+            </div>
+          )}
+          {renderGridOrBody((isTwoCol || isMixCol) ? mainSections : sections, sidebarSections, true)}
+        </div>
+      )}
 
-        {isMixCol && summaryTopSec.length > 0 && (
-          <div style={{ marginBottom: `${sp.section_gap || 12}px` }}>
-            {renderColumnSections(summaryTopSec, false)}
-          </div>
-        )}
-
-        {(isTwoCol || isMixCol) ? (
+      {/* Discrete Fixed A4 / Letter / Legal Sheets */}
+      {pagesToRender.map((pObj, pIdx) => (
+        <div
+          key={`sheet-${pIdx}`}
+          ref={(el) => { sheetRefs.current[pIdx] = el }}
+          style={{
+            width: `${scaledWidth}px`,
+            height: `${scaledHeight}px`,
+            overflow: 'hidden',
+            flexShrink: 0,
+            borderRadius: compactThumbnail ? '4px' : '6px',
+            boxShadow: compactThumbnail ? 'none' : '0 18px 46px -14px rgba(0,0,0,0.45)',
+            outline: !compactThumbnail && totalPages > 1 && activePage === pIdx + 1 ? '2px solid #5EBE97' : 'none',
+            backgroundColor: '#FFFFFF',
+            position: 'relative',
+          }}
+        >
           <div
+            id={!compactThumbnail && pIdx === 0 ? 'resume-sheet-preview' : undefined}
             style={{
-              display: 'grid',
-              gridTemplateColumns:
-                sidebarSide === 'right'
-                  ? `${100 - sidebarWidth}% ${sidebarWidth}%`
-                  : `${sidebarWidth}% ${100 - sidebarWidth}%`,
-              gap: `${colGap}px`,
-              alignItems: 'start',
+              width: `${dims.widthPx}px`,
+              height: `${dims.heightPx}px`,
+              transform: `scale(${zoom})`,
+              transformOrigin: 'top left',
+              backgroundColor: '#FFFFFF',
+              color: colors.body,
+              padding: `${padT}px ${padR}px ${padB + (showFooter ? 28 : 8)}px ${padL}px`,
+              boxSizing: 'border-box',
+              position: 'relative',
+              overflow: 'hidden',
+              textAlign: 'left',
             }}
           >
-            {sidebarSide === 'right' ? (
-              <>
-                <div>{renderColumnSections(mainSections, false)}</div>
-                <div
-                  style={{
-                    backgroundColor: colors.sidebar_bg || '#F3F7F5',
-                    padding: '12px',
-                    borderRadius: '6px',
-                    color: colors.sidebar_text || colors.body,
-                  }}
-                >
-                  {renderColumnSections(sidebarSections, true)}
-                </div>
-              </>
+            {pObj.showHeader && HeaderElement}
+            {pObj.showMixSum && summaryTopSec.length > 0 && (
+              <div style={{ marginBottom: `${sp.section_gap || 12}px` }}>
+                {renderColumnSections(summaryTopSec, false)}
+              </div>
+            )}
+            {pObj.isExtraBlank ? (
+              <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', border: '1.5px dashed #D1D5DB', borderRadius: '10px', color: '#6B7280', fontFamily: bodyFont, fontSize: '10.5pt', padding: '24px', textAlign: 'center' }}>
+                <strong style={{ color: '#174D38', marginBottom: '6px' }}>Page {pIdx + 1} (Added Blank A4 Page)</strong>
+                <span>Use &ldquo;Page Break Before&rdquo; on any Content section to move sections onto this page, or continue adding entries.</span>
+              </div>
             ) : (
-              <>
-                <div
-                  style={{
-                    backgroundColor: colors.sidebar_bg || '#F3F7F5',
-                    padding: '12px',
-                    borderRadius: '6px',
-                    color: colors.sidebar_text || colors.body,
-                  }}
-                >
-                  {renderColumnSections(sidebarSections, true)}
-                </div>
-                <div>{renderColumnSections(mainSections, false)}</div>
-              </>
+              renderGridOrBody(pObj.mainSections, pObj.sidebarSections)
+            )}
+
+            {showFooter && (showPageNum || footerLeft) && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${padL}px`,
+                  right: `${padR}px`,
+                  bottom: '10px',
+                  borderTop: settings.footer_divider ? `0.5px solid ${colors.divider}` : 'none',
+                  paddingTop: settings.footer_divider ? '4px' : 0,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontFamily: bodyFont,
+                  fontSize: '8pt',
+                  color: colors.muted,
+                }}
+              >
+                <span>{footerLeft}</span>
+                {showPageNum && <span>Page {pIdx + 1} / {totalPages}</span>}
+              </div>
             )}
           </div>
-        ) : (
-          <div>{renderColumnSections(sections, false)}</div>
-        )}
-
-        {/* Visual page boundary guide when content spans > 1 page */}
-        {!compactThumbnail && totalPages > 1 && (
-          <div
-            style={{
-              position: 'absolute',
-              left: 0,
-              right: 0,
-              top: `${dims.heightPx * activePage}px`,
-              borderTop: '2px dashed #5EBE97',
-              pointerEvents: 'none',
-            }}
-          >
-            <span
-              style={{
-                position: 'absolute',
-                right: '12px',
-                top: '-11px',
-                backgroundColor: '#174D38',
-                color: '#FFFFFF',
-                fontSize: '10px',
-                padding: '2px 8px',
-                borderRadius: '999px',
-                fontFamily: 'Inter, sans-serif',
-              }}
-            >
-              Page {activePage} Break
-            </span>
-          </div>
-        )}
-
-        {showFooter && (showPageNum || footerLeft) && (
-          <div
-            style={{
-              position: 'absolute',
-              left: `${padL}px`,
-              right: `${padR}px`,
-              bottom: '10px',
-              borderTop: settings.footer_divider ? `0.5px solid ${colors.divider}` : 'none',
-              paddingTop: settings.footer_divider ? '4px' : 0,
-              display: 'flex',
-              justifyContent: 'space-between',
-              fontFamily: bodyFont,
-              fontSize: '8pt',
-              color: colors.muted,
-            }}
-          >
-            <span>{footerLeft}</span>
-            {showPageNum && <span>Page {activePage} / {totalPages}</span>}
-          </div>
-        )}
-      </div>
+        </div>
+      ))}
     </div>
   )
 }
