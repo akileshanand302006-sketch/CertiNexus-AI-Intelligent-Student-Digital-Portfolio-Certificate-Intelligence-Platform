@@ -4,7 +4,7 @@
  * Financial, Resumes, and Accredited 11-category Certificates.
  */
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -17,6 +17,7 @@ import {
 import toast from 'react-hot-toast'
 import api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
+import { useWorkspaceReadable } from '../components/chat/workspaceContext.jsx'
 import SpotlightCard from '../components/common/SpotlightCard.jsx'
 import SpecularButton from '../components/common/SpecularButton.jsx'
 import AnimatedContent from '../components/common/AnimatedContent.jsx'
@@ -73,6 +74,16 @@ export default function CertificateDetails() {
     queryFn: () => api.getCertificate(id),
     enabled: !!id && !!user?.id,
   })
+
+  const docReadable = useMemo(
+    () => ({
+      module: 'documents',
+      label: cert?.title || cert?.original_filename || 'Document Inspector',
+      selected_document_id: id || '',
+    }),
+    [id, cert?.title, cert?.original_filename],
+  )
+  useWorkspaceReadable('activeModule', docReadable)
 
   const { data: correctionsData } = useQuery({
     queryKey: ['certificate-corrections', id, uid],

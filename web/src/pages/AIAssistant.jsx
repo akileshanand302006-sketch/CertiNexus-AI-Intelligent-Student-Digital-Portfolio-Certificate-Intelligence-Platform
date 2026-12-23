@@ -42,7 +42,7 @@ import RightContextAndSettingsPanel from '../components/chat/RightContextAndSett
 import AgentExecutionTimeline from '../components/chat/AgentExecutionTimeline.jsx'
 import { GenerativeUiCard } from '../components/chat/GenerativeUiRegistry.jsx'
 import CommandPaletteModal from '../components/chat/CommandPaletteModal.jsx'
-import { AgentWorkspaceProvider, useWorkspaceReadable } from '../components/chat/workspaceContext.jsx'
+import { useWorkspaceContext, useWorkspaceReadable } from '../components/chat/workspaceContext.jsx'
 
 const ACCEPTED_MIME_EXT = '.pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp'
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
@@ -445,6 +445,7 @@ function UserThreadMessage({ onCopy, copiedId, onEditSubmit, onDelete }) {
 
 function AIAssistantWorkspaceInner() {
   const { user } = useAuth()
+  const { readableState } = useWorkspaceContext()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { documentCount, uniqueSkills } = useSkillStats()
@@ -552,14 +553,28 @@ function AIAssistantWorkspaceInner() {
         if (!convId) {
           convId = await createConversationAndSelect()
         }
-        const headers = new Headers(init?.headers || {})
-        headers.set('Content-Type', 'application/json')
-        const tok = api.getToken()
-        if (tok) headers.set('Authorization', `Bearer ${tok}`)
-        return fetch(api.getAiSdkStreamUrl(convId), {
+        const buildHeaders = () => {
+          const headers = new Headers(init?.headers || {})
+          headers.set('Content-Type', 'application/json')
+          const tok = api.getToken()
+          if (tok) headers.set('Authorization', `Bearer ${tok}`)
+          const csrf = api.getCsrfToken()
+          if (csrf) headers.set('X-CSRF-Token', csrf)
+          return headers
+        }
+        let resp = await fetch(api.getAiSdkStreamUrl(convId), {
           ...init,
-          headers,
+          credentials: 'include',
+          headers: buildHeaders(),
         })
+        if (resp.status === 401 && (await api.refreshSession())) {
+          resp = await fetch(api.getAiSdkStreamUrl(convId), {
+            ...init,
+            credentials: 'include',
+            headers: buildHeaders(),
+          })
+        }
+        return resp
       },
       prepareSendMessagesRequest: ({ messages: sdkMessages, body }) => {
         const lastUser = [...sdkMessages].reverse().find((m) => m.role === 'user')
@@ -583,6 +598,7 @@ function AIAssistantWorkspaceInner() {
             attachment_ids: readyAttIds,
             regenerate_message_id: extra.regenerate_message_id || null,
             edit_message_id: extra.edit_message_id || null,
+            app_context: readableState || {},
           },
         }
       },
@@ -1731,11 +1747,7 @@ function AIAssistantWorkspaceInner() {
 }
 
 export default function AIAssistant() {
-  return (
-    <AgentWorkspaceProvider>
-      <AIAssistantWorkspaceInner />
-    </AgentWorkspaceProvider>
-  )
+  return <AIAssistantWorkspaceInner />
 }
 
 const whiteCard = {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api.js';
+import { useWorkspaceReadable } from '../components/chat/workspaceContext.jsx';
 import PageContainer from '../components/ui-kit/PageContainer.jsx';
 import PageHeader from '../components/ui-kit/PageHeader.jsx';
 import SectionCard from '../components/ui-kit/SectionCard.jsx';
@@ -32,6 +33,12 @@ function formatMetric(val, isPct = true) {
 export default function MLResearch() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('benchmarks');
+
+  const researchReadable = useMemo(
+    () => ({ module: 'research', label: 'ML Research Lab', filters: { activeTab } }),
+    [activeTab],
+  );
+  useWorkspaceReadable('activeModule', researchReadable);
   const [cleaning, setCleaning] = useState(false);
   const [explainInput, setExplainInput] = useState('ANNA UNIVERSITY CHENNAI STATEMENT OF MARKS B.E. COMPUTER SCIENCE SGPA 8.75');
   const [explainResult, setExplainResult] = useState(null);

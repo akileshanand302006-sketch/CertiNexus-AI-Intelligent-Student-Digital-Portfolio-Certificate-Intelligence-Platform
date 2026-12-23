@@ -14,6 +14,11 @@ import {
   ResponsiveContainer,
   AreaChart,
   Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
   Tooltip,
@@ -177,6 +182,19 @@ const NavigationActionSchema = z.object({
   route: z.string().startsWith('/'),
   label: z.string(),
 })
+
+const AnalyticsDistributionSchema = z.object({
+  title: z.string().optional().default('Distribution Analytics'),
+  total: z.number().optional(),
+  items: z.array(
+    z.object({
+      name: z.string(),
+      value: z.number(),
+    })
+  ),
+})
+
+const ANALYTICS_PALETTE = ['#2E7D5B', '#5EBE97', '#C8A45D', '#4B9CD3', '#8B7AE8', '#E07A5F', '#174D38', '#95D5B2']
 
 const SourceCitationSchema = z.object({
   citations: z.array(
@@ -578,6 +596,68 @@ export function GenerativeUiCard({ spec, onResolveApproval }) {
               <strong>Gaps to build:</strong> {d.missing_skills.join(', ')}
             </div>
           )}
+        </div>
+      )
+    }
+    case 'AnalyticsBarCard': {
+      const parsed = AnalyticsDistributionSchema.safeParse(spec.props)
+      if (!parsed.success || parsed.data.items.length === 0) return null
+      const d = parsed.data
+      return (
+        <div style={cardShell}>
+          <div style={cardHdr}>
+            <span>{d.title}</span>
+            {d.total != null && <span style={pillPrimary}>{d.total} total</span>}
+          </div>
+          <div style={{ width: '100%', height: 170 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={d.items} margin={{ top: 8, right: 10, left: -18, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(38,58,48,0.08)" />
+                <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#526258' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#526258' }} />
+                <Tooltip />
+                <Bar dataKey="value" fill="#2E7D5B" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )
+    }
+    case 'AnalyticsPieCard': {
+      const parsed = AnalyticsDistributionSchema.safeParse(spec.props)
+      if (!parsed.success || parsed.data.items.length === 0) return null
+      const d = parsed.data
+      return (
+        <div style={cardShell}>
+          <div style={cardHdr}>
+            <span>{d.title}</span>
+            {d.total != null && <span style={pillPrimary}>{d.total} records</span>}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div style={{ width: 150, height: 140 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={d.items} dataKey="value" nameKey="name" innerRadius={34} outerRadius={58} paddingAngle={3}>
+                    {d.items.map((_, idx) => (
+                      <Cell key={idx} fill={ANALYTICS_PALETTE[idx % ANALYTICS_PALETTE.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1, minWidth: '140px' }}>
+              {d.items.map((it, idx) => (
+                <div key={it.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.73rem' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-1)' }}>
+                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: ANALYTICS_PALETTE[idx % ANALYTICS_PALETTE.length] }} />
+                    {it.name}
+                  </span>
+                  <strong style={{ color: 'var(--text-2)' }}>{it.value}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )
     }

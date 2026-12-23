@@ -60,6 +60,13 @@ export default function SecurityCenter() {
     enabled: !!user?.id && tab === 'collab',
   })
 
+  const isAdminRole = ['institution_admin', 'platform_admin', 'admin'].includes(String(user?.role || '').toLowerCase())
+  const aiOpsQuery = useQuery({
+    queryKey: ['admin-ai-ops', user?.id],
+    queryFn: () => api.getAdminAiOperations(),
+    enabled: !!user?.id && isAdminRole && tab === 'ai-ops',
+  })
+
   // Connect Yjs CRDT collaboration room when selected
   useEffect(() => {
     if (!activeCollabId) return undefined
@@ -182,6 +189,7 @@ export default function SecurityCenter() {
           { id: 'grants', label: 'Faculty Access Grants', icon: Users },
           { id: 'collab', label: 'Yjs Co-Editing Rooms', icon: GitBranch },
           { id: 'notifications', label: `Notifications (${notifications.filter((n) => !n.is_read).length})`, icon: Bell },
+          ...(isAdminRole ? [{ id: 'ai-ops', label: 'AI Operations', icon: ShieldCheck }] : []),
           { id: 'privacy', label: 'Data Rights & Privacy', icon: Lock },
         ].map((t) => {
           const Icon = t.icon
@@ -405,6 +413,28 @@ export default function SecurityCenter() {
                 )}
               </div>
             ))
+          )}
+        </div>
+      )}
+
+      {/* TAB: ADMIN AI OPERATIONS TELEMETRY */}
+      {tab === 'ai-ops' && isAdminRole && (
+        <div className="ei-card-solid" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Internal AI Operations Telemetry (Aggregated)</h3>
+          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-2)' }}>
+            Scope: {aiOpsQuery.data?.scope || 'institution'} • Strictly aggregated latency, token usage, cost estimates, and tool health without private student prompts.
+          </p>
+          {aiOpsQuery.isLoading ? (
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-3)' }}>Loading AI telemetry...</div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+              <div style={subItem}><span>Total Requests</span><strong>{aiOpsQuery.data?.total_requests ?? 0}</strong></div>
+              <div style={subItem}><span>Active Users</span><strong>{aiOpsQuery.data?.active_users ?? 0}</strong></div>
+              <div style={subItem}><span>Avg Latency</span><strong>{aiOpsQuery.data?.avg_latency_ms ?? 0} ms</strong></div>
+              <div style={subItem}><span>Failure Rate</span><strong>{aiOpsQuery.data?.failure_rate_pct ?? 0}%</strong></div>
+              <div style={subItem}><span>Tool Success</span><strong>{aiOpsQuery.data?.tool_executions?.success_rate_pct ?? 100}%</strong></div>
+              <div style={subItem}><span>Est. Provider Cost</span><strong>${aiOpsQuery.data?.estimated_cost_usd ?? 0}</strong></div>
+            </div>
           )}
         </div>
       )}

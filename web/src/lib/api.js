@@ -644,8 +644,9 @@ class ApiClient {
     }
   }
 
-  // Admin / ML Research
+  // Admin / ML Research / AI Ops
   getDatasetStats() { return this.request('/admin/dataset-statistics') }
+  getAdminAiOperations() { return this.request('/admin/ai-operations') }
   getModelPerformance() { return this.request('/admin/model-performance') }
   getModels() { return this.request('/admin/models') }
   getExperiments() { return this.request('/admin/experiments') }

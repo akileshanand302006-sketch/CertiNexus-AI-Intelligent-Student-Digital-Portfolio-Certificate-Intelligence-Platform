@@ -13,6 +13,7 @@ import toast from 'react-hot-toast';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { cleanDocumentTitle, useSkillStats } from '../hooks/useSkillStats.js';
+import { useWorkspaceReadable } from '../components/chat/workspaceContext.jsx';
 import {
   SKILL_CATEGORIES,
   SKILL_CATEGORY_META,
@@ -58,6 +59,16 @@ export default function Skills() {
   const [viewerCert, setViewerCert] = useState(null);
   const [deleteSkillTarget, setDeleteSkillTarget] = useState(null);
   const [deletingSkill, setDeletingSkill] = useState(false);
+
+  const skillsReadable = useMemo(
+    () => ({
+      module: 'skills',
+      label: 'Skills Intelligence',
+      filters: { category: activeCategory, sortBy, uniqueSkills },
+    }),
+    [activeCategory, sortBy, uniqueSkills],
+  );
+  useWorkspaceReadable('activeModule', skillsReadable);
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [cleaningEmpty, setCleaningEmpty] = useState(false);
   const [deleteDocTarget, setDeleteDocTarget] = useState(null);

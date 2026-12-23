@@ -24,6 +24,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { cleanDocumentTitle, useSkillStats } from '../hooks/useSkillStats.js';
+import { useWorkspaceReadable } from '../components/chat/workspaceContext.jsx';
 import { getCategoryMeta } from '../lib/categoryMeta.js';
 import PageContainer from '../components/ui-kit/PageContainer.jsx';
 import SectionCard from '../components/ui-kit/SectionCard.jsx';
@@ -71,6 +72,17 @@ export default function Dashboard() {
     const raw = user?.full_name || user?.username || 'Scholar';
     return String(raw).trim().split(/\s+/)[0];
   }, [user]);
+
+  const dashboardReadable = useMemo(
+    () => ({
+      module: 'dashboard',
+      label: 'Dashboard Overview',
+      selected_document_id: selectedCert?.id || '',
+      filters: { documentCount, uniqueSkills, completeness },
+    }),
+    [selectedCert?.id, documentCount, uniqueSkills, completeness],
+  );
+  useWorkspaceReadable('activeModule', dashboardReadable);
 
   const categoryChartData = useMemo(() => {
     const dist = analytics?.category_distribution;

@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast'
 import { Toaster as SonnerToaster } from 'sonner'
 import { AuthProvider, useAuth } from './lib/auth.jsx'
 import { queryClient } from './lib/queryClient.js'
+import { AgentWorkspaceProvider } from './components/chat/workspaceContext.jsx'
 import { ThemeProvider, useTheme } from './context/ThemeContext.jsx'
 import Landing from './pages/Landing.jsx'
 import Login from './pages/Login.jsx'
@@ -86,7 +87,9 @@ function AuthenticatedAppLayout() {
   const { user } = useAuth()
   return (
     <ProtectedRoute>
-      <AppLayout key={user?.id || 'anon'} />
+      <AgentWorkspaceProvider key={user?.id || 'anon'}>
+        <AppLayout key={user?.id || 'anon'} />
+      </AgentWorkspaceProvider>
     </ProtectedRoute>
   )
 }

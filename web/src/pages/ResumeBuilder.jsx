@@ -17,6 +17,7 @@ import {
 import toast from 'react-hot-toast'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
+import { useWorkspaceReadable } from '../components/chat/workspaceContext.jsx'
 import { validateResumeLayout } from '../components/resume/resumeConstants.js'
 import ResumeDashboard from '../components/resume/ResumeDashboard.jsx'
 import {
@@ -51,6 +52,17 @@ export default function ResumeBuilder() {
   const [activeResume, setActiveResume] = useState(null)
   const [editorTab, setEditorTab] = useState('content') // 'content' | 'design' | 'ai' | 'versions'
   const [mobilePane, setMobilePane] = useState('editor') // 'editor' | 'preview'
+
+  const resumeReadable = useMemo(
+    () => ({
+      module: 'resume',
+      label: activeResume?.title ? `Resume: ${activeResume.title}` : 'Resume Studio',
+      selected_resume_id: activeResume?.id || '',
+      filters: { view, editorTab },
+    }),
+    [activeResume?.id, activeResume?.title, view, editorTab],
+  )
+  useWorkspaceReadable('activeModule', resumeReadable)
 
   // Undo / Redo stacks
   const [past, setPast] = useState([])

@@ -26,6 +26,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { cleanDocumentTitle, useSkillStats } from '../hooks/useSkillStats.js';
+import { useWorkspaceReadable } from '../components/chat/workspaceContext.jsx';
 import {
   SKILL_CATEGORIES,
   SKILL_CATEGORY_META,
@@ -101,6 +102,18 @@ export default function Portfolio() {
     () => (certificates || []).filter((c) => !c.is_reviewed && (c.status === 'review_required' || (c.ai_confidence || 0) < 0.7)).length,
     [certificates],
   );
+
+  const portfolioReadable = useMemo(
+    () => ({
+      module: 'portfolio',
+      label: 'Digital Portfolio',
+      selected_document_id: selectedCert?.id || '',
+      portfolio_section: portfolioTab,
+      filters: { category: selectedCategory },
+    }),
+    [selectedCert?.id, portfolioTab, selectedCategory],
+  );
+  useWorkspaceReadable('activeModule', portfolioReadable);
 
   useEffect(() => {
     const pub = portfolio?.user?.portfolio_public ?? portfolio?.portfolio_public ?? portfolio?.is_public;

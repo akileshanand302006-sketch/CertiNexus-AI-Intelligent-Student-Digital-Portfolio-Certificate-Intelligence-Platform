@@ -17,6 +17,7 @@ import {
 import toast from 'react-hot-toast';
 import { api } from '../lib/api.js';
 import { useSkillStats } from '../hooks/useSkillStats.js';
+import { useWorkspaceReadable } from '../components/chat/workspaceContext.jsx';
 import {
   getCategoryMeta,
   SKILL_CATEGORIES,
@@ -60,6 +61,11 @@ function computeRoleFit(skillsList, targets) {
 }
 
 export default function Analytics() {
+  const analyticsReadable = useMemo(
+    () => ({ module: 'analytics', label: 'Academic & Career Analytics' }),
+    [],
+  );
+  useWorkspaceReadable('activeModule', analyticsReadable);
   const navigate = useNavigate();
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [cleaningEmpty, setCleaningEmpty] = useState(false);
